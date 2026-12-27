@@ -241,8 +241,9 @@ export async function edit({ button, says, ask, looks, t: say }) {
   const file = read(source);
   if (file.write() !== source) { says.value = t('Some HTML in this page is incomplete; have an agent fix it', '这个页面有一处没有写完整，请让 agent 改'); return; }
 
-  const frame = document.createElement('iframe');
-  frame.style.cssText = 'position:fixed;inset:37px 0 0;width:100%;height:calc(100% - 37px);border:0;background:Canvas;z-index:2147483646';
+  says.value = '';
+  const frame = document.createElement('iframe'), above = button.getRootNode().host.offsetHeight;
+  frame.style.cssText = `position:fixed;inset:${above}px 0 0;width:100%;height:calc(100% - ${above}px);border:0;background:Canvas;z-index:2147483646`;
   frame.srcdoc = '<!doctype html>' + FIRST + looks + file.html;
   await new Promise((done) => { frame.onload = done; document.documentElement.append(frame); });
   const win = frame.contentWindow, clicked = getSelection().rangeCount ? getSelection().getRangeAt(0).getBoundingClientRect() : null;
@@ -273,6 +274,7 @@ export async function edit({ button, says, ask, looks, t: say }) {
   const leave = (event) => { save(); if (left) event.preventDefault(); }, escaped = (event) => { if (event.key === 'Escape') finish(button, says); };
   // Only a page that does something itself needs a way to have it do so; one that is seen, for there is not everywhere a key to hold.
   const using = document.createElement('button');
+  using.className = 'use';
   using.textContent = t('Use page', '操作网页');
   using.title = t('Have clicks and keys work the page itself, to turn a slide for instance', '让点击和按键去操作网页本身，比如翻到下一页');
   using.onclick = () => { const used = use(); using.textContent = used ? t('Write on', '继续改字') : t('Use page', '操作网页'); says.value = used ? t('Using the page', '正在操作网页') : t('Editing', '编辑中'); win.focus(); };
@@ -284,8 +286,9 @@ export async function edit({ button, says, ask, looks, t: say }) {
 
   // The cursor goes where the person last clicked while reading.
   win.focus();
-  const at = clicked && win.document.caretRangeFromPoint?.(clicked.left, clicked.top + clicked.height / 2 - 37);
+  const at = clicked && win.document.caretRangeFromPoint?.(clicked.left, clicked.top + clicked.height / 2 - above);
   if (at) { at.startContainer.parentElement.closest('[contenteditable="true"]')?.focus({ preventScroll: true }); win.getSelection().collapse(at.startContainer, at.startOffset); }
+  button.className = 'done';
   button.textContent = t('Done', '完成');
   says.value = t('Editing', '编辑中');
 }
@@ -299,6 +302,7 @@ async function finish(button, says) {
   if (text !== undefined) scrollTo(0, frame.contentWindow.scrollY);
   close();
   view = null;
+  button.className = 'edit';
   button.textContent = t('Edit', '编辑');
   // What is read from here on is the file.
   if (text !== undefined) { history.replaceState(lost ? says.value : null, ''); location.reload(); } else says.value = '';

@@ -23,22 +23,48 @@
     folder = folder?.find((it) => Array.isArray(it) && it[0] === name);
     return [name, folder ? list(folder, steps.slice(0, at + 1).join('/') + '/') : ''];
   });
-  const host = document.createElement('div');
+  const opens = (name, inside, at, icon = '') => `<button${icon} popovertarget="p${at}">${safe(name)}</button><div popover id="p${at}">${inside}</div>`;
+  // Each icon is drawn in the colour of the words beside it.
+  const icons = Object.entries({
+    '.menu::before': 'd="M2.5 4.25h11M2.5 8h11M2.5 11.75h6.5"',
+    '.edit::before': 'd="M2.75 13.25l.7-3 7.1-7.1a1.6 1.6 0 0 1 2.3 2.3l-7.1 7.1zM9.3 4.4l2.3 2.3"',
+    '.done::before': 'd="M3 8.6l3.2 3.2L13 4.8"',
+    '.use::before': 'd="M3.25 2.75l9.5 3.9-4 1.6-1.6 4z"',
+    '.copy::before': 'd="M7 5.25h5a1.25 1.25 0 0 1 1.25 1.25V12A1.25 1.25 0 0 1 12 13.25H7A1.25 1.25 0 0 1 5.75 12V6.5A1.25 1.25 0 0 1 7 5.25zM3.6 10.5a1.25 1.25 0 0 1-.85-1.2V4A1.25 1.25 0 0 1 4 2.75h4.7a1.25 1.25 0 0 1 1.2.85"',
+    'summary::before': 'd="M6.25 4.5L9.75 8l-3.5 3.5"',
+    'summary::after': 'd="M2.25 11.75v-7.5a1 1 0 0 1 1-1h2.9l1.6 1.75h5a1 1 0 0 1 1 1v5.75a1 1 0 0 1-1 1h-9.5a1 1 0 0 1-1-1z" fill="#0004"',
+    'a::after': 'd="M9.25 2.25H5A1.25 1.25 0 0 0 3.75 3.5v9A1.25 1.25 0 0 0 5 13.75h6a1.25 1.25 0 0 0 1.25-1.25V5.25zM9.25 2.25v3h3"',
+  }).map(([what, path]) => `${what} { -webkit-mask-image: url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="#000" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path ${path}/></svg>`)}"); }`).join('');
+  // Not a `div`, which the page may have looks for.
+  const host = document.createElement('html-notebook');
   host.attachShadow({ mode: 'open' }).innerHTML = `<style>
-    :host { all: initial; position: fixed; inset: 0 0 auto; z-index: 2147483647; }
-    nav, div { background: Canvas; color: CanvasText; font: 14px/1.5 system-ui, sans-serif; border: 0 solid #8886; border-bottom-width: 1px; }
-    nav { display: flex; align-items: center; height: 36px; padding: 0 8px; white-space: nowrap; }
-    span { flex: 1; overflow-x: auto; scrollbar-width: none; } output { padding: 0 7px; opacity: .7; }
-    button { font: inherit; color: inherit; background: none; border: 0; }
-    button, b, a, summary { padding: 3px 7px; border-radius: 4px; }
-    button, summary { cursor: pointer; }
-    button:hover, a:hover, summary:hover { background: #8883; }
-    div { inset: 36px auto auto 0; margin: 0; width: min(28rem, 100vw); max-height: 75vh; box-sizing: border-box; padding: 6px 8px; white-space: normal; border-right-width: 1px; box-shadow: 0 6px 16px #0003; }
-    a { display: block; color: inherit; text-decoration: none; overflow-wrap: anywhere; } [autofocus] { font-weight: 700; outline: 0; }
-    details > * { margin-left: 1.1em; } details > summary { margin-left: 0; }
+    :host { all: initial; color-scheme: light; position: fixed; inset: 0 0 auto; z-index: 2147483647; }
+    nav { --soft: #1616169e; --faint: #16161617; display: flex; align-items: center; gap: 2px; box-sizing: border-box; min-height: 40px; padding: 0 8px; border-bottom: 1px solid var(--faint); background: #fff; color: #161616; font: 14px/20px system-ui, sans-serif; white-space: nowrap; }
+    button { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border: 0; border-radius: 7px; background: none; color: inherit; font: inherit; cursor: pointer; }
+    button:hover, button:has(+ :popover-open), a:hover, summary:hover { background: var(--faint); }
+    :focus-visible { outline: 2px solid var(--soft); outline-offset: -2px; }
+    [class]::before, summary::before, summary::after, a::after { content: ''; flex: none; width: 16px; height: 16px; background: currentColor; -webkit-mask: center / 16px no-repeat; }
+    /* What does not fit beside the name of the page is left out, from the outermost folder on: it goes to a line nobody sees. */
+    span { display: flex; align-items: center; height: 28px; color: #16161652; } nav > span { flex: 0 1e6 auto; flex-flow: row-reverse wrap; min-width: 0; overflow: clip; } nav > span::before { content: ''; height: 28px; }
+    span button { padding: 0 7px; color: var(--soft); } span button:hover { color: #161616; }
+    b { flex: 1 1 auto; min-width: 0; padding: 0 7px; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+    output { max-width: 60%; padding: 4px 6px; color: var(--soft); font-size: 12px; line-height: 15px; text-align: right; white-space: normal; }
+    .done, .done:hover { background: #161616; color: #fff; }
+    div { inset: 44px auto auto clamp(8px, var(--at), 100% - 328px); margin: 0; box-sizing: border-box; width: min(320px, 100% - 16px); max-height: min(75vh, 100% - 56px); padding: 6px; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--faint) transparent;
+      border: 1px solid var(--faint); border-radius: 12px; background: #fff; color: #161616; box-shadow: 0 12px 36px #0003, 0 2px 6px #0001; white-space: normal; }
+    a, summary { display: flex; gap: 6px; padding: 5px 8px; border-radius: 7px; color: inherit; text-decoration: none; overflow-wrap: anywhere; cursor: pointer; } a { padding-left: 28px; }
+    summary::-webkit-details-marker { display: none; } summary::before, a::after, summary::after { margin-top: 2px; order: -1; }
+    summary::before { width: 14px; order: -2; opacity: .5; } details[open] > summary::before { rotate: 90deg; } summary::after { background: #e0982e; } a::after { opacity: .45; }
+    details > :not(summary) { margin-left: 20px; } details[open] { background: linear-gradient(var(--faint) 0 0) 14px 32px / 1px calc(100% - 36px) no-repeat; }
+    [autofocus] { background: #e0982e2b; font-weight: 600; outline: 0; }
+    @media (max-width: 520px) { .edit, .copy, .use { gap: 0; font-size: 0; } }
+    @media (prefers-reduced-motion: no-preference) { :popover-open { animation: open .14s ease-out; } @keyframes open { from { opacity: 0; translate: 0 -6px; } } }
     @media print { :host { display: none; } }
-  </style><nav><span>${[['☰ ' + t('Contents', '目录'), list(all, '')], ...path].map(([name, inside], at) =>
-    `<button popovertarget="p${at}">${safe(name)}</button><div popover id="p${at}">${inside}</div>/`).join('')}<b>${safe(steps.at(-1))}</b></span><output></output><button title="${t('Write in this page', '在这一页上直接改字')}">${t('Edit', '编辑')}</button><button title="${t('This page as one HTML file', '这个页面，作为一个 HTML 文件')}">${t('Copy', '复制')}</button></nav>`;
+    ${icons}
+  </style><nav>${opens(t('Contents', '目录'), list(all, ''), 0, ' class="menu"')}<span>${path.map(([name, inside], at) => `<span style="order: ${path.length - at}">${opens(name, inside, at + 1)}/</span>`).join('')}</span><b>${safe(steps.at(-1))}</b
+  ><output></output><button class="edit" title="${t('Write in this page', '在这一页上直接改字')}">${t('Edit', '编辑')}</button><button class="copy" title="${t('This page as one HTML file', '这个页面，作为一个 HTML 文件')}">${t('Copy', '复制')}</button></nav>`;
+  // What a button opens lies below it.
+  host.shadowRoot.addEventListener('beforetoggle', ({ target }) => target.style.setProperty('--at', target.previousElementSibling.getBoundingClientRect().left + 'px'), true);
   // A page that says nothing of how it looks is given a plain page.
   const looks = document.querySelector('style, link[rel=stylesheet]') ? '' : `<style>
     body { font: 16px/1.75 system-ui, sans-serif; max-width: 48rem; margin: 0 auto; padding: 1.5rem; overflow-wrap: anywhere; }
@@ -48,7 +74,7 @@
   document.head.insertAdjacentHTML('beforeend', looks);
   document.documentElement.append(host);
   // The page begins below the bar, and so does a place in it that a link jumps to.
-  document.documentElement.style.paddingTop = document.documentElement.style.scrollPaddingTop = '37px';
+  document.documentElement.style.paddingTop = document.documentElement.style.scrollPaddingTop = host.offsetHeight + 'px';
 
   // The rest is the program's work: only it can write a file, or put one on the clipboard. The first conversation with an agent starts it.
   const [says, button, copy] = host.shadowRoot.querySelectorAll('output, output ~ button');
@@ -101,7 +127,7 @@
   }, true);
 
   // What is on the screen is the file: written anew it is loaded again, moved it is followed. Not while the person is doing something with it.
-  const busy = () => button.textContent !== t('Edit', '编辑') || button.disabled || host.shadowRoot.querySelector(':popover-open') || !getSelection().isCollapsed
+  const busy = () => button.className !== 'edit' || button.disabled || host.shadowRoot.querySelector(':popover-open') || !getSelection().isCollapsed
     || document.activeElement?.matches('input, textarea, select, iframe, [contenteditable]') || [...document.querySelectorAll('audio, video')].some((it) => !it.paused);
   let seen = {}, asking = false, until = 0;
   setInterval(async () => {

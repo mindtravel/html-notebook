@@ -67,9 +67,9 @@ test('a page opened as a file shows the folders and leads to every page', async 
     const step = name => page.getByRole('button', {name, exact: true});
     const link = name => page.getByRole('link', {name, exact: true});
     const folder = name => page.getByText(name, {exact: true}).filter({visible: true}).and(page.locator('summary'));
-    const top = () => step('☰ Contents').evaluate(it => it.getBoundingClientRect().top);
+    const top = () => step('Contents').evaluate(it => it.getBoundingClientRect().top);
     const before = await top();
-    assert.ok(await page.getByText('第一张').evaluate(it => it.getBoundingClientRect().top) >= 36, 'the bar covers nothing');
+    assert.ok(await page.getByText('第一张').evaluate(it => it.getBoundingClientRect().top) >= 40, 'the bar covers nothing');
     await page.evaluate(() => scrollTo(0, 3000));
     assert.equal(await top(), before, 'the bar does not scroll');
 
@@ -82,17 +82,17 @@ test('a page opened as a file shows the folders and leads to every page', async 
     await link('周会').click();
     await page.getByText('第三张').waitFor();
 
-    await step('☰ Contents').click();
+    await step('Contents').click();
     assert.equal(await link('日记').isVisible(), true);
     await page.keyboard.press('Escape');
     assert.equal(await link('日记').count(), 0);
-    await step('☰ Contents').click();
+    await step('Contents').click();
     await folder('论文').click();
     await link('综述 100%#1').click();
     await page.getByText('第二张').waitFor();
     assert.equal(await page.locator('b').textContent(), '综述 100%#1');
     assert.equal(await step('论文').evaluate(it => getComputedStyle(it).fontSize), '14px', 'a page with styles of its own leaves the bar alone');
-    await step('☰ Contents').click();
+    await step('Contents').click();
     await link('日记').click();
     await page.getByText('第四张').waitFor();
 
@@ -106,6 +106,31 @@ test('a page opened as a file shows the folders and leads to every page', async 
     for (const to of ['https://example.com/x.html', '//example.com/x.html', 'javascript:alert(1)//.html', '']) { await by(to); await page.waitForTimeout(100); assert.match(page.url(), /\.open\.html/, to); }
     assert.deepEqual(failures, []);
   } finally { await fs.rm(place, {recursive: true, force: true}); }
+});
+
+/** it is white on every page, whatever that looks like, and a small window shows what matters most. */
+test('the bar looks the same on every page and fits every window', async () => {
+  const pages = await running({'深色': '<style>:root{color-scheme:dark}body{background:#111;color:#eee}div,nav{padding:9px;background:red;color:red}</style><p>一</p>', '工作/客户/华东/上海/一份名字很长的会议纪要': '<p>一</p>'});
+  try {
+    const page = await browser.newPage({viewport: {width: 900, height: 600}, colorScheme: 'dark'});
+    await page.goto(pages.address('深色'));
+    assert.deepEqual(await page.locator('nav').evaluate(it => [getComputedStyle(it).backgroundColor, getComputedStyle(it).color, it.getRootNode().host.offsetHeight]), ['rgb(255, 255, 255)', 'rgb(22, 22, 22)', 40]);
+
+    await page.goto(pages.address('工作/客户/华东/上海/一份名字很长的会议纪要'));
+    const button = name => page.getByRole('button', {name, exact: true}), left = it => it.evaluate(at => at.getBoundingClientRect().left);
+    await button('华东').click();
+    assert.equal(await left(page.locator('#p3')), await left(button('华东')), 'what a button opens lies below it');
+    await page.keyboard.press('Escape');
+    // The folders nearest to the page stay, and its name is whole as long as it can be.
+    const seen = async () => page.evaluate(() => { const bar = document.querySelector('html-notebook').shadowRoot, line = bar.querySelector('span').getBoundingClientRect(); return [...bar.querySelectorAll('span span')].filter(it => it.getBoundingClientRect().top < line.bottom).map(it => it.querySelector('button').textContent).concat(bar.querySelector('b').scrollWidth > bar.querySelector('b').clientWidth ? 'cut' : 'whole'); });
+    assert.deepEqual(await seen(), ['工作', '客户', '华东', '上海', 'whole']);
+    await page.setViewportSize({width: 460, height: 600});
+    const some = await seen();
+    assert.ok(some.length > 1 && some.length < 5 && some.at(-2) === '上海' && some.at(-1) === 'whole', some.join());
+    await page.setViewportSize({width: 300, height: 600});
+    assert.deepEqual(await seen(), ['cut']);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 300);
+  } finally { await pages.close(); }
 });
 
 /** Orca's browser stops a page at its own folder; then the program has Orca take that very tab there. */
@@ -136,7 +161,7 @@ console.log(said[0] === 'tab' ? fs.readFileSync(${JSON.stringify(path.join(bin, 
     assert.equal((await said()).length, 0, 'a place in the page itself');
     await page.getByText('去二').click();
     assert.deepEqual(await led(2), ['goto', '--page', 'this', '--url', to, '--json']);
-    await page.getByRole('button', {name: '☰ Contents'}).click();
+    await page.getByRole('button', {name: 'Contents'}).click();
     await page.locator('#p0 summary').filter({hasText: '乙'}).click();
     await page.locator('#p0 a').filter({hasText: '二 1#'}).click();
     assert.deepEqual(await led(4), ['goto', '--page', 'this', '--url', to, '--json']);
@@ -263,10 +288,9 @@ $$\begin{cases} a &amp; x &lt; 0 \\ b & \text{否则} \end{cases}$$
     await page.getByRole('button', {name: 'Edit'}).click();
     const inside = page.frameLocator('html > iframe');
     await inside.locator('#a').waitFor();
-    await page.waitForFunction(() => document.querySelector('div').shadowRoot || true);
     assert.match(await inside.locator('#a').textContent(), /\\\(E=mc\^2\\\)/);
     if (process.env.SHOTS) await page.screenshot({path: path.join(process.env.SHOTS, 'edit.png')});
-    await page.waitForFunction(() => [...document.documentElement.children].at(-1).localName === 'iframe' && [...document.querySelectorAll('html > div')].some(it => it.shadowRoot?.textContent.includes('Done')));
+    await page.waitForFunction(() => [...document.documentElement.children].at(-1).localName === 'iframe' && document.querySelector('html > html-notebook').shadowRoot.textContent.includes('Done'));
     await inside.locator('#a').evaluate(it => { const at = it.firstChild, place = at.data.indexOf('^2') + 2; getSelection().collapse(at, place); });
     await page.keyboard.type('+1');
     const loaded = page.waitForEvent('load');
@@ -503,15 +527,15 @@ document.addEventListener('keydown', event => { if (!event.target.isContentEdita
     await inside.getByRole('button', {name: '按钮'}).click();
     await page.mouse.wheel(0, 50);
     const box = await words.evaluate(it => { const range = document.createRange(); range.setStart(it.firstChild, 5); range.setEnd(it.firstChild, 7); const {left, top, height} = range.getBoundingClientRect(); return {x: left, y: top + height / 2}; });
-    await page.mouse.dblclick(box.x, box.y + 37);
+    await page.mouse.dblclick(box.x, box.y + 40);
     assert.equal(await picked(), 'hello', 'a word is picked');
     await inside.locator('html > div').getByRole('button', {name: 'B'}).click();
     assert.equal(await inside.locator('section b').textContent(), 'hello', 'the buttons above it work');
     await words.click({position: {x: 300, y: 5}});
     assert.equal(await picked(), '');
-    await page.mouse.move(box.x, box.y + 37);
+    await page.mouse.move(box.x, box.y + 40);
     await page.mouse.down();
-    await page.mouse.move(box.x + 25, box.y + 37, {steps: 4});
+    await page.mouse.move(box.x + 25, box.y + 40, {steps: 4});
     await page.mouse.up();
     assert.ok((await picked()).length > 0, 'words are picked by drawing over them');
     await inside.getByText('链接').click();
