@@ -33,4 +33,4 @@ HTML Notebook 把这些文件收进同一个本地文件夹，补上它们原本
 npx github:mindtravel/html-notebook install
 ```
 
-[支持的系统、隐私和安全、更新和卸载](docs/guide.zh-CN.md)
+安装时会给这些 AI 加上 skill 和钩子（先备份原配置），并在本机运行一个只供自己访问的后台程序；细节、更新和卸载见[使用说明](docs/guide.zh-CN.md)。

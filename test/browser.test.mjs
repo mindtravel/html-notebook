@@ -23,7 +23,7 @@ async function running(pages, env = {}) {
   const {port} = free.address();
   await new Promise(done => free.close(done));
   await fs.mkdir(program, {recursive: true});
-  for (const name of ['notebook.mjs', 'nav.js', 'open.html', 'edit.js']) await fs.copyFile(new URL(name, from), path.join(program, name));
+  for (const name of ['notebook.mjs', 'nav.js', 'open.html', 'edit.js', 'katex']) await fs.cp(new URL(name, from), path.join(program, name), {recursive: true});
   await fs.writeFile(path.join(program, 'server.json'), JSON.stringify({port, key: 'k1'}));
   const file = name => path.join(root, name + '.html');
   const put = async (name, text) => { await fs.mkdir(path.dirname(file(name)), {recursive: true}); await fs.writeFile(file(name), '\uFEFF' + text + '\n<script src=".nav.js"></script>\n'); };
@@ -53,7 +53,7 @@ test('a page opened as a file shows the folders and leads to every page', async 
       '日记': '<p>第四张</p>',
     };
     const folders = ['', ['工作', ['会议', '周会'], ['论文', '开题', '综述 100%#1']], '日记'];
-    const code = (await fs.readFile(new URL('nav.js', from), 'utf8')).replace('{name}', '\\html-notebook').replaceAll('{port}', '9').replace('{pages}', Buffer.from(JSON.stringify(folders)).toString('base64'));
+    const code = (await fs.readFile(new URL('nav.js', from), 'utf8')).replace('{name}', '\\html-notebook').replace('{others}', 'none').replace('{verbatim}', 'pre').replace('{formula}', '/none/g').replaceAll('{port}', '9').replace('{pages}', Buffer.from(JSON.stringify(folders)).toString('base64'));
     for (const [name, text] of Object.entries(texts)) {
       const file = path.join(root, name + '.html');
       await fs.mkdir(path.dirname(file), {recursive: true});
@@ -212,6 +212,59 @@ test('a page opened as a file is copied from its bar', async () => {
 });
 
 /** a page opened as a file is written in where it is read; the page stays the file, and nothing but the words typed changes in it. */
+test('a formula in LaTeX is drawn to be read, written in as it is, and goes along drawn in a copy', async () => {
+  const text = String.raw`<h1>公式</h1><p id="a">质能 \(E=mc^2\)，概率 $p_\theta(x)$，每个 $n$。</p>
+$$\begin{cases} a &amp; x &lt; 0 \\ b & \text{否则} \end{cases}$$
+<p id="b">花了 $100 和 $200，$this->get($x)，写成 $$...$$ 即可，错的 \(\frac{1\)。</p><pre>\(x^2\)</pre>`;
+  const notebook = await running({'公式': text, '自己画': '<script src="https://localhost:1/mathjax.js"></script><p>\\(x\\)</p>', '没有': '<p>一共 $5</p>'}), context = await browser.newContext({viewport: {width: 700, height: 420}});
+  try {
+    const page = await context.newPage(), count = () => page.locator('.katex').count();
+    await page.goto(notebook.address('公式'));
+    await page.waitForSelector('.katex');
+    assert.equal(await count(), 4);
+    assert.equal(await page.locator('.katex-display').count(), 1);
+    assert.equal(await page.locator('#b').textContent(), String.raw`花了 $100 和 $200，$this->get($x)，写成 $$...$$ 即可，错的 \(\frac{1\)。`);
+    assert.equal(await page.locator('pre').textContent(), String.raw`\(x^2\)`);
+    assert.ok(await page.evaluate(() => document.fonts.ready.then(() => document.fonts.check('16px KaTeX_Main') && [...document.fonts].some(it => it.family.includes('KaTeX') && it.status === 'loaded'))));
+    if (process.env.SHOTS) await page.screenshot({path: path.join(process.env.SHOTS, 'read.png')});
+
+    await page.getByRole('button', {name: 'Edit'}).click();
+    const inside = page.frameLocator('html > iframe');
+    await inside.locator('#a').waitFor();
+    await page.waitForFunction(() => document.querySelector('div').shadowRoot || true);
+    assert.match(await inside.locator('#a').textContent(), /\\\(E=mc\^2\\\)/);
+    if (process.env.SHOTS) await page.screenshot({path: path.join(process.env.SHOTS, 'edit.png')});
+    await page.waitForFunction(() => [...document.documentElement.children].at(-1).localName === 'iframe' && [...document.querySelectorAll('html > div')].some(it => it.shadowRoot?.textContent.includes('Done')));
+    await inside.locator('#a').evaluate(it => { const at = it.firstChild, place = at.data.indexOf('^2') + 2; getSelection().collapse(at, place); });
+    await page.keyboard.type('+1');
+    const loaded = page.waitForEvent('load');
+    await page.keyboard.press('Escape');
+    await loaded;
+    assert.equal(await notebook.says('公式'), text.replace('mc^2', 'mc^2+1'));
+    await page.waitForSelector('.katex');
+    assert.match(await page.locator('#a annotation').first().textContent(), /mc\^2\+1/);
+
+    await page.goto(notebook.address('自己画'));
+    await page.waitForTimeout(300);
+    assert.equal(await count(), 0);
+
+    const {key, port} = JSON.parse(await fs.readFile(path.join(notebook.root, '.program/server.json'), 'utf8'));
+    if (process.platform !== 'win32') {
+      const copy = async name => { const {says} = await fetch(`http://127.0.0.1:${port}/page?${new URLSearchParams({key, do: 'copy', page: name})}`, {method: 'POST', body: ''}).then(it => it.json()); return says.replace('Saved as ', ''); };
+      const plain = await copy('没有');
+      assert.ok((await fs.stat(plain)).size < 200);
+      const alone = await copy('公式');
+      await notebook.stop();
+      await page.goto(pathToFileURL(alone).href);
+      assert.equal(await count(), 4);
+      assert.ok(await page.evaluate(() => document.fonts.ready.then(() => [...document.fonts].some(it => it.family.includes('KaTeX') && it.status === 'loaded'))));
+      if (process.env.SHOTS) await page.screenshot({path: path.join(process.env.SHOTS, 'copy.png')});
+      await fs.rm(plain);
+      await fs.rm(alone);
+    }
+  } finally { await context.close(); await notebook.close(); }
+});
+
 test('a page opened as a file is written in on the same page', async () => {
   const weekly = '<h1>周报</h1>\n<p>第一段</p>\n<ul><li>甲<li>乙</ul>\n<table><tr><td>格子</td></tr></table>\n<!-- 记号 -->\n<p><a href="别的.html">链接</a>和字</p>\n<details open><summary>标题</summary><p>里面</p></details>\n' + '<p>很长</p>\n'.repeat(60).trimEnd();
   const pages = await running({

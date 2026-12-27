@@ -62,6 +62,18 @@
   });
   const reach = (what) => what().catch(() => again().then(what));
   const ask = (what, body) => reach(() => fetch(`${program}page?${new URLSearchParams({ key, do: what, page: here })}`, { method: 'POST', body }).then((it) => it.json())).catch(() => ({ says: closed }));
+  // A formula is LaTeX in the file, where an AI and the person can change it. The program draws it.
+  const formulas = [], words = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  if (!document.querySelector('{others}')) while (words.nextNode()) if (!words.currentNode.parentElement.closest('script,style,{verbatim}')) formulas.push(...[...words.currentNode.data.matchAll({formula})].map((it) => [words.currentNode, it]));
+  // From the last one on, so that the places of those before it stay.
+  const parts = formulas.reverse().map(([text, it]) => { const part = text.splitText(it.index); part.splitText(it[0].length); return part; });
+  const draw = async () => {
+    const { drawn, looks } = parts.length ? await ask('draw', JSON.stringify(parts.map((it) => it.data))) : {};
+    if (!drawn) return;
+    document.head.append(Object.assign(document.createElement('style'), { textContent: looks }));
+    parts.splice(0).forEach((it, at) => { if (drawn[at]) it.replaceWith(document.createRange().createContextualFragment(drawn[at])); });
+  };
+  draw();
   copy.onclick = async () => { says.value = '…'; says.value = (await ask('copy', looks)).says; };
   // One press at a time: the page is made ready for writing only once.
   button.onclick = () => { button.disabled = true; reach(() => import(program + 'edit.js')).then((it) => it.edit({ button, says, ask, looks }), () => { says.value = closed; }).finally(() => { button.disabled = false; }); };
@@ -91,7 +103,7 @@
     asking = true;
     try {
       const now = await fetch(`${program}page?${new URLSearchParams({ key, do: 'look', page: here })}`, { method: 'POST', body: JSON.stringify(seen) }).then((it) => it.json());
-      if (!seen.at) { if (now.at) seen = now; }
+      if (!seen.at) { if (now.at) { seen = now; draw(); } }
       else if ((now.to || now.at && now.at !== seen.at) && !busy()) {
         until = Infinity;
         if (!now.to) return location.reload();

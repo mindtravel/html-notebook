@@ -8,6 +8,7 @@ import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
+import { createRequire } from 'node:module';
 import { homedir, tmpdir, userInfo } from 'node:os';
 import { basename, dirname, extname, join, posix, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -48,11 +49,11 @@ function attributes(tag) {
   return found;
 }
 
-/** [source] as a tree, about as a browser builds it: each element with its name, attributes, place and tag, and text as strings. */
+/** [source] as a tree, about as a browser builds it: each element with its name, attributes, place and tag, and text as strings; and all texts with their places. */
 function parse(source) {
-  const root = { name: '', at: 0, attributes: {}, inside: [] }, open = [root], all = [];
+  const root = { name: '', at: 0, attributes: {}, inside: [] }, open = [root], all = [], texts = [];
   let from = 0;
-  const words = (until) => { if (until > from) open.at(-1).inside.push(source.slice(from, until)); };
+  const words = (until) => { if (until <= from) return; const text = source.slice(from, until); open.at(-1).inside.push(text); texts.push({ at: from, text, in: open.at(-1) }); };
   const upTo = (names, stop) => { for (let at = open.length - 1; at > 0 && !stop.includes(open[at].name); at--) if (names.includes(open[at].name)) { open.length = at; return; } };
   for (const match of source.matchAll(TAGS)) {
     words(match.index);
@@ -79,10 +80,41 @@ function parse(source) {
     if (!match[1] && !EMPTY.has(name) && !(tag.endsWith('/>') && open.concat(element).some((it) => it.name === 'svg' || it.name === 'math'))) open.push(element);
   }
   words(source.length);
-  return { root, all };
+  return { root, all, texts };
 }
 const within = (it, test) => { for (let up = it.in; up; up = up.in) if (test(up)) return up; };
 const below = (it) => it.inside.filter((one) => typeof one !== 'string').flatMap((one) => [one, ...below(one)]);
+
+// ---- formulas ----
+
+/** A formula in LaTeX: `\(…\)`, or `\[…\]` and `$$…$$` on a line of its own. What only speaks of `$$` is none. In `$…$` only what cannot be money or code: with a command, a power or an index in it, or one letter. */
+const FORMULA = /(?<!\\)(?:\\\(.+?\\\)|\\\[.+?\\\]|\$\$(?=[^$]*[a-z\d])[^$，。；、]+\$\$|(?<![\w$])\$(?=[a-z]\$|[^$]*(?:\\[a-z]|\^|\b[a-z]_))(?!\s)(?:\\.|[^\\$\u3000-\u9fff\uff00-\uffef])+(?<!\s)\$(?![\d$]))/gis;
+const VERBATIM = 'pre code kbd samp svg math textarea option'.split(' '), OTHERS = ['katex', 'mathjax'];
+let katex;
+/** [formula] as HTML; throws what is wrong with it. */
+const typeset = (formula) => (katex ??= createRequire(import.meta.url)('./katex/katex.cjs')).renderToString(formula.replace(/^(\$\$?|\\.)|(\$\$?|\\.)$/g, ''), { displayMode: /^(\$\$|\\\[)/.test(formula), strict: 'ignore' });
+const formulaLooks = () => readFileSync(join(HERE, 'katex', 'katex.css'), 'utf8');
+
+/** The formulas in [source] and their places; none when the page draws them by itself. */
+function formulas(source) {
+  if (source.search(FORMULA) < 0) return [];
+  const { all, texts } = parse(source);
+  if (all.some((it) => it.name === 'script' && OTHERS.some((one) => it.attributes.src?.toLowerCase().includes(one)))) return [];
+  return texts.filter((it) => !within(it, (up) => VERBATIM.includes(up.name))).flatMap(({ at, text }) => [...text.matchAll(FORMULA)].map((it) => ({ at: at + it.index, written: it[0] })));
+}
+/** [source] with its formulas drawn, for where there is nothing to draw them. */
+function drawn(source) {
+  let from = 0;
+  const parts = [];
+  for (const { at, written } of formulas(source)) {
+    const html = quietly(() => typeset(decode(written)));
+    if (html) { parts.push(source.slice(from, at), html); from = at + written.length; }
+  }
+  return parts.join('') + source.slice(from) + (parts.length ? `<style>${formulaLooks()}</style>` : '');
+}
+const wrongFormulas = (source) => formulas(source).flatMap(({ at, written }) => {
+  try { typeset(decode(written)); return []; } catch (problem) { return [{ kind: 'formula', says: t('this formula is not right: ', '公式写错了：') + (problem.rawMessage ?? problem.message), line: lineOf(source, at) }]; }
+});
 
 // ---- what is wrong with a page ----
 
@@ -141,10 +173,10 @@ function problems(source) {
 }
 
 /** What was wrong [before] already may stay. */
-function faults(source, before) {
-  const found = problems(source);
+function faults(source, before, look = problems) {
+  const found = look(source);
   if (!found.length) return found;
-  const had = problems(before), lines = new Set(before.split('\n')), now = source.split('\n');
+  const had = look(before), lines = new Set(before.split('\n')), now = source.split('\n');
   return byLine([...group(found, (it) => it.kind)].flatMap(([kind, all]) => {
     const more = all.length - had.filter((it) => it.kind === kind).length, fresh = all.filter((it) => !lines.has(now[it.line - 1]));
     return more <= 0 ? [] : fresh.length >= more ? fresh : all;
@@ -188,7 +220,7 @@ function rewrite(source, next) {
 
 /** All that is wrong with [source], the page in [directory] that said [before]; and links that lead nowhere, which are only said. */
 function inspect(directory, source, before) {
-  const wrong = [...faults(source, before)], page = parse(source), lone = [];
+  const wrong = [...faults(source, before), ...faults(source, before, wrongFormulas)], page = parse(source), lone = [];
   for (const { it, link, address } of references(page)) {
     const name = relativePath(address), at = lineOf(source, it.at);
     if (!name) continue;
@@ -245,6 +277,7 @@ function writeBars(root, { pages, bars }) {
   const nested = (folder, all) => [folder, ...[...group(all.filter((it) => it.includes('/')), (it) => it.split('/')[0])].map(([name, some]) => nested(name, some.map((it) => it.slice(name.length + 1)))), ...all.filter((it) => !it.includes('/'))];
   const host = config(root);
   const code = '\uFEFF' + readFileSync(join(HERE, 'nav.js'), 'utf8').replaceAll('{name}', () => basename(root).replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')).replaceAll('{port}', host.port ?? 0).replaceAll('{key}', host.key ?? '')
+    .replaceAll('{formula}', () => FORMULA).replaceAll('{verbatim}', VERBATIM.join()).replaceAll('{others}', OTHERS.map((it) => `script[src*=${it} i]`).join())
     .replaceAll('{pages}', Buffer.from(JSON.stringify(nested('', names))).toString('base64'));
   const folders = new Set(names.filter((it) => it.includes('/')).map((it) => it.slice(0, it.lastIndexOf('/'))));
   for (const it of bars) if (it && !folders.has(it)) quietly(() => { rmSync(join(root, it, BAR)); tidy(root, join(root, it)); });
@@ -454,7 +487,7 @@ function login(root) {
   writeConfig(root, { ...now, login: command });
 }
 /** Which program this is: another one takes its place. */
-const version = () => createHash('sha256').update(['notebook.mjs', 'nav.js', 'open.html', 'edit.js'].map((it) => readFileSync(join(HERE, it), 'utf8')).join('\0') + process.execPath).digest('hex');
+const version = () => createHash('sha256').update(['notebook.mjs', 'nav.js', 'open.html', 'edit.js', 'katex/katex.cjs'].map((it) => readFileSync(join(HERE, it), 'utf8')).join('\0') + process.execPath).digest('hex');
 
 /** Has the program run in the background, whoever asked first. */
 export function start(root) {
@@ -482,8 +515,8 @@ function merge(before, mine, theirs) {
   } finally { rmSync(folder, { recursive: true, force: true }); }
 }
 
-/** The page to be read anywhere: without the bar, and with the files it shows in it. */
-const standalone = (file) => '\uFEFF' + rewrite(read(file), ({ it, link, address }) => {
+/** The page to be read anywhere: without the bar, with its formulas drawn and the files it shows in it. */
+const standalone = (file) => '\uFEFF' + rewrite(drawn(read(file)), ({ it, link, address }) => {
   const name = link || it.name === 'a' ? null : relativePath(address), shown = name && fileIn(dirname(file), name);
   return shown ? `data:${typeOf(shown)};base64,` + readFileSync(shown).toString('base64') : null;
 });
@@ -525,6 +558,8 @@ async function handle(root, what, place, sent) {
   if (place.split('/').some((it) => it.startsWith('.'))) return { says: t('This page is gone; reload and try again', '这个页面不在了，刷新后再试') };
   if (what === 'look') return fileState(root, place, JSON.parse(sent));
   if (what === 'go') return { says: await moveTab(root, JSON.parse(sent)) };
+  // One that is wrong stays as it is written.
+  if (what === 'draw') return { drawn: JSON.parse(sent).map((it) => quietly(() => typeset(it), null)), looks: formulaLooks() };
   const file = fileIn(root, place + '.html');
   if (!file) return { says: t('This page is gone; reload and try again', '这个页面不在了，刷新后再试') };
   // It sends the looks the bar gave it.

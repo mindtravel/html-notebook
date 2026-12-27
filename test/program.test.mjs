@@ -13,7 +13,7 @@ let ports = 20000 + process.pid % 20000;
 function library(t) {
   const root = path.join(fs.mkdtempSync(path.join(os.tmpdir(), '页面 ')), 'html-notebook');
   fs.mkdirSync(path.join(root, '.program'), { recursive: true });
-  for (const name of ['notebook.mjs', 'nav.js', 'open.html', 'edit.js']) fs.copyFileSync(new URL(name, from), path.join(root, '.program', name));
+  for (const name of ['notebook.mjs', 'nav.js', 'open.html', 'edit.js', 'katex']) fs.cpSync(new URL(name, from), path.join(root, '.program', name), {recursive: true});
   const file = (name) => path.join(root, name), port = ports++;
   fs.writeFileSync(file('.program/server.json'), JSON.stringify({ port, key: 'k' }));
   const page = (what, name = '', body = '', key = 'k') => fetch(`http://127.0.0.1:${port}/page?${new URLSearchParams({ key, do: what, page: name })}`, { method: 'POST', body }).then((it) => it.json());
@@ -64,6 +64,14 @@ test('says what is wrong with what was written, to each AI in its own form', (t)
   it.put('读书/书单', '<p>一</p>');
   assert.equal(context(it.hook('claude', 'PostToolUse')), 'The folders have changed. new: 读书');
   assert.equal(it.hook('claude', 'PostToolUse'), '');
+});
+
+test('says which formula is wrong, and takes neither money nor code for one', (t) => {
+  const it = library(t);
+  it.put('公式', String.raw`<p>\(x^2\)</p>
+<p>\(\frac{1\)</p>
+<p>$100 $200 $this->a($b) <code>\(\frac{1\)</code></p>`);
+  assert.match(it.run([]), /^公式\.html:2  this formula is not right: [^\n]+\nJust fix this file\.$/);
 });
 
 test('links follow what was moved, and when it was written stays', (t) => {

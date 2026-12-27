@@ -20,6 +20,7 @@ When a conversation begins you are given its folders. If you were not, the autom
 
 ## Pages
 - A page is HTML, a whole document or only `<h2>Title</h2><p>Words</p>`. Layout, charts and interaction are up to you. Saving the file is all there is to it; what is wrong with it is said after your command, with the line.
+- Formulas are written in LaTeX: `\(E=mc^2\)`, or `$$…$$` on a line of its own.
 - Pictures, sound and video lie beside the page and are named by relative paths: `<img src="result.png">`. Another page is linked the same way: `<a href="../Reading/Books.html">Books</a>`.
 - Move pages with ordinary commands; the links follow. Moving one into `Trash/` deletes it, moving it out brings it back.
 - Leave the last line, which loads `.nav.js`, as it is.

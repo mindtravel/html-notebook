@@ -33,4 +33,4 @@ To install it yourself (you need Node.js 20 or newer, and git):
 npx github:mindtravel/html-notebook install
 ```
 
-[Supported systems, privacy and safety, updating and removing](docs/guide.md)
+Installing adds a skill and hooks to these AIs (their settings are backed up first) and runs a small background program that only your own computer can reach. Details, updating and removing are in the [guide](docs/guide.md).
