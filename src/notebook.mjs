@@ -19,7 +19,7 @@ const KEPT = 7 * 24 * 60 * 60_000, EVERY = 30 * 60_000;
 const zh = (process.env.HTML_NOTEBOOK_LANG ?? Intl.DateTimeFormat().resolvedOptions().locale).startsWith('zh'), t = (en, cn) => zh ? cn : en;
 const COMPACTED = t('This conversation was just compacted, and details may be lost. Before you go on, use the html-notebook skill to find the pages about the current task and compare them with the summary. If the summary holds a conclusion worth keeping that is not in a page yet, add it. If there is nothing to do, just go on; no need to report.',
   '刚压缩过对话，细节可能丢了。继续之前，先用 html-notebook 查和当前任务有关的页面，和摘要对一下。摘要里有值得长期记住、还没记下的结论，就补记进去。没有就直接继续，不用汇报。');
-const thrown = (place) => TRASH.includes(place.split('/')[0]);
+const inTrash = (place) => TRASH.includes(place.split('/')[0]);
 const quietly = (work, otherwise) => { try { return work(); } catch { return otherwise; } };
 const group = (list, by) => list.reduce((all, it) => all.set(by(it), [...all.get(by(it)) ?? [], it]), new Map());
 const byLine = (faults) => faults.sort((a, b) => a.line - b.line);
@@ -81,15 +81,13 @@ function parse(source) {
   words(source.length);
   return { root, all };
 }
-const text = (it, without) => typeof it === 'string' ? decode(it) : it.name === without || it.name === 'script' || it.name === 'style' ? '' : it.inside.map((one) => text(one, without)).join('');
 const within = (it, test) => { for (let up = it.in; up; up = up.in) if (test(up)) return up; };
 const below = (it) => it.inside.filter((one) => typeof one !== 'string').flatMap((one) => [one, ...below(one)]);
-const isPage = (page) => page.all.some((it) => it.name === 'script');
 
 // ---- what is wrong with a page ----
 
 /** Tags without their other half. */
-function unmatched(source) {
+function unmatchedTags(source) {
   const open = [], found = [], told = [];
   // What put an end to the paragraph, whose own end tag then has nothing left to close.
   let cut = '';
@@ -118,7 +116,7 @@ function unmatched(source) {
 }
 
 /** Why the rows of [table] do not line up, merged cells counted. */
-function uneven(table) {
+function unevenRows(table) {
   let width = -1, section, covered = new Map();
   for (const [index, row] of below(table).filter((it) => it.name === 'tr' && within(it, (up) => up.name === 'table') === table).entries()) {
     if (row.in !== section) { section = row.in; covered = new Map(); }
@@ -139,7 +137,7 @@ function uneven(table) {
 
 function problems(source) {
   const page = parse(source);
-  return [...unmatched(source), ...page.all.filter((it) => it.name === 'table').flatMap((it) => { const says = uneven(it); return says ? [{ kind: 'table', says, line: lineOf(source, it.at) }] : []; })];
+  return [...unmatchedTags(source), ...page.all.filter((it) => it.name === 'table').flatMap((it) => { const says = unevenRows(it); return says ? [{ kind: 'table', says, line: lineOf(source, it.at) }] : []; })];
 }
 
 /** What was wrong [before] already may stay. */
@@ -154,22 +152,22 @@ function faults(source, before) {
 }
 
 /** The decoded path when [address] names a file beside the page. */
-function beside(address) {
+function relativePath(address) {
   const path = address.trim().split('#')[0].split('?')[0];
   if (!path || /^[\/\\]|^[a-z][a-z0-9+.-]*:/i.test(path)) return null;
   return quietly(() => decodeURIComponent(path), path).replace(/^\.\//, '');
 }
 
 /** [path] as an existing file really inside [directory], links on the disk followed. */
-function inside(directory, path) {
+function fileIn(directory, path) {
   const parts = path.replaceAll('\\', '/').split('/').filter((it) => it && it !== '.');
   if (/^\/|^\\|^[a-z]:/i.test(path) || !parts.length || parts.some((it) => it === '..' || /[<>:"|?*\u0000-\u001f]/.test(it))) return null;
   const file = join(directory, ...parts);
   return quietly(() => statSync(file).isFile() && realpathSync(file).startsWith(realpathSync(directory) + sep) ? file : null, null);
 }
 
-/** Each picture, sound, video and link of [page], and what styles and scripts a page has of its own, with the attribute that names its file. */
-const naming = (page) => page.all.filter((it) => ['img', 'audio', 'video', 'source', 'a'].includes(it.name) || isPage(page) && ['script', 'link'].includes(it.name)).map((it) => {
+/** Each picture, sound, video, link, style and script of [page], with the attribute that names its file. */
+const references = (page) => page.all.filter((it) => ['img', 'audio', 'video', 'source', 'a', 'script', 'link'].includes(it.name)).map((it) => {
   const link = it.name === 'a';
   const named = it.name === 'a' || it.name === 'link' ? 'href' : 'src';
   return { it, link, named, address: it.attributes[named] ?? '' };
@@ -179,7 +177,7 @@ const naming = (page) => page.all.filter((it) => ['img', 'audio', 'video', 'sour
 function rewrite(source, next) {
   let from = 0;
   const parts = [];
-  for (const one of naming(parse(source))) {
+  for (const one of references(parse(source))) {
     const { it, named } = one, address = next(one);
     if (address === null) continue;
     parts.push(source.slice(from, it.at), it.tag.replace(new RegExp(`(\\s${named}\\s*=\\s*)("[^"]*"|'[^']*'|[^\\s"'>]+)`, 'i'), (all, start) => `${start}"${address.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"`));
@@ -189,13 +187,13 @@ function rewrite(source, next) {
 }
 
 /** All that is wrong with [source], the page in [directory] that said [before]; and links that lead nowhere, which are only said. */
-function look(directory, source, before) {
+function inspect(directory, source, before) {
   const wrong = [...faults(source, before)], page = parse(source), lone = [];
-  for (const { it, link, address } of naming(page)) {
-    const name = beside(address), at = lineOf(source, it.at);
+  for (const { it, link, address } of references(page)) {
+    const name = relativePath(address), at = lineOf(source, it.at);
     if (!name) continue;
     if (link) { if (!before.includes(address) && !existsSync(join(directory, name))) lone.push({ line: at, says: t(`the link leads to ${name}, which is not there`, `链接的 ${name} 不在旁边`), only: true }); continue; }
-    if (!inside(directory, name)) wrong.push({ line: at, says: t(`${name} is not beside the page`, `${name} 不在页面旁边`) });
+    if (!fileIn(directory, name)) wrong.push({ line: at, says: t(`${name} is not beside the page`, `${name} 不在页面旁边`) });
   }
   if (!wrong.length && !/<[a-z]/i.test(source)) wrong.push({ line: 0, says: t('a page is written in HTML, like <h2>Title</h2><p>Words</p>', '内容要写成 HTML，比如 <h2>标题</h2><p>文字</p>') });
   // A page that breaks off within a tag shows it only when something comes after.
@@ -208,10 +206,10 @@ const report = (place, found, end) => found.map((it) => `${place}.html${it.line 
 
 const normal = (said) => said.replace(/^\uFEFF/, '').replaceAll('\r\n', '\n').trimEnd() + '\n';
 /** What [bytes] say, also when a Windows shell wrote them in one of its own encodings. */
-const said = (bytes) => normal(bytes[0] === 0xFF && bytes[1] === 0xFE ? new TextDecoder('utf-16le').decode(bytes)
+const decodeBytes = (bytes) => normal(bytes[0] === 0xFF && bytes[1] === 0xFE ? new TextDecoder('utf-16le').decode(bytes)
   : quietly(() => new TextDecoder('utf-8', { fatal: true }).decode(bytes), null) ?? quietly(() => new TextDecoder('gb18030', { fatal: true }).decode(bytes), null) ?? bytes.toString('utf8'));
-const own = (bytes) => normal(said(bytes).replaceAll(LINE, ''));
-const read = (file) => own(readFileSync(file));
+const withoutBar = (bytes) => normal(decodeBytes(bytes).replaceAll(LINE, ''));
+const read = (file) => withoutBar(readFileSync(file));
 
 function replace(file, words) {
   const next = join(dirname(file), `.${basename(file)}.tmp`);
@@ -226,12 +224,12 @@ function write(file, words) {
   utimesSync(file, atime, mtime);
 }
 
-function walk(root) {
+function findPages(root) {
   const pages = new Map(), bars = new Set();
   const into = (folder) => {
     for (const it of readdirSync(join(root, folder), { withFileTypes: true })) {
       const path = folder ? folder + '/' + it.name : it.name;
-      if (it.isDirectory()) { if (!it.name.startsWith('.') && !it.name.endsWith(FILES) && !thrown(path)) into(path); }
+      if (it.isDirectory()) { if (!it.name.startsWith('.') && !it.name.endsWith(FILES) && !inTrash(path)) into(path); }
       else if (it.name === BAR) bars.add(folder);
       else if (it.name.endsWith('.html') && !it.name.startsWith('.')) pages.set(path.slice(0, -5), join(root, path));
     }
@@ -241,11 +239,11 @@ function walk(root) {
 }
 
 /** Puts the bar of folders into [root] and beside every page, the same everywhere: a browser may let a page have only what lies in its own folder. */
-function directory(root, { pages, bars }) {
+function writeBars(root, { pages, bars }) {
   const names = [...pages.keys()];
   // A folder is a list of its name and what is in it, a page its name.
   const nested = (folder, all) => [folder, ...[...group(all.filter((it) => it.includes('/')), (it) => it.split('/')[0])].map(([name, some]) => nested(name, some.map((it) => it.slice(name.length + 1)))), ...all.filter((it) => !it.includes('/'))];
-  const host = known(root);
+  const host = config(root);
   const code = '\uFEFF' + readFileSync(join(HERE, 'nav.js'), 'utf8').replaceAll('{name}', () => basename(root).replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')).replaceAll('{port}', host.port ?? 0).replaceAll('{key}', host.key ?? '')
     .replaceAll('{pages}', Buffer.from(JSON.stringify(nested('', names))).toString('base64'));
   const folders = new Set(names.filter((it) => it.includes('/')).map((it) => it.slice(0, it.lastIndexOf('/'))));
@@ -267,7 +265,7 @@ function tidy(root, folder) {
 const git = (root, ...words) => execFileSync('git', ['-c', 'safe.directory=*', '-c', 'core.quotePath=false', '-c', 'core.autocrlf=false', '-C', root, ...words], { maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
 
 /** What was written since the last snapshot: the pages, those gone, and what each said. Null without git. */
-function since(root) {
+function changesSince(root) {
   return quietly(() => {
     if (!existsSync(join(root, '.git'))) return null;
     git(root, 'rev-parse', '--verify', 'HEAD');
@@ -276,7 +274,7 @@ function since(root) {
       const path = row.slice(3);
       if (path.endsWith('.html') && !path.includes(FILES + '/')) (existsSync(join(root, path)) ? fresh : gone).add(path.slice(0, -5));
     }
-    return { fresh, gone, before: (place) => quietly(() => own(git(root, 'show', `HEAD:${place}.html`)), '') };
+    return { fresh, gone, before: (place) => quietly(() => withoutBar(git(root, 'show', `HEAD:${place}.html`)), '') };
   }, null);
 }
 
@@ -296,34 +294,34 @@ function snapshot(root) {
 // ---- links follow what was moved ----
 
 /** The words of a page, two letters at a time: Chinese has no spaces to tell words by. */
-function twos(page) {
+function letterPairs(page) {
   const count = new Map();
   for (const word of page.replace(/<[^>]*>|\s+/g, ' ').split(' ')) for (let at = 0; at + 2 <= word.length; at++) { const two = word.slice(at, at + 2); count.set(two, (count.get(two) ?? 0) + 1); }
   return count;
 }
-function kept(old, now) {
+function similarity(old, now) {
   let all = 0, same = 0;
   for (const [two, count] of old) { all += count; same += Math.min(count, now.get(two) ?? 0); }
   return all ? same / all : 0;
 }
 /** Which of the pages [gone] each of [fresh] is: first those that say the same, then those that nearly do. */
-function moves(gone, fresh) {
+function matchMoved(gone, fresh) {
   const left = new Map(gone), found = new Map();
   const pair = (find) => { for (const [place, page] of fresh) if (!found.has(place)) { const old = find(page); if (old) { found.set(place, old); left.delete(old); } } };
   pair((page) => [...left].find(([, was]) => was === page)?.[0]);
   if (left.size && found.size < fresh.size) {
-    const old = new Map([...left].map(([place, page]) => [place, twos(page)]));
-    pair((page) => { const now = twos(page), [best, like] = [...left.keys()].map((place) => [place, kept(old.get(place), now)]).reduce((a, b) => b[1] > a[1] ? b : a, [null, 0]); return like > 0.5 ? best : null; });
+    const old = new Map([...left].map(([place, page]) => [place, letterPairs(page)]));
+    pair((page) => { const now = letterPairs(page), [best, like] = [...left.keys()].map((place) => [place, similarity(old.get(place), now)]).reduce((a, b) => b[1] > a[1] ? b : a, [null, 0]); return like > 0.5 ? best : null; });
   }
   return found;
 }
 
 /** What the page at [place] says once its links lead to where the pages are now. When it moved itself, a link it had [before] is meant from where it was. */
-function followed(root, moved, now, place, source, before) {
+function relinkPage(root, moved, now, place, source, before) {
   const old = moved.get(place);
   if (!source.includes('href') || !old && !source.includes('.html')) return source;
   return rewrite(source, ({ it, address }) => {
-    const name = it.name !== 'a' ? null : beside(address);
+    const name = it.name !== 'a' ? null : relativePath(address);
     if (!name) return null;
     const here = posix.dirname(place), meant = posix.normalize(posix.join(posix.dirname(old && before.includes(address) ? old : place), name));
     const there = now.get(meant.toLowerCase()) ?? meant;
@@ -331,16 +329,16 @@ function followed(root, moved, now, place, source, before) {
     return posix.relative(here, there).replaceAll('%', '%25').replaceAll(' ', '%20').replaceAll('#', '%23').replaceAll('?', '%3F') + address.trim().slice(address.trim().split('#')[0].split('?')[0].length);
   });
 }
-function follow(root, pages, { fresh, gone, before }) {
-  const here = [...gone].filter((it) => !thrown(it));
+function relink(root, pages, { fresh, gone, before }) {
+  const here = [...gone].filter((it) => !inTrash(it));
   if (!here.length || !fresh.size) return [];
-  const moved = moves(new Map(here.map((it) => [it, before(it)])), new Map([...fresh].filter((it) => before(it) === '').map((it) => [it, read(join(root, it + '.html'))])));
+  const moved = matchMoved(new Map(here.map((it) => [it, before(it)])), new Map([...fresh].filter((it) => before(it) === '').map((it) => [it, read(join(root, it + '.html'))])));
   // One that was thrown away has not moved, whatever looks like it.
-  for (const it of moved.keys()) if (thrown(it)) moved.delete(it);
+  for (const it of moved.keys()) if (inTrash(it)) moved.delete(it);
   if (!moved.size) return [];
   const now = new Map([...moved].map(([place, old]) => [`${old}.html`.toLowerCase(), place + '.html']));
   return [...pages].filter(([place, file]) => {
-    const source = read(file), next = followed(root, moved, now, place, source, moved.has(place) ? before(moved.get(place)) : '');
+    const source = read(file), next = relinkPage(root, moved, now, place, source, moved.has(place) ? before(moved.get(place)) : '');
     if (next !== source) write(file, next);
     return next !== source;
   }).map(([place]) => place);
@@ -350,20 +348,20 @@ function follow(root, pages, { fresh, gone, before }) {
 
 /** What is wrong with what was written since the last snapshot, or with [every] page. A page that was found wrong is looked at until it is right. */
 export function check(root, every = false) {
-  const { pages, bars } = walk(root), was = since(root), says = [];
-  directory(root, { pages, bars });
-  const links = was ? follow(root, pages, was) : [];
+  const { pages, bars } = findPages(root), was = changesSince(root), says = [];
+  writeBars(root, { pages, bars });
+  const links = was ? relink(root, pages, was) : [];
   if (links.length) says.push(t(`Pages were moved; the links in ${links.length} page(s) now lead there: `, `有页面搬了家，${links.length} 个页面里的链接已跟着改好：`) + links.slice(0, 5).map((it) => it + '.html').join(t(', ', '、')) + (links.length > 5 ? t(' and more', ' 等') : '') + t('.', '。'));
   for (const [place, file] of pages) {
     // A snapshot taken meanwhile holds what is wrong as well: what the page said before that is kept here.
     const wrong = join(root, PROGRAM, 'wrong', createHash('sha256').update(place).digest('hex').slice(0, 16)), known = existsSync(wrong);
     if (!every && was && !was.fresh.has(place) && !known) continue;
-    const bytes = readFileSync(file), page = own(bytes);
+    const bytes = readFileSync(file), page = withoutBar(bytes);
     if (!page.trim()) continue;
-    if (said(bytes) !== page + LINE + '\n') write(file, page);
+    if (decodeBytes(bytes) !== page + LINE + '\n') write(file, page);
     const before = every ? '' : known ? readFileSync(wrong, 'utf8') : was?.before(place) ?? '';
     if (page === before) { rmSync(wrong, { force: true }); continue; }
-    const found = look(dirname(file), page, before), bad = found.some((it) => !it.only);
+    const found = inspect(dirname(file), page, before), bad = found.some((it) => !it.only);
     if (bad && !known && !every) { mkdirSync(dirname(wrong), { recursive: true }); writeFileSync(wrong, before); }
     if (!bad) rmSync(wrong, { force: true });
     if (bad) says.push(report(place, found.filter((it) => !it.only), t('Just fix this file.', '把这个文件改好就行。')));
@@ -372,26 +370,26 @@ export function check(root, every = false) {
 }
 
 /** Where [root] is, as short as a shell takes it. */
-const where = (root) => dirname(root) === homedir() ? '~/' + basename(root) : root.replaceAll('\\', '/');
+const shortPath = (root) => dirname(root) === homedir() ? '~/' + basename(root) : root.replaceAll('\\', '/');
 /** The first two levels of folders that hold pages: one line for each at the top. */
-export function tree(root) {
+export function folderList(root) {
   const holds = (folder) => readdirSync(folder, { withFileTypes: true }).some((it) => it.isDirectory() ? holds(join(folder, it.name)) : it.name.endsWith('.html'));
-  const folders = (folder) => readdirSync(folder, { withFileTypes: true }).filter((it) => it.isDirectory() && !it.name.startsWith('.') && !it.name.endsWith(FILES) && !(folder === root && thrown(it.name)) && holds(join(folder, it.name))).map((it) => it.name).sort();
+  const folders = (folder) => readdirSync(folder, { withFileTypes: true }).filter((it) => it.isDirectory() && !it.name.startsWith('.') && !it.name.endsWith(FILES) && !(folder === root && inTrash(it.name)) && holds(join(folder, it.name))).map((it) => it.name).sort();
   const lines = folders(root).map((top) => [top, folders(join(root, top)).join(', ')].filter(Boolean).join(': '));
-  return lines.length ? t(`The user's notebook is in ${where(root)}/, and the html-notebook skill says how to use it. Its folders now:`, `用户的笔记本在 ${where(root)}/，用法见 html-notebook。现在的文件夹：`) + '\n' + lines.join('\n') : '';
+  return lines.length ? t(`The user's notebook is in ${shortPath(root)}/, and the html-notebook skill says how to use it. Its folders now:`, `用户的笔记本在 ${shortPath(root)}/，用法见 html-notebook。现在的文件夹：`) + '\n' + lines.join('\n') : '';
 }
 
-function note(file, words) {
+function writeNote(file, words) {
   mkdirSync(dirname(file), { recursive: true });
   for (const it of readdirSync(dirname(file))) quietly(() => { if (Date.now() - statSync(join(dirname(file), it)).mtimeMs > KEPT) rmSync(join(dirname(file), it)); });
   writeFileSync(file, words);
 }
 
 /** How the folders differ from what this conversation was told, except what its own command [raw] names; from now on it knows. */
-function changed(told, now, raw) {
+function folderChanges(told, now, raw) {
   const known = quietly(() => readFileSync(told, 'utf8'), '');
   if (known === now) return '';
-  note(told, now);
+  writeNote(told, now);
   if (!known) return '';
   const folders = (words) => new Map(words.split('\n').slice(1).map((line) => [line.split(': ')[0], (line.split(': ')[1] ?? '').split(', ').filter(Boolean)]));
   const [old, fresh] = [folders(known), folders(now)];
@@ -401,19 +399,19 @@ function changed(told, now, raw) {
 }
 
 /** What the hook of [agent] is answered, in that program's own form; empty when there is nothing to say. */
-export function answer(root, agent, raw) {
+export function hookReply(root, agent, raw) {
   const asked = raw.trim() ? JSON.parse(raw) : {}, gemini = agent === 'gemini', event = asked.hook_event_name || asked.hookEventName || '';
   const name = String(asked.conversationId || asked.session_id || agent).replace(/[^\p{L}\p{N}]/gu, '-').slice(-80);
   const worked = join(root, PROGRAM, 'worked', name), told = join(root, PROGRAM, 'told', name), touched = raw.includes(basename(root));
-  const now = () => [check(root), changed(told, tree(root), raw)].filter(Boolean).join('\n');
+  const now = () => [check(root), folderChanges(told, folderList(root), raw)].filter(Boolean).join('\n');
   let says = '';
   if (event === 'SessionStart') {
     snapshot(root);
     start(root);
-    note(told, tree(root));
-    says = [asked.source === 'compact' ? COMPACTED : '', tree(root)].filter(Boolean).join('\n\n');
+    writeNote(told, folderList(root));
+    says = [asked.source === 'compact' ? COMPACTED : '', folderList(root)].filter(Boolean).join('\n\n');
   // Gemini may only be spoken to before the model's next turn.
-  } else if (gemini && event === 'PostToolUse') { if (touched) note(worked, ''); }
+  } else if (gemini && event === 'PostToolUse') { if (touched) writeNote(worked, ''); }
   else if (gemini && event === 'PreInvocation') { if (existsSync(worked)) { rmSync(worked); says = now(); } }
   else if (event === 'PostToolUse' && touched) says = now();
   if (!says) return gemini ? '{}' : '';
@@ -429,13 +427,13 @@ const TYPES = { js: 'text/javascript;charset=utf-8', css: 'text/css;charset=utf-
 const typeOf = (file) => TYPES[extname(file).slice(1).toLowerCase()] ?? 'application/octet-stream';
 
 /** Where the program in the background listens, and the key a page shows it; the same from the first time on. */
-const known = (root) => quietly(() => JSON.parse(readFileSync(join(root, PROGRAM, 'server.json'), 'utf8')), {});
-function settle(root, port) {
-  const now = known(root);
+const config = (root) => quietly(() => JSON.parse(readFileSync(join(root, PROGRAM, 'server.json'), 'utf8')), {});
+function setPort(root, port) {
+  const now = config(root);
   if (now.key && now.port === (port ?? now.port)) return now;
-  return keep(root, { ...now, port: port ?? PORT, key: now.key ?? randomBytes(32).toString('hex') });
+  return writeConfig(root, { ...now, port: port ?? PORT, key: now.key ?? randomBytes(32).toString('hex') });
 }
-function keep(root, next) {
+function writeConfig(root, next) {
   mkdirSync(join(root, PROGRAM), { recursive: true });
   replace(join(root, PROGRAM, 'server.json'), JSON.stringify(next));
   return next;
@@ -448,19 +446,19 @@ const atHome = (root) => dirname(realpathSync(root)) === realpathSync(userInfo()
 function login(root) {
   // Only the pages in the person's home, whatever the surroundings call home: a copy to try something out is not started for ever.
   if (process.platform !== 'win32' || !atHome(root)) return;
-  const command = `conhost.exe --headless "${process.execPath}" "${join(root, PROGRAM, 'notebook.mjs')}" start`, now = known(root);
+  const command = `conhost.exe --headless "${process.execPath}" "${join(root, PROGRAM, 'notebook.mjs')}" start`, now = config(root);
   if (now.login === command) return;
   // This fails when it was taken out.
   if (now.login) reg('query');
   reg('add', '/t', 'REG_SZ', '/d', command, '/f');
-  keep(root, { ...now, login: command });
+  writeConfig(root, { ...now, login: command });
 }
 /** Which program this is: another one takes its place. */
-const version = () => createHash('sha256').update(['notebook.mjs', 'nav.js', 'open.html', 'edit.js', 'boxes.js'].map((it) => readFileSync(join(HERE, it), 'utf8')).join('\0') + process.execPath).digest('hex');
+const version = () => createHash('sha256').update(['notebook.mjs', 'nav.js', 'open.html', 'edit.js'].map((it) => readFileSync(join(HERE, it), 'utf8')).join('\0') + process.execPath).digest('hex');
 
 /** Has the program run in the background, whoever asked first. */
 export function start(root) {
-  settle(root);
+  setPort(root);
   quietly(() => login(root));
   quietly(() => spawn(process.execPath, [join(HERE, 'notebook.mjs'), 'serve'], { detached: true, stdio: 'ignore', windowsHide: true, cwd: tmpdir(), env: { ...process.env, HTML_NOTEBOOK: root } }).unref());
 }
@@ -485,23 +483,23 @@ function merge(before, mine, theirs) {
 }
 
 /** The page to be read anywhere: without the bar, and with the files it shows in it. */
-const whole = (file) => '\uFEFF' + rewrite(read(file), ({ it, link, address }) => {
-  const name = link || it.name === 'a' ? null : beside(address), shown = name && inside(dirname(file), name);
+const standalone = (file) => '\uFEFF' + rewrite(read(file), ({ it, link, address }) => {
+  const name = link || it.name === 'a' ? null : relativePath(address), shown = name && fileIn(dirname(file), name);
   return shown ? `data:${typeOf(shown)};base64,` + readFileSync(shown).toString('base64') : null;
 });
 
 /** Puts [words] on the clipboard, as a file called [name]; answers what the bar is to say. */
-function clip(name, words) {
+function copyPage(name, words) {
   const file = join(tmpdir(), 'html-notebook', name + '.html');
-  note(file, words);
+  writeNote(file, words);
   if (process.platform !== 'win32') return Promise.resolve(t(`Saved as ${file}`, `已存成 ${file}`));
   return new Promise((done) => execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Set-Clipboard -LiteralPath $env:PAGE'], { env: { ...process.env, PAGE: file }, windowsHide: true, timeout: 20_000 },
     (problem) => done(problem ? t('The clipboard is busy, try again', '剪贴板写不进去，请再试一次') : t('Copied, ready to paste', '已复制，可以直接粘贴'))));
 }
 
 /** Has Orca take the tab whose address ends in [mark] to the page [to], which it does not let the page itself do; answers what the bar is to say. */
-async function go(root, { to, mark }) {
-  if (typeof to !== 'string' || !/^#page-\w+$/.test(mark) || to.split('/').some((it) => it.startsWith('.')) || !inside(root, to)) return t('This page is gone', '这个页面不在了');
+async function moveTab(root, { to, mark }) {
+  if (typeof to !== 'string' || !/^#page-\w+$/.test(mark) || to.split('/').some((it) => it.startsWith('.')) || !fileIn(root, to)) return t('This page is gone', '这个页面不在了');
   const own = join(process.env.LOCALAPPDATA ?? '', 'Programs', 'orca', 'resources', 'bin', 'orca.exe');
   const orca = (...words) => new Promise((done, fail) => execFile(existsSync(own) ? own : 'orca', [...words, '--json'], { cwd: homedir(), windowsHide: true, timeout: 15_000, maxBuffer: BODY }, (problem, said) => problem ? fail(problem) : done(JSON.parse(said).result)));
   try {
@@ -512,25 +510,25 @@ async function go(root, { to, mark }) {
 }
 
 /** How the page at [place] is now: when it was written, and which file it is; or where that file [id] is since it was moved. One still being written is as it was [at]. */
-function standing(root, place, { at, id }) {
-  const file = inside(root, place + '.html'), state = (it) => { const now = statSync(it, { bigint: true }); return { at: String(now.mtimeNs / 1_000_000n), id: String(now.ino) }; };
+function fileState(root, place, { at, id }) {
+  const file = fileIn(root, place + '.html'), state = (it) => { const now = statSync(it, { bigint: true }); return { at: String(now.mtimeNs / 1_000_000n), id: String(now.ino) }; };
   // Without the bar it could not look again: that is put in when the one who wrote it is done.
-  const whole = (it) => readFileSync(it, 'utf8').includes(LINE) && existsSync(join(dirname(it), BAR));
-  if (file) { const now = state(file); return at && now.at !== at && (Date.now() - now.at < 500 || !whole(file)) ? { at, id } : now; }
+  const finished = (it) => readFileSync(it, 'utf8').includes(LINE) && existsSync(join(dirname(it), BAR));
+  if (file) { const now = state(file); return at && now.at !== at && (Date.now() - now.at < 500 || !finished(file)) ? { at, id } : now; }
   const pages = [...walk(root).pages], alike = pages.filter(([name]) => basename(name) === basename(place));
   const [to, there] = pages.find(([, it]) => quietly(() => state(it).id === id, false)) ?? (alike.length === 1 ? alike[0] : []);
-  return to && whole(there) ? { to } : {};
+  return to && finished(there) ? { to } : {};
 }
 
 /** What a page asks for: its words as they are in the file now, to have them written, or to be copied. */
-async function asked(root, what, place, sent) {
+async function handle(root, what, place, sent) {
   if (place.split('/').some((it) => it.startsWith('.'))) return { says: t('This page is gone; reload and try again', '这个页面不在了，刷新后再试') };
-  if (what === 'look') return standing(root, place, JSON.parse(sent));
-  if (what === 'go') return { says: await go(root, JSON.parse(sent)) };
-  const file = inside(root, place + '.html');
+  if (what === 'look') return fileState(root, place, JSON.parse(sent));
+  if (what === 'go') return { says: await moveTab(root, JSON.parse(sent)) };
+  const file = fileIn(root, place + '.html');
   if (!file) return { says: t('This page is gone; reload and try again', '这个页面不在了，刷新后再试') };
   // It sends the looks the bar gave it.
-  if (what === 'copy') return { says: await clip(basename(place), whole(file) + sent) };
+  if (what === 'copy') return { says: await copyPage(basename(place), standalone(file) + sent) };
   const now = read(file);
   if (what === 'open') return { source: now };
   if (what !== 'save') return { says: t('This page is out of date; reload and try again', '这一页是旧的，刷新后再试') };
@@ -539,12 +537,7 @@ async function asked(root, what, place, sent) {
   const wrong = faults(normal(text), before);
   if (wrong.length) return { says: wrong[0].says };
   const merged = merge(before, normal(text), now);
-  if (merged.text !== now) {
-    const digest = (it) => createHash('sha256').update(it).digest('hex');
-    // Whoever keeps the pages elsewhere as well learns that a person wrote this.
-    note(join(root, PROGRAM, 'typed', digest(place).slice(0, 16)), digest(merged.text));
-    replace(file, '\uFEFF' + merged.text + LINE + '\n');
-  }
+  if (merged.text !== now) replace(file, '\uFEFF' + merged.text + LINE + '\n');
   return { source: merged.text, lost: merged.lost };
 }
 
@@ -555,8 +548,8 @@ const body = (request) => new Promise((done, fail) => {
 });
 
 /** Answers one request: of a page, which shows the key, or for what every page is written in with. */
-async function answered(root, server, request, reply) {
-  const { port, key } = known(root), url = new URL(request.url, 'http://here'), host = request.headers.host;
+async function respond(root, server, request, reply) {
+  const { port, key } = config(root), url = new URL(request.url, 'http://here'), host = request.headers.host;
   const say = (status, words, type = 'application/json; charset=utf-8') => reply.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' }).end(words);
   if (host !== `127.0.0.1:${port}`) return say(403, '{}');
   if (request.method === 'POST' && url.pathname === '/page') {
@@ -567,24 +560,24 @@ async function answered(root, server, request, reply) {
     if (what === 'who') return say(200, JSON.stringify({ version: server.version }));
     if (what === 'quit') { say(200, '{}'); server.close(); server.closeAllConnections(); return; }
     let answer;
-    try { answer = await asked(root, what, url.searchParams.get('page') ?? '', await body(request)); } catch (problem) { answer = { says: problem.message }; }
+    try { answer = await handle(root, what, url.searchParams.get('page') ?? '', await body(request)); } catch (problem) { answer = { says: problem.message }; }
     return say(200, JSON.stringify(answer));
   }
-  if (request.method === 'GET' && (url.pathname === '/edit.js' || url.pathname === '/boxes.js')) { reply.setHeader('Access-Control-Allow-Origin', '*'); return say(200, readFileSync(join(HERE, url.pathname)), typeOf(url.pathname)); }
+  if (request.method === 'GET' && url.pathname === '/edit.js') { reply.setHeader('Access-Control-Allow-Origin', '*'); return say(200, readFileSync(join(HERE, url.pathname)), typeOf(url.pathname)); }
   say(404, '{}');
 }
 
 /** Ends the program in the background, and that it starts with Windows. */
 async function stop(root) {
-  const { port, key, login } = known(root);
+  const { port, key, login } = config(root);
   if (port) await fetch(`http://127.0.0.1:${port}/page?key=${key}&do=quit`, { method: 'POST', signal: AbortSignal.timeout(2000) }).catch(() => {});
   if (login) quietly(() => reg('delete', '/f'));
 }
 
 /** Listens until the computer is shut down, the program is gone, or another version takes its place. */
 export async function serve(root) {
-  const { port, key } = settle(root), mine = version();
-  const server = http.createServer((request, reply) => { answered(root, server, request, reply).catch(() => { if (!reply.headersSent) reply.writeHead(500); reply.end(); }); });
+  const { port, key } = setPort(root), mine = version();
+  const server = http.createServer((request, reply) => { respond(root, server, request, reply).catch(() => { if (!reply.headersSent) reply.writeHead(500); reply.end(); }); });
   server.version = mine;
   const listen = (at) => new Promise((done) => server.once('error', () => done(false)).listen(at, '127.0.0.1', () => { server.removeAllListeners('error'); done(server.address().port); }));
   const ask = (what) => fetch(`http://127.0.0.1:${port}/page?key=${key}&do=${what}`, { method: 'POST', signal: AbortSignal.timeout(2000) }).then((it) => it.json()).catch(() => null);
@@ -599,7 +592,7 @@ export async function serve(root) {
     at = await listen(port);
   }
   at ||= await listen(0);
-  if (at !== port) { settle(root, at); directory(root, walk(root)); }
+  if (at !== port) { setPort(root, at); writeBars(root, findPages(root)); }
   setInterval(() => {
     if (existsSync(join(HERE, 'notebook.mjs'))) return;
     if (process.platform === 'win32' && quietly(() => atHome(root))) quietly(() => reg('delete', '/f'));
@@ -614,7 +607,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
   else if (what === 'stop') await stop(root);
   else {
     let says;
-    try { says = what === 'hook' ? answer(root, agent, readFileSync(0, 'utf8')) : check(root, what === 'all') || t('No problems.', '没有问题。'); }
+    try { says = what === 'hook' ? hookReply(root, agent, readFileSync(0, 'utf8')) : check(root, what === 'all') || t('No problems.', '没有问题。'); }
     // A hook that fails would stand in the way of the program's own work.
     catch (problem) { says = what === 'hook' ? agent === 'gemini' ? '{}' : '' : t('Could not check: ', '没能检查：') + problem.message; }
     process.stdout.write(says);

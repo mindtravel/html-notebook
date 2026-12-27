@@ -64,8 +64,7 @@
   const ask = (what, body) => reach(() => fetch(`${program}page?${new URLSearchParams({ key, do: what, page: here })}`, { method: 'POST', body }).then((it) => it.json())).catch(() => ({ says: closed }));
   copy.onclick = async () => { says.value = '…'; says.value = (await ask('copy', looks)).says; };
   // One press at a time: the page is made ready for writing only once.
-  const edit = (again) => { button.disabled = true; reach(() => import(program + 'edit.js')).then((it) => it.edit({ button, says, ask, looks, again }), () => { says.value = closed; }).finally(() => { button.disabled = false; }); };
-  button.onclick = () => edit();
+  button.onclick = () => { button.disabled = true; reach(() => import(program + 'edit.js')).then((it) => it.edit({ button, says, ask, looks }), () => { says.value = closed; }).finally(() => { button.disabled = false; }); };
   // Orca's browser leads from a file no further than the folder of the first one its tab had. The program has Orca take the tab there, by way
   // of the entry in the root, and from then on it goes everywhere. The mark tells it which tab this is.
   const lead = async (to) => {
@@ -101,8 +100,6 @@
       }
     } catch { until = Date.now() + 30_000; await again(); } finally { asking = false; }
   }, 1500);
-  // It was loaded again: to be written in, or with something left to say.
-  const left = history.state;
-  history.replaceState(null, '');
-  if (left === 'edit') edit(true); else if (left) says.value = left;
+  // It was loaded again with something left to say.
+  if (history.state) { says.value = history.state; history.replaceState(null, ''); }
 })({port}, '{key}', '{pages}');

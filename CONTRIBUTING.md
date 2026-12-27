@@ -5,7 +5,7 @@ Bug reports and pull requests are welcome, in English or Chinese. For something 
 ```
 src/notebook.mjs   checks pages, corrects links, answers hooks, runs in the background
 src/nav.js         the bar at the top of every page
-src/edit.js        writing in a page; boxes.js tells the page's own words from what scripts made
+src/edit.js        writing in a page
 src/open.html      leads to a page from the root folder
 bin/               installer
 skill/             what the AI reads

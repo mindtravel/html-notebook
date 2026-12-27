@@ -13,7 +13,7 @@ let ports = 20000 + process.pid % 20000;
 function library(t) {
   const root = path.join(fs.mkdtempSync(path.join(os.tmpdir(), '页面 ')), 'html-notebook');
   fs.mkdirSync(path.join(root, '.program'), { recursive: true });
-  for (const name of ['notebook.mjs', 'nav.js', 'open.html', 'edit.js', 'boxes.js']) fs.copyFileSync(new URL(name, from), path.join(root, '.program', name));
+  for (const name of ['notebook.mjs', 'nav.js', 'open.html', 'edit.js']) fs.copyFileSync(new URL(name, from), path.join(root, '.program', name));
   const file = (name) => path.join(root, name), port = ports++;
   fs.writeFileSync(file('.program/server.json'), JSON.stringify({ port, key: 'k' }));
   const page = (what, name = '', body = '', key = 'k') => fetch(`http://127.0.0.1:${port}/page?${new URLSearchParams({ key, do: what, page: name })}`, { method: 'POST', body }).then((it) => it.json());

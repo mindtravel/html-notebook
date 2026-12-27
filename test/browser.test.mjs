@@ -23,7 +23,7 @@ async function running(pages, env = {}) {
   const {port} = free.address();
   await new Promise(done => free.close(done));
   await fs.mkdir(program, {recursive: true});
-  for (const name of ['notebook.mjs', 'nav.js', 'open.html', 'edit.js', 'boxes.js']) await fs.copyFile(new URL(name, from), path.join(program, name));
+  for (const name of ['notebook.mjs', 'nav.js', 'open.html', 'edit.js']) await fs.copyFile(new URL(name, from), path.join(program, name));
   await fs.writeFile(path.join(program, 'server.json'), JSON.stringify({port, key: 'k1'}));
   const file = name => path.join(root, name + '.html');
   const put = async (name, text) => { await fs.mkdir(path.dirname(file(name)), {recursive: true}); await fs.writeFile(file(name), '\uFEFF' + text + '\n<script src=".nav.js"></script>\n'); };
@@ -228,7 +228,8 @@ test('a page opened as a file is written in on the same page', async () => {
     await page.addInitScript(() => { for (const type of ['keydown', 'beforeinput', 'input']) window.addEventListener(type, () => {}, true); });
     const press = name => page.getByRole('button', {name, exact: true}).click();
     const says = text => page.locator('output', {hasText: text}).waitFor();
-    const read = () => page.waitForFunction(() => !document.querySelector('[data-n], html > iframe'));
+    const inside = page.frameLocator('iframe');
+    const read = () => page.waitForFunction(() => !document.querySelector('html > iframe'));
 
     await page.goto(pages.address('工作/周报'));
     const layout = () => page.evaluate(() => [document.documentElement.scrollHeight, scrollY, ...[...document.body.querySelectorAll('p,li,td')].slice(0, 9).map(it => it.getBoundingClientRect().top)]);
@@ -247,10 +248,10 @@ test('a page opened as a file is written in on the same page', async () => {
     // The cursor is where the last click was, and a link is only words.
     await page.keyboard.press('End');
     await page.keyboard.type('XYZ<');
-    await page.getByText('链接').click();
+    await inside.getByText('链接').click();
     await page.keyboard.press('End');
     await page.keyboard.type('加的');
-    await page.getByText('格子').click();
+    await inside.getByText('格子').click();
     await page.keyboard.press('End');
     await page.keyboard.type('一');
     await says('Saved');
@@ -262,7 +263,7 @@ test('a page opened as a file is written in on the same page', async () => {
     now = now.replace('<summary>标题', '<summary>AI 的标题');
     await pages.put('工作/周报', now);
     // Whatever the last second brought is kept before reading goes on.
-    await page.getByText('甲').click();
+    await inside.getByText('甲').click();
     await page.keyboard.press('End');
     await page.keyboard.type('Y');
     await page.keyboard.press('Escape');
@@ -278,11 +279,11 @@ test('a page opened as a file is written in on the same page', async () => {
     await page.getByText('AI 的标题').click();
     assert.equal(await page.locator('body details').evaluate(it => it.open), false, 'reading, a click folds');
 
-    // Written elsewhere meanwhile: the page is loaded again before anything is typed in it.
+    // Written elsewhere meanwhile: what is written in is the file as it is now.
     await pages.put('工作/周报', '<p>别处改的</p>');
     await press('Edit');
-    await page.getByText('别处改的').click();
     await says('Editing');
+    await inside.getByText('别处改的').click();
     await page.keyboard.press('End');
     // The same words changed by both: the person's stay, and it is said.
     await pages.put('工作/周报', '<p>别处又改的</p>');
@@ -307,14 +308,15 @@ test('a page opened as a file is written in on the same page', async () => {
     // What was bold can be made plain.
     await page.goto(pages.address('工作/粗细'));
     await press('Edit'); await says('Editing');
-    await page.evaluate(() => getSelection().selectAllChildren(document.querySelector('p b')));
+    const body = inside.locator('body');
+    await body.evaluate(it => it.ownerDocument.getSelection().selectAllChildren(it.querySelector('p b')));
     await page.keyboard.press('Control+b');
     await says('Saved');
     assert.equal(await pages.says('工作/粗细'), '<p>前粗的后</p><h2>题</h2><p>段</p>');
     // Words that a heading takes in look like the heading at once: the page keeps no other looks.
-    await page.evaluate(() => getSelection().collapse(document.querySelector('h2').firstChild, 1));
+    await body.evaluate(it => it.ownerDocument.getSelection().collapse(it.querySelector('h2').firstChild, 1));
     await page.keyboard.press('Delete');
-    assert.equal(await page.evaluate(() => new Set([...document.querySelectorAll('h2, h2 *')].map(it => getComputedStyle(it).font)).size), 1);
+    assert.equal(await body.evaluate(it => new Set([...it.querySelectorAll('h2, h2 *')].map(one => getComputedStyle(one).font)).size), 1);
     await page.keyboard.press('Escape');
     await read();
     assert.equal(await pages.says('工作/粗细'), '<p>前粗的后</p><h2>题段</h2>');
@@ -324,7 +326,6 @@ test('a page opened as a file is written in on the same page', async () => {
     await page.goto(pages.address('工作/统计'));
     await press('Edit');
     await says('Editing');
-    const inside = page.frameLocator('iframe');
     assert.deepEqual(await inside.locator('td').allTextContents(), ['甲', '乙']);
     await inside.getByText('共 2 条').click();
     await page.keyboard.type('不行');
@@ -337,5 +338,36 @@ test('a page opened as a file is written in on the same page', async () => {
     await page.keyboard.press('Escape');
     await page.locator('iframe').waitFor({state: 'detached'});
     assert.deepEqual(failures, []);
+  } finally { await pages.close(); }
+});
+
+/** Whatever way a page is written, only what is typed changes in it. */
+test('nothing but what was typed changes, however the page is written', async () => {
+  const written = {
+    entities: '<p>a &amp; b&nbsp;&mdash; &lt;c&gt; 5 < 6</p>\n<p>HERE</p>\n<pre>\n  x\n   y</pre>',
+    whole: '<!DOCTYPE html>\n<!-- top -->\n<html lang="en">\n<head>\n<title>T</title>\n</head>\n<body class="a">\n\n<p id="p" class="q">HERE</p>\n<svg viewBox="0 0 1 1"><path d="M0 0"/></svg><br/>\n</body>\n</html>',
+    loose: '<title>T</title><style>p{color:red}</style>\n<ul>\n<li>one\n<li>HERE\n</ul>\n<table>\n<tr><td>1<td>2\n</table>\n<p>a<div>b</div>',
+    lines: '<div>\n  <p>\n    HERE\n    and <b>more</b>\n  </p>\n  <!-- kept --><script>1 && 2</script>\n</div>',
+  };
+  const pages = await running(written);
+  try {
+    const page = await browser.newPage({viewport: {width: 800, height: 600}}), inside = page.frameLocator('iframe');
+    const type = async (name, ...keys) => {
+      await page.goto(pages.address(name));
+      await page.getByRole('button', {name: 'Edit', exact: true}).click();
+      await page.locator('output', {hasText: 'Editing'}).waitFor();
+      await inside.getByText('HERE').evaluate(it => { const text = [...it.childNodes].find(one => one.data?.includes('HERE')); it.ownerDocument.getSelection().collapse(text, text.data.indexOf('HERE') + 4); });
+      for (const key of keys) if (key.length > 1 && key[0] === '+') await page.keyboard.press(key.slice(1)); else await page.keyboard.type(key);
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(() => !document.querySelector('html > iframe'));
+      return pages.says(name);
+    };
+    for (const [name, text] of Object.entries(written)) {
+      assert.equal(await type(name), text, name + ' untouched');
+      assert.equal(await type(name, ' & <i> x'), text.replace('HERE', 'HERE &amp; &lt;i&gt; x'), name);
+      await pages.put(name, text);
+    }
+    assert.equal(await type('whole', '+Enter', 'new'), written.whole.replace('HERE</p>', 'HERE</p><p class="q">new</p>'));
+    assert.equal(await type('loose', '+Enter', 'new'), written.loose.replace('HERE\n', 'HERE\n<li>new</li>'));
   } finally { await pages.close(); }
 });
