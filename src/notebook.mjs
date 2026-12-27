@@ -1,5 +1,5 @@
 // HTML Notebook: every page is an HTML file in one folder. This says what is wrong with a page as a compiler would, keeps the bar of
-// folders at the top of each, and has links follow pages that were moved. The hooks of every AI on this computer run the one copy in
+// folders at the top of each, and has links follow pages that were moved. The hooks of every agent on this computer run the one copy in
 // `.program` of that folder. It needs Node and git and nothing else; what a page said before is what git has of it.
 // In the background (`start`) it does for a page in the browser what only a program can: write its file, put it on the clipboard, say
 // when it was written elsewhere. A page's address is that of its file. `.open.html#<page>` leads to one in Orca, whose browser lets a
@@ -512,7 +512,7 @@ function merge(before, mine, theirs) {
     const run = (...how) => execFileSync('git', ['merge-file', '-p', '-q', ...how, ...files], { cwd: folder, maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true }).toString();
     const joined = (lines) => lines.split('\n').filter(Boolean).map((it) => JSON.parse(it)).join('');
     let text, lost = false;
-    try { text = joined(run()); } catch (problem) { if (!(problem.status > 0 && problem.status < 128)) throw Error(t('This page was just written elsewhere; reload it and write again', 'AI 刚改过这一页，刷新后再写')); text = joined(run('--ours')); lost = true; }
+    try { text = joined(run()); } catch (problem) { if (!(problem.status > 0 && problem.status < 128)) throw Error(t('This page was just written elsewhere; reload it and write again', 'agent 刚改过这一页，刷新后再写')); text = joined(run('--ours')); lost = true; }
     // Two changes that do not fit together as HTML: the person's is the one on the screen.
     return faults(text, mine).length ? { text: mine, lost: true } : { text, lost };
   } finally { rmSync(folder, { recursive: true, force: true }); }

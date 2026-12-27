@@ -8,7 +8,7 @@ src/nav.js         the bar at the top of every page
 src/edit.js        writing in a page
 src/open.html      leads to a page from the root folder
 bin/               installer
-skill/             what the AI reads
+skill/             what the agent reads
 ```
 
 There is nothing to build, and the program uses no packages: only Node and git.

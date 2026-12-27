@@ -50,9 +50,9 @@
   // The page begins below the bar, and so does a place in it that a link jumps to.
   document.documentElement.style.paddingTop = document.documentElement.style.scrollPaddingTop = '37px';
 
-  // The rest is the program's work: only it can write a file, or put one on the clipboard. The first conversation with an AI starts it.
+  // The rest is the program's work: only it can write a file, or put one on the clipboard. The first conversation with an agent starts it.
   const [says, button, copy] = host.shadowRoot.querySelectorAll('output, output ~ button');
-  const closed = t('HTML Notebook is not running. Start it: node ~/html-notebook/.program/notebook.mjs start', '后台程序没开，和 AI 说句话再试');
+  const closed = t('HTML Notebook is not running. Start it: node ~/html-notebook/.program/notebook.mjs start', '后台程序没开，和 agent 说句话再试');
   // It may listen elsewhere since this page was opened: the bar's own file says where.
   const again = () => new Promise((done) => {
     const bar = document.createElement('script');
@@ -62,7 +62,7 @@
   });
   const reach = (what) => what().catch(() => again().then(what));
   const ask = (what, body) => reach(() => fetch(`${program}page?${new URLSearchParams({ key, do: what, page: here })}`, { method: 'POST', body }).then((it) => it.json())).catch(() => ({ says: closed }));
-  // A formula is LaTeX in the file, where an AI and the person can change it. The program draws it.
+  // A formula is LaTeX in the file, where an agent and the person can change it. The program draws it.
   const formulas = [], words = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   if (!document.querySelector('{others}')) while (words.nextNode()) if (!words.currentNode.parentElement.closest('script,style,{verbatim}')) formulas.push(...[...words.currentNode.data.matchAll({formula})].map((it) => [words.currentNode, it]));
   // From the last one on, so that the places of those before it stay.

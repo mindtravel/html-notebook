@@ -4,7 +4,7 @@
 /** Its first words in the bar's language. */
 let t = (en) => en;
 
-/** What typing and pasting may add. Anything richer is an AI's to write. */
+/** What typing and pasting may add. Anything richer is an agent's to write. */
 const WORDS = new Set('p br strong em u s code pre blockquote a ul ol li h1 h2 h3 h4 h5 h6 table thead tbody tr td th sub sup mark'.split(' '));
 const SAME = { b: 'strong', i: 'em', div: 'p', strike: 's', del: 's' };
 const UNSEEN = 'script,style,template,noscript,link,meta,title', LINES = 'p,h1,h2,h3,h4,h5,h6,pre', THINGS = 'img,svg,picture,audio,video,canvas,iframe';
@@ -239,7 +239,7 @@ export async function edit({ button, says, ask, looks, t: say }) {
   const { source, says: problem } = await ask('open');
   if (source === undefined) { says.value = problem; return; }
   const file = read(source);
-  if (file.write() !== source) { says.value = t('Some HTML in this page is incomplete; have an AI fix it', '这个页面有一处没有写完整，请让 AI 改'); return; }
+  if (file.write() !== source) { says.value = t('Some HTML in this page is incomplete; have an agent fix it', '这个页面有一处没有写完整，请让 agent 改'); return; }
 
   const frame = document.createElement('iframe');
   frame.style.cssText = 'position:fixed;inset:37px 0 0;width:100%;height:calc(100% - 37px);border:0;background:Canvas;z-index:2147483646';

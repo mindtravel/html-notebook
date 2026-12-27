@@ -1,7 +1,7 @@
 {
   "name": "html-notebook",
   "version": "0.2.1",
-  "description": "Edit the HTML your AI writes right on the page, find it any time, and share it as one local memory between all your AIs.",
+  "description": "An HTML notebook for you and your agent. Find it, edit it in place, share it across agents.",
   "keywords": [
     "html",
     "notebook",
