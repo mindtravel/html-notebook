@@ -95,3 +95,14 @@ test('pages that are there already get no welcome', (t) => {
   assert.match(it.run('install'), /No Claude Code, Codex or Antigravity/);
   assert.ok(!fs.existsSync(it.file('html-notebook/Welcome.html')));
 });
+
+test('DSH gets the skill; DSH itself owns its automatic plugin', (t) => {
+  const it = home(t, '.dsh');
+  const said = it.run('install');
+  assert.match(said, /DSH: skill ready\. Install this package as a DSH plugin/);
+  assert.doesNotMatch(said, /No Claude Code, Codex or Antigravity/);
+  assert.match(fs.readFileSync(it.file('.dsh/skills/html-notebook/SKILL.md'), 'utf8'), /^---\r?\nname: html-notebook/);
+  assert.ok(!fs.existsSync(it.file('.dsh/profiles')), 'the installer must not invent a DSH profile');
+  it.run('uninstall');
+  assert.ok(!fs.existsSync(it.file('.dsh/skills/html-notebook')));
+});

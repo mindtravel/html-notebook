@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "HTML Notebook",
+    "description": "Connects DSH to the local HTML notebook in ~/html-notebook. At session start it injects the notebook's two-level folder list; after a tool call that mentions the notebook, it checks changed pages and adds any broken-markup or broken-link feedback to the next model request; after context compaction it restores the folder list and a reminder to consult the notebook. It reads and checks only local notebook files and keeps the notebook's own git snapshots. Disabling or removing this plugin stops those automatic messages; your pages, skill, and background program remain."
+  }
+}

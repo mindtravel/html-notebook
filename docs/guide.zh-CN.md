@@ -38,6 +38,7 @@
 | Windows | 每天在用 |
 | macOS、Linux | 通过了测试，实际用得还少。“复制”会把文件存下来，不进剪贴板；不会开机自启，下次和 agent 对话时启动 |
 | Claude Code、Codex、Antigravity | 有 skill，也会自动检查 |
+| DSH | 有 skill；把本仓库安装为 DSH 插件后，自动注入目录、检查页面，并在上下文压缩后恢复提醒 |
 | 其他能运行命令的 agent | 把 [`skill/SKILL.zh-CN.md`](../skill/SKILL.zh-CN.md) 给它，由它自己运行检查 |
 
 ## 隐私和安全

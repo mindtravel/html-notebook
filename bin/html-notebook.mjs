@@ -42,6 +42,7 @@ const AGENTS = [
   { name: 'Antigravity', home: '.gemini/config', skills: '.gemini/config/skills', settings: '.gemini/config/hooks.json',
     add: (all) => { all[NAME] = { SessionStart: [hook('gemini')], PreInvocation: [hook('gemini')], PostToolUse: [{ matcher: '*', hooks: [hook('gemini')] }] }; }, remove: (all) => { delete all[NAME]; } },
 ];
+const DSH_HOME = join(HOME, '.dsh'), DSH_SKILLS = join(DSH_HOME, 'skills');
 
 /** Changes the settings of [agent] with [change], and says whether that was needed. What cannot be read is left alone. */
 function settings(agent, change) {
@@ -105,7 +106,16 @@ function install() {
       console.log(`  ${agent.name}: ` + t('ready', '好了') + (fresh && agent.then ? t(', once you ', '，还差一步：') + agent.then : ''));
     } catch (problem) { console.log(`  ${agent.name}: ` + t('skill only. ', '只装了 skill。') + problem.message); }
   }
-  if (!here.length) console.log(t('  No Claude Code, Codex or Antigravity was found here. Run this again after installing one.', '  没有找到 Claude Code、Codex 或 Antigravity，装好其中一个后再运行一次。'));
+  // DSH loads skills from ~/.dsh/skills, but its automatic hooks live in a
+  // bundle installed by DSH itself. Installer puts the skill in place; it does
+  // not write DSH's profile or try to impersonate its plugin manager.
+  const dsh = existsSync(DSH_HOME);
+  if (dsh) {
+    mkdirSync(join(DSH_SKILLS, NAME), { recursive: true });
+    copyFileSync(join(HERE, 'skill', t('SKILL.md', 'SKILL.zh-CN.md')), join(DSH_SKILLS, NAME, 'SKILL.md'));
+    console.log('  DSH: ' + t('skill ready. Install this package as a DSH plugin to enable automatic context and checks.', '技能已就绪。把本包装为 DSH 插件即可启用自动上下文和检查。'));
+  }
+  if (!here.length && !dsh) console.log(t('  No Claude Code, Codex or Antigravity was found here. Run this again after installing one.', '  没有找到 Claude Code、Codex 或 Antigravity，装好其中一个后再运行一次。'));
   if (empty) console.log(t('Open this in your browser:', '在浏览器里打开：') + `\n  ${pathToFileURL(FIRST).href}`);
 }
 
@@ -114,6 +124,7 @@ function uninstall() {
     rmSync(join(HOME, agent.skills, NAME), { recursive: true, force: true });
     try { if (existsSync(join(HOME, agent.settings)) && settings(agent, agent.remove)) console.log(`  ${agent.name}: ` + t('removed', '已移除')); } catch (problem) { console.log(`  ${agent.name}: ${problem.message}`); }
   }
+  try { rmSync(join(DSH_SKILLS, NAME), { recursive: true, force: true }); } catch (problem) { console.log(`  DSH: ${problem.message}`); }
   if (existsSync(MAIN)) run('stop');
   rmSync(PROGRAM, { recursive: true, force: true });
   console.log(t('HTML Notebook is gone. Your pages are still in ', 'HTML Notebook 已卸载，你的页面还在 ') + ROOT);

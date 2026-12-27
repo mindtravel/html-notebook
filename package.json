@@ -11,6 +11,7 @@
     "claude-code",
     "codex",
     "antigravity",
+    "dsh",
     "skill",
     "local-first"
   ],
@@ -23,19 +24,35 @@
   },
   "bugs": "https://github.com/mindtravel/html-notebook/issues",
   "type": "module",
+  "main": "./dsh/index.js",
+  "exports": {
+    ".": "./dsh/index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
   "bin": {
     "html-notebook": "bin/html-notebook.mjs"
   },
   "files": [
     "bin",
+    "dsh",
+    "cordis.patch.yml",
+    "locale",
+    "icon.svg",
     "src",
     "skill"
   ],
   "engines": {
-    "node": ">=20"
+    "node": ">=20",
+    "dsh": "^0.3.0-rc.4"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
   },
   "scripts": {
-    "test": "node --test test/program.test.mjs test/install.test.mjs",
+    "test": "node --test test/program.test.mjs test/install.test.mjs test/dsh.test.mjs",
     "test:browser": "node --test test/browser.test.mjs"
   },
   "devDependencies": {
