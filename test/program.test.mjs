@@ -6,14 +6,15 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 process.env.HTML_NOTEBOOK_LANG = 'en';
-const from = new URL('../src/', import.meta.url);
+const from = fileURLToPath(new URL('../src/', import.meta.url));
 let ports = 20000 + process.pid % 20000;
 function library(t) {
   const root = path.join(fs.mkdtempSync(path.join(os.tmpdir(), '页面 ')), 'html-notebook');
-  fs.mkdirSync(path.join(root, '.program'), { recursive: true });
-  for (const name of ['notebook.mjs', 'nav.js', 'open.html', 'edit.js', 'katex']) fs.cpSync(new URL(name, from), path.join(root, '.program', name), {recursive: true});
+  // Neither cpSync nor rmSync: on Windows, those of some versions of Node go astray in a folder of this name.
+  for (const name of fs.readdirSync(from, { recursive: true })) if (path.extname(name)) { fs.mkdirSync(path.dirname(path.join(root, '.program', name)), { recursive: true }); fs.copyFileSync(path.join(from, name), path.join(root, '.program', name)); }
   const file = (name) => path.join(root, name), port = ports++;
   fs.writeFileSync(file('.program/server.json'), JSON.stringify({ port, key: 'k' }));
   const page = (what, name = '', body = '', key = 'k') => fetch(`http://127.0.0.1:${port}/page?${new URLSearchParams({ key, do: what, page: name })}`, { method: 'POST', body }).then((it) => it.json());
@@ -29,7 +30,7 @@ function library(t) {
     git: (...words) => execFileSync('git', ['-C', root, '-c', 'core.autocrlf=false', '-c', 'user.name=a', '-c', 'user.email=a@localhost', ...words], { encoding: 'utf8' }),
     keep() { this.git('add', '-A'); this.git('commit', '-qm', '快照'); },
   };
-  t.after(() => fs.rmSync(path.dirname(root), { recursive: true, force: true }));
+  t.after(() => fs.promises.rm(path.dirname(root), { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   return it;
 }
 const context = (said) => said.hookSpecificOutput.additionalContext;
@@ -142,7 +143,7 @@ test('the program in the background shows the pages, and writes and copies them 
   for (const shown of ['工作/周报.html', '工作/图.png', '工作/.nav.js']) assert.equal(await get(own + shown), 200, shown);
   assert.equal(await get(own + '工作/周报.html', 'example.com'), 403);
   for (const hidden of ['.program/server.json', '.program\\server.json', '.program/.nav.js', '../x.html', '工作', '%', '.open.html']) assert.equal(await get(own + hidden), 404, hidden);
-  assert.equal(fs.readFileSync(it.file('.open.html'), 'utf8'), fs.readFileSync(new URL('open.html', from), 'utf8'));
+  assert.equal(fs.readFileSync(it.file('.open.html'), 'utf8'), fs.readFileSync(path.join(from, 'open.html'), 'utf8'));
 
   // Asked again it is there already; another version takes its place.
   const { version } = await it.page('who');
