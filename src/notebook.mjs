@@ -493,7 +493,8 @@ const version = () => createHash('sha256').update(['notebook.mjs', 'nav.js', 'op
 
 /** Has the program run in the background, whoever asked first. */
 export function start(root) {
-  setPort(root);
+  // The bars say where it listens, and are of this version.
+  quietly(() => writeBars(root, findPages(root)));
   quietly(() => login(root));
   quietly(() => spawn(process.execPath, [join(HERE, 'notebook.mjs'), 'serve'], { detached: true, stdio: 'ignore', windowsHide: true, cwd: tmpdir(), env: { ...process.env, HTML_NOTEBOOK: root } }).unref());
 }
