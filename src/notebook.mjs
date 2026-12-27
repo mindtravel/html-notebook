@@ -203,7 +203,7 @@ function fileIn(directory, path) {
 /** Each picture, sound, video, link, style and script of [page], with the attribute that names its file. */
 const references = (page) => page.all.filter((it) => ['img', 'audio', 'video', 'source', 'a', 'script', 'link'].includes(it.name)).map((it) => {
   const link = it.name === 'a';
-  const named = it.name === 'a' || it.name === 'link' ? 'href' : 'src';
+  const named = link || it.name === 'link' ? 'href' : 'src';
   return { it, link, named, address: it.attributes[named] ?? '' };
 });
 
@@ -526,7 +526,7 @@ function standalone(file) {
   };
   // Pictures behind something, and those a video shows before it plays.
   const source = drawn(read(file)).replace(/(\burl\(\s*(?:["']|&quot;)?|\sposter\s*=\s*["']?)([^"'()<>&]+)/gi, (all, start, address) => { const it = packed(decode(address)); return it ? start + it : all; });
-  return '\uFEFF' + rewrite(source, ({ it, link, address }) => link || it.name === 'a' ? null : packed(address));
+  return '\uFEFF' + rewrite(source, ({ it, link, address }) => link ? null : packed(address));
 }
 
 /** Puts [words] on the clipboard, as a file called [name]; answers what the bar is to say. */
@@ -561,20 +561,21 @@ function fileState(root, place, { at, id }) {
   return to && finished(there) ? { to } : {};
 }
 
+const GONE = t('This page is gone; reload and try again', '这个页面不在了，刷新后再试'), STALE = t('This page is out of date; reload and try again', '这一页是旧的，刷新后再试');
 /** What a page asks for: its words as they are in the file now, to have them written, or to be copied. */
 async function handle(root, what, place, sent) {
-  if (place.split('/').some((it) => it.startsWith('.'))) return { says: t('This page is gone; reload and try again', '这个页面不在了，刷新后再试') };
+  if (place.split('/').some((it) => it.startsWith('.'))) return { says: GONE };
   if (what === 'look') return fileState(root, place, JSON.parse(sent));
   if (what === 'go') return { says: await moveTab(root, JSON.parse(sent)) };
   // One that is wrong stays as it is written.
   if (what === 'draw') return { drawn: JSON.parse(sent).map((it) => quietly(() => typeset(it), null)), looks: formulaLooks() };
   const file = fileIn(root, place + '.html');
-  if (!file) return { says: t('This page is gone; reload and try again', '这个页面不在了，刷新后再试') };
+  if (!file) return { says: GONE };
   // It sends the looks the bar gave it.
   if (what === 'copy') return { says: await copyPage(basename(place), standalone(file) + sent) };
   const now = read(file);
   if (what === 'open') return { source: now };
-  if (what !== 'save') return { says: t('This page is out of date; reload and try again', '这一页是旧的，刷新后再试') };
+  if (what !== 'save') return { says: STALE };
   const { before, text } = JSON.parse(sent);
   if (typeof before !== 'string' || typeof text !== 'string' || !text.trim()) return { says: t('Nothing was received', '没有收到内容') };
   const wrong = faults(normal(text), before);
@@ -598,7 +599,7 @@ async function respond(root, server, request, reply) {
   if (request.method === 'POST' && url.pathname === '/page') {
     // A page opened as a file has no address of its own to be known by, so it shows the key; what it sends is read as plain text, for which a browser does not ask first.
     reply.setHeader('Access-Control-Allow-Origin', '*');
-    if (url.searchParams.get('key') !== key) return say(403, JSON.stringify({ says: t('This page is out of date; reload and try again', '这一页是旧的，刷新后再试') }));
+    if (url.searchParams.get('key') !== key) return say(403, JSON.stringify({ says: STALE }));
     const what = url.searchParams.get('do');
     if (what === 'who') return say(200, JSON.stringify({ version: server.version }));
     if (what === 'quit') { say(200, '{}'); server.close(); server.closeAllConnections(); return; }
