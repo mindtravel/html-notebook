@@ -1,0 +1,341 @@
+// The bar, writing in a page, copying it and following its file, in a real browser with the program running beside the pages.
+import assert from 'node:assert/strict';
+import {execFileSync, spawn} from 'node:child_process';
+import fs from 'node:fs/promises';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import test, {after, before} from 'node:test';
+import {pathToFileURL} from 'node:url';
+import {chromium} from 'playwright';
+
+process.env.HTML_NOTEBOOK_LANG = 'en';
+const from = new URL('../src/', import.meta.url);
+let browser;
+before(async () => { browser = await chromium.launch({executablePath: process.env.CHROME}); });
+after(() => browser.close());
+
+/** A folder of pages with the program beside them running, as it does in the background. */
+async function running(pages, env = {}) {
+  const place = await fs.mkdtemp(path.join(os.tmpdir(), '页面 ')), root = path.join(place, 'html-notebook'), program = path.join(root, '.program');
+  const free = http.createServer();
+  await new Promise(done => free.listen(0, '127.0.0.1', done));
+  const {port} = free.address();
+  await new Promise(done => free.close(done));
+  await fs.mkdir(program, {recursive: true});
+  for (const name of ['notebook.mjs', 'nav.js', 'open.html', 'edit.js', 'boxes.js']) await fs.copyFile(new URL(name, from), path.join(program, name));
+  await fs.writeFile(path.join(program, 'server.json'), JSON.stringify({port, key: 'k1'}));
+  const file = name => path.join(root, name + '.html');
+  const put = async (name, text) => { await fs.mkdir(path.dirname(file(name)), {recursive: true}); await fs.writeFile(file(name), '\uFEFF' + text + '\n<script src=".nav.js"></script>\n'); };
+  for (const [name, text] of Object.entries(pages)) await put(name, text);
+  execFileSync(process.execPath, [path.join(program, 'notebook.mjs')]);
+  let server;
+  const serve = async () => {
+    server = spawn(process.execPath, [path.join(program, 'notebook.mjs'), 'serve'], {stdio: 'inherit', env: {...process.env, ...env}});
+    const listens = async () => fetch(`http://127.0.0.1:${JSON.parse(await fs.readFile(path.join(program, 'server.json'), 'utf8')).port}/edit.js`).then(async it => (await it.text()).includes('export'), () => false);
+    for (let i = 0; i < 200 && !await listens(); i++) await new Promise(done => setTimeout(done, 25));
+  };
+  await serve();
+  return {
+    check: () => execFileSync(process.execPath, [path.join(program, 'notebook.mjs')]), root, port, serve, file, put, address: name => pathToFileURL(file(name)).href, says: async name => (await fs.readFile(file(name), 'utf8')).replace('\uFEFF', '').replace('\n<script src=".nav.js"></script>\n', ''),
+    stop: () => new Promise(done => { if (server.exitCode ?? server.signalCode) done(); else { server.once('exit', done); server.kill(); } }), async close() { await this.stop(); await fs.rm(place, {recursive: true, force: true}); },
+  };
+}
+
+test('a page opened as a file shows the folders and leads to every page', async () => {
+  const place = await fs.mkdtemp(path.join(os.tmpdir(), '页面 '));
+  const root = path.join(place, 'html-notebook');
+  try {
+    const texts = {
+      '工作/论文/开题': '<p>第一张</p>' + '<p>很长</p>'.repeat(200),
+      '工作/论文/综述 100%#1': '<!doctype html><html><head><style>body{display:flex;margin:0}div,p{color:red;font-size:40px}</style></head><body><p>第二张</p></body></html>',
+      '工作/会议/周会': '<p>第三张</p>',
+      '日记': '<p>第四张</p>',
+    };
+    const folders = ['', ['工作', ['会议', '周会'], ['论文', '开题', '综述 100%#1']], '日记'];
+    const code = (await fs.readFile(new URL('nav.js', from), 'utf8')).replace('{name}', '\\html-notebook').replaceAll('{port}', '9').replace('{pages}', Buffer.from(JSON.stringify(folders)).toString('base64'));
+    for (const [name, text] of Object.entries(texts)) {
+      const file = path.join(root, name + '.html');
+      await fs.mkdir(path.dirname(file), {recursive: true});
+      await fs.writeFile(file, '\uFEFF' + text + '\n<script src=".nav.js"></script>\n');
+      await fs.writeFile(path.join(path.dirname(file), '.nav.js'), '\uFEFF' + code);
+    }
+    const page = await browser.newPage({viewport: {width: 800, height: 600}});
+    const failures = [];
+    page.on('pageerror', failure => failures.push(failure.message));
+    await page.goto(pathToFileURL(path.join(root, '工作/论文/开题.html')).href);
+    const step = name => page.getByRole('button', {name, exact: true});
+    const link = name => page.getByRole('link', {name, exact: true});
+    const folder = name => page.getByText(name, {exact: true}).filter({visible: true}).and(page.locator('summary'));
+    const top = () => step('☰ Contents').evaluate(it => it.getBoundingClientRect().top);
+    const before = await top();
+    assert.ok(await page.getByText('第一张').evaluate(it => it.getBoundingClientRect().top) >= 36, 'the bar covers nothing');
+    await page.evaluate(() => scrollTo(0, 3000));
+    assert.equal(await top(), before, 'the bar does not scroll');
+
+    await step('论文').click();
+    assert.deepEqual(await page.getByRole('link').allTextContents(), ['开题', '综述 100%#1'], 'what is in this folder');
+    await step('工作').click();
+    assert.equal(await link('综述 100%#1').isVisible(), true, 'the folder this page is in is open');
+    assert.equal(await link('周会').count(), 0);
+    await folder('会议').click();
+    await link('周会').click();
+    await page.getByText('第三张').waitFor();
+
+    await step('☰ Contents').click();
+    assert.equal(await link('日记').isVisible(), true);
+    await page.keyboard.press('Escape');
+    assert.equal(await link('日记').count(), 0);
+    await step('☰ Contents').click();
+    await folder('论文').click();
+    await link('综述 100%#1').click();
+    await page.getByText('第二张').waitFor();
+    assert.equal(await page.locator('b').textContent(), '综述 100%#1');
+    assert.equal(await step('论文').evaluate(it => getComputedStyle(it).fontSize), '14px', 'a page with styles of its own leaves the bar alone');
+    await step('☰ Contents').click();
+    await link('日记').click();
+    await page.getByText('第四张').waitFor();
+
+    // by way of the entry, which leads to pages and nowhere else.
+    await fs.copyFile(new URL('open.html', from), path.join(root, '.open.html'));
+    const entry = pathToFileURL(path.join(root, '.open.html')).href;
+    const by = async to => { await page.goto('about:blank'); await page.goto(entry + '#' + to); };
+    await by('工作/论文/综述 100%#1.html'.split('/').map(encodeURIComponent).join('/'));
+    await page.getByText('第二张').waitFor();
+    assert.equal(page.url(), pathToFileURL(path.join(root, '工作/论文/综述 100%#1.html')).href);
+    for (const to of ['https://example.com/x.html', '//example.com/x.html', 'javascript:alert(1)//.html', '']) { await by(to); await page.waitForTimeout(100); assert.match(page.url(), /\.open\.html/, to); }
+    assert.deepEqual(failures, []);
+  } finally { await fs.rm(place, {recursive: true, force: true}); }
+});
+
+/** Orca's browser stops a page at its own folder; then the program has Orca take that very tab there. */
+test('a page Orca holds back is led on by the program', async () => {
+  const bin = await fs.mkdtemp(path.join(os.tmpdir(), 'orca-'));
+  // It lists the tabs there are, and keeps what it was asked.
+  await fs.writeFile(path.join(bin, 'orca'), `#!${process.execPath}
+const fs = require('node:fs'), said = process.argv.slice(2);
+fs.appendFileSync(${JSON.stringify(path.join(bin, 'said'))}, JSON.stringify(said) + '\\n');
+console.log(said[0] === 'tab' ? fs.readFileSync(${JSON.stringify(path.join(bin, 'tabs'))}, 'utf8') : '{"result":{}}');`, {mode: 0o755});
+  const pages = await running({'工作/甲/一': '<p>一</p><p><a href="../乙/二 1%23.html">去二</a> <a href="#x">这里</a></p>', '工作/乙/二 1#': '<p>二</p>'}, {PATH: bin + path.delimiter + process.env.PATH, LOCALAPPDATA: bin});
+  try {
+    const page = await browser.newPage({userAgent: 'Chrome/156 Electron/45'});
+    await page.goto(pages.address('工作/甲/一'));
+    // Orca's refusal: nothing happens.
+    const client = await page.context().newCDPSession(page);
+    await client.send('Fetch.enable', {patterns: [{urlPattern: 'file://*', resourceType: 'Document'}]});
+    client.on('Fetch.requestPaused', ({requestId}) => client.send('Fetch.failRequest', {requestId, errorReason: 'Aborted'}));
+    const tabs = () => fs.writeFile(path.join(bin, 'tabs'), JSON.stringify({result: {tabs: [{browserPageId: 'other', url: pages.address('工作/甲/一')}, {browserPageId: 'this', url: page.url()}]}}));
+    await page.exposeFunction('listed', tabs);
+    await page.evaluate(() => { const was = history.replaceState.bind(history); history.replaceState = (...given) => { was(...given); listed(); }; });
+    const said = async () => (await fs.readFile(path.join(bin, 'said'), 'utf8').catch(() => '')).trim().split('\n').filter(Boolean).map(it => JSON.parse(it));
+    const led = async at => { for (let i = 0; i < 100 && (await said()).length < at; i++) await page.waitForTimeout(50); return (await said())[at - 1]; };
+    const to = `${pathToFileURL(path.join(pages.root, '.open.html')).href}#${['工作', '乙', '二 1#.html'].map(encodeURIComponent).join('/')}`;
+    await page.getByText('这里').click();
+    await page.waitForTimeout(500);
+    assert.equal((await said()).length, 0, 'a place in the page itself');
+    await page.getByText('去二').click();
+    assert.deepEqual(await led(2), ['goto', '--page', 'this', '--url', to, '--json']);
+    await page.getByRole('button', {name: '☰ Contents'}).click();
+    await page.locator('#p0 summary').filter({hasText: '乙'}).click();
+    await page.locator('#p0 a').filter({hasText: '二 1#'}).click();
+    assert.deepEqual(await led(4), ['goto', '--page', 'this', '--url', to, '--json']);
+  } finally { await pages.close(); await fs.rm(bin, {recursive: true, force: true}); }
+});
+
+/** what is on the screen is the file, also when it is written elsewhere or moved. */
+test('an open page follows its file', async () => {
+  const pages = await running({'工作/甲/一': '<h1>一</h1><textarea></textarea>' + '<p>很长</p>'.repeat(80), '工作/二': '<p>二</p>'});
+  try {
+    const page = await browser.newPage({viewport: {width: 800, height: 600}});
+    await page.goto(pages.address('工作/甲/一'));
+    const settled = () => page.waitForTimeout(2200);
+    await settled();
+    await page.evaluate(() => { window.same = true; scrollTo(0, 700); });
+    await settled();
+    assert.equal(await page.evaluate(() => window.same), true, 'nothing written, nothing loaded');
+    // Whoever wrote it left out the bar's line: it is loaded once that is there again.
+    await fs.writeFile(pages.file('工作/甲/一'), '<h1>新的</h1><textarea></textarea>' + '<p>很长</p>'.repeat(80));
+    await settled();
+    assert.equal(await page.evaluate(() => window.same), true);
+    pages.check();
+    await page.getByText('新的').waitFor({timeout: 5000});
+    assert.equal(await page.evaluate(() => scrollY), 700, 'where it was read');
+    await settled();
+    // Not under the person's hands.
+    await page.evaluate(() => scrollTo(0, 0));
+    await page.locator('textarea').fill('写到一半');
+    await pages.put('工作/甲/一', '<h1>又新的</h1>');
+    await page.waitForTimeout(3500);
+    assert.equal(await page.locator('textarea').inputValue(), '写到一半');
+    await page.locator('textarea').blur();
+    await page.getByText('又新的').waitFor({timeout: 5000});
+    await settled();
+    await fs.mkdir(path.dirname(pages.file('读书/别名')), {recursive: true});
+    await fs.rename(pages.file('工作/甲/一'), pages.file('读书/别名'));
+    pages.check();
+    await page.waitForURL(pages.address('读书/别名'), {timeout: 6000});
+    await settled();
+    // Thrown away it stays on the screen.
+    await fs.mkdir(path.dirname(pages.file('Trash/别名')), {recursive: true});
+    await fs.rename(pages.file('读书/别名'), pages.file('Trash/别名'));
+    await settled();
+    assert.equal(page.url(), pages.address('读书/别名'));
+    assert.equal(await page.getByText('又新的').isVisible(), true);
+  } finally { await pages.close(); }
+});
+
+/** the bar has the program put the page on the clipboard as a file, with the looks only the bar gave it. */
+test('a page opened as a file is copied from its bar', async () => {
+  const pages = await running({'工作/统计': '<style>p{color:red}</style><p>一</p>', '工作/摘要': '<p>二</p>'});
+  try {
+    const page = await browser.newPage();
+    const copy = async name => { await page.goto(pages.address(name)); await page.getByRole('button', {name: 'Copy', exact: true}).click(); };
+    const says = page.locator('output', {hasText: 'Saved as'});
+    await copy('工作/统计');
+    await says.waitFor();
+    assert.equal(await fs.readFile((await says.textContent()).replace('Saved as ', ''), 'utf8'), '\uFEFF<style>p{color:red}</style><p>一</p>\n');
+    await copy('工作/摘要');
+    await says.waitFor();
+    assert.match(await fs.readFile((await says.textContent()).replace('Saved as ', ''), 'utf8'), /^\uFEFF<p>二<\/p>\n<style>[^]*<\/style>$/);
+    await pages.stop();
+    await copy('工作/统计');
+    await page.locator('output', {hasText: 'is not running'}).waitFor();
+    // It listens elsewhere now: an open page finds it again.
+    const other = http.createServer((request, reply) => reply.end('{}'));
+    await new Promise(done => other.listen(pages.port, '127.0.0.1', done));
+    try {
+      await pages.serve();
+      await page.getByRole('button', {name: 'Copy', exact: true}).click();
+      await says.waitFor();
+    } finally { other.close(); }
+  } finally { await pages.close(); }
+});
+
+/** a page opened as a file is written in where it is read; the page stays the file, and nothing but the words typed changes in it. */
+test('a page opened as a file is written in on the same page', async () => {
+  const weekly = '<h1>周报</h1>\n<p>第一段</p>\n<ul><li>甲<li>乙</ul>\n<table><tr><td>格子</td></tr></table>\n<!-- 记号 -->\n<p><a href="别的.html">链接</a>和字</p>\n<details open><summary>标题</summary><p>里面</p></details>\n' + '<p>很长</p>\n'.repeat(60).trimEnd();
+  const pages = await running({
+    '工作/周报': weekly,
+    '工作/粗细': '<p>前<b class="x">粗的</b>后</p><h2>题</h2><p>段</p>',
+    '工作/统计': '<!doctype html><html><head><style>td{padding:2px}</style></head><body><p>写的字</p><p id="n"></p><table id="t"><tr><td>乙</td></tr><tr><td>甲</td></tr></table>' +
+      '<script>n.textContent = "共 2 条"; const rows = [...t.rows]; t.tBodies[0].append(...rows.reverse())</script></body></html>',
+  });
+  try {
+    const page = await browser.newPage({viewport: {width: 800, height: 600}});
+    const failures = [];
+    page.on('pageerror', failure => failures.push(failure.message));
+    // Orca, and an extension in a browser, hear every key before the page does.
+    await page.addInitScript(() => { for (const type of ['keydown', 'beforeinput', 'input']) window.addEventListener(type, () => {}, true); });
+    const press = name => page.getByRole('button', {name, exact: true}).click();
+    const says = text => page.locator('output', {hasText: text}).waitFor();
+    const read = () => page.waitForFunction(() => !document.querySelector('[data-n], html > iframe'));
+
+    await page.goto(pages.address('工作/周报'));
+    const layout = () => page.evaluate(() => [document.documentElement.scrollHeight, scrollY, ...[...document.body.querySelectorAll('p,li,td')].slice(0, 9).map(it => it.getBoundingClientRect().top)]);
+    const before = await layout();
+    // In and out again with nothing typed: nothing is kept, and the bar says nothing.
+    await press('Edit'); await says('Editing'); await press('Done');
+    await page.getByRole('button', {name: 'Edit', exact: true}).waitFor();
+    assert.equal(await page.locator('output').textContent(), '');
+    await page.getByText('第一段').click();
+    await page.keyboard.type('读的时候');
+    assert.equal(await page.getByText('第一段').textContent(), '第一段', 'reading writes nothing');
+    assert.equal(await pages.says('工作/周报'), weekly);
+    await press('Edit');
+    await says('Editing');
+    assert.deepEqual(await layout(), before, 'nothing moves');
+    // The cursor is where the last click was, and a link is only words.
+    await page.keyboard.press('End');
+    await page.keyboard.type('XYZ<');
+    await page.getByText('链接').click();
+    await page.keyboard.press('End');
+    await page.keyboard.type('加的');
+    await page.getByText('格子').click();
+    await page.keyboard.press('End');
+    await page.keyboard.type('一');
+    await says('Saved');
+    assert.match(page.url(), /%E5%91%A8%E6%8A%A5\.html$/, 'still the same file');
+    let now = weekly.replace('第一段', '第一段XYZ&lt;').replace('和字', '和字加的').replace('格子', '格子一');
+    assert.equal(await pages.says('工作/周报'), now);
+
+    // An AI writes elsewhere in it meanwhile: both stay.
+    now = now.replace('<summary>标题', '<summary>AI 的标题');
+    await pages.put('工作/周报', now);
+    // Whatever the last second brought is kept before reading goes on.
+    await page.getByText('甲').click();
+    await page.keyboard.press('End');
+    await page.keyboard.type('Y');
+    await page.keyboard.press('Escape');
+    await read();
+    now = now.replace('<li>甲', '<li>甲Y');
+    assert.equal(await pages.says('工作/周报'), now);
+    // What is read then is the file, not what was typed in.
+    assert.equal(await page.locator('li').first().textContent(), '甲Y');
+    assert.equal(await page.evaluate(() => document.querySelectorAll('[contenteditable=true]').length), 0);
+    await page.getByText('乙').click();
+    await page.keyboard.type('不算');
+    assert.equal(await page.getByText('乙').textContent(), '乙\n'.trim());
+    await page.getByText('AI 的标题').click();
+    assert.equal(await page.locator('body details').evaluate(it => it.open), false, 'reading, a click folds');
+
+    // Written elsewhere meanwhile: the page is loaded again before anything is typed in it.
+    await pages.put('工作/周报', '<p>别处改的</p>');
+    await press('Edit');
+    await page.getByText('别处改的').click();
+    await says('Editing');
+    await page.keyboard.press('End');
+    // The same words changed by both: the person's stay, and it is said.
+    await pages.put('工作/周报', '<p>别处又改的</p>');
+    await page.keyboard.type('W');
+    await says('yours were kept');
+    assert.equal(await pages.says('工作/周报'), '<p>别处改的W</p>');
+    // The page is gone: nothing is written, and what was typed is not left.
+    await fs.rename(pages.file('工作/周报'), pages.file('工作/搬走'));
+    await page.keyboard.type('Z');
+    await says('Not saved: This page is gone');
+    await page.keyboard.press('Escape');
+    await says('Not saved');
+    assert.equal(await page.getByRole('button', {name: 'Done', exact: true}).count(), 1, 'what is not kept is not left');
+    await fs.rename(pages.file('工作/搬走'), pages.file('工作/周报'));
+    // With nothing more typed, leaving tries the same words again.
+    await page.keyboard.press('Escape');
+    await read();
+    // Someone's work gave way: that is still said.
+    await says('yours were kept');
+    assert.equal(await pages.says('工作/周报'), '<p>别处改的WZ</p>');
+
+    // What was bold can be made plain.
+    await page.goto(pages.address('工作/粗细'));
+    await press('Edit'); await says('Editing');
+    await page.evaluate(() => getSelection().selectAllChildren(document.querySelector('p b')));
+    await page.keyboard.press('Control+b');
+    await says('Saved');
+    assert.equal(await pages.says('工作/粗细'), '<p>前粗的后</p><h2>题</h2><p>段</p>');
+    // Words that a heading takes in look like the heading at once: the page keeps no other looks.
+    await page.evaluate(() => getSelection().collapse(document.querySelector('h2').firstChild, 1));
+    await page.keyboard.press('Delete');
+    assert.equal(await page.evaluate(() => new Set([...document.querySelectorAll('h2, h2 *')].map(it => getComputedStyle(it).font)).size), 1);
+    await page.keyboard.press('Escape');
+    await read();
+    assert.equal(await pages.says('工作/粗细'), '<p>前粗的后</p><h2>题段</h2>');
+
+    // A page with a script: only what it says itself can be written in, wherever the script has put it.
+    const counted = await pages.says('工作/统计');
+    await page.goto(pages.address('工作/统计'));
+    await press('Edit');
+    await says('Editing');
+    const inside = page.frameLocator('iframe');
+    assert.deepEqual(await inside.locator('td').allTextContents(), ['甲', '乙']);
+    await inside.getByText('共 2 条').click();
+    await page.keyboard.type('不行');
+    assert.equal(await inside.locator('#n').textContent(), '共 2 条');
+    await inside.getByText('写的字').click();
+    await page.keyboard.press('End');
+    await page.keyboard.type('好');
+    await says('Saved');
+    assert.equal(await pages.says('工作/统计'), counted.replace('写的字', '写的字好'));
+    await page.keyboard.press('Escape');
+    await page.locator('iframe').waitFor({state: 'detached'});
+    assert.deepEqual(failures, []);
+  } finally { await pages.close(); }
+});
