@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { execFileSync } from 'node:child_process';
+import vm from 'node:vm';
 import { apply } from '../dsh/index.js';
 
 process.env.HTML_NOTEBOOK_LANG = 'en';
@@ -18,7 +20,7 @@ function library(t) {
   fs.writeFileSync(path.join(root, '.program/server.json'), JSON.stringify({ port, key: 'k', language: 'en' }));
   const file = (name) => path.join(root, name);
   const it = {
-    root, file, begun: false,
+    root, file, port, begun: false,
     put(name, says) { fs.mkdirSync(path.dirname(file(name)), { recursive: true }); fs.writeFileSync(file(name + '.html'), says); },
     async cleanup() {
       if (!it.begun) return;
@@ -108,4 +110,36 @@ test('says nothing, and breaks nothing, where no notebook is installed', async (
   await ctx.emit('agent/created', { agent, source: 'startup' });
   assert.equal(await ctx.emit('tools/post-execute', { name: 'write', arguments: { path: 'html-notebook/x.html' }, agent }, original, async () => original), original);
   assert.equal(inbox.length, 0);
+});
+
+test('its own pages are shown from the program, and by DSH itself where there is none', async (t) => {
+  const it = library(t), places = [], given = [], tabs = [];
+  it.put('读书/书单', '<p>book list</p>\n');
+  it.begun = true;
+  execFileSync(process.execPath, [it.file('.program/notebook.mjs'), 'start']);
+  for (let i = 0; i < 100 && !await fetch(`http://127.0.0.1:${it.port}/edit.js`).catch(() => null); i++) await new Promise((done) => setTimeout(done, 30));
+
+  let made;
+  const react = { createElement: (name, has) => ({ name, ...has }), useState: () => [places.at(-1), (src) => places.push(src)], useEffect: (run) => run() };
+  vm.runInNewContext(fs.readFileSync(new URL('../dsh/client.js', import.meta.url), 'utf8'), { window: { __ModuleLoader__: { load: ({ factory }) => { made = factory(() => react); } } }, fetch, AbortController, TextDecoder });
+  let Page;
+  made.apply({
+    effect: (run) => run(), sidebarRightTabs: { register: (type) => tabs.push(type) }, slots: { inject: (name, run) => run(), register: (at, body) => { Page = body; } },
+    sidebarRight: { openResourceIn: (...how) => given.push(how) },
+    remote: { workspaceFiles: { readBytes: async (session, name, { baseFile }) => { try { return { ok: true, value: { data: fs.readFileSync(path.join(path.dirname(baseFile), name)) } }; } catch { return { ok: false }; } } } },
+  });
+  const address = (file) => 'dsh-resource://file/session/s1/' + file.replaceAll('\\', '/').split('/').map(encodeURIComponent).join('/');
+  const show = async (file) => {
+    const tab = { id: 't1', contentId: address(file) }, before = places.length + given.length;
+    Page({ useTabInfo: () => ({ tab }) });
+    for (let i = 0; i < 200 && places.length + given.length === before; i++) await new Promise((done) => setTimeout(done, 20));
+    return Page({ useTabInfo: () => ({ tab }) });
+  };
+  assert.equal(tabs[0].title(address(it.file('读书/书单.html'))), '书单');
+  const { src } = await show(it.file('读书/书单.html'));
+  assert.match(await fetch(src).then((reply) => reply.text()), /book list/);
+  assert.equal(given.length, 0);
+  // A folder that only has the name.
+  await show('/elsewhere/html-notebook/a.html');
+  assert.equal(JSON.stringify(given), JSON.stringify([['s1', address('/elsewhere/html-notebook/a.html'), { kind: 'text', replaceTab: 't1' }]]));
 });

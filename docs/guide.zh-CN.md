@@ -38,13 +38,13 @@
 | Windows | 每天在用 |
 | macOS、Linux | 通过了测试，实际用得还少。“复制”会把文件存下来，不进剪贴板；不会开机自启，下次和 agent 对话时启动 |
 | Claude Code、Codex、Antigravity | 有 skill，也会自动检查 |
-| DSH 0.3 | 有 skill；在 DSH 里把 `github:mindtravel/html-notebook` 加为插件后，也会自动检查。页面在 DSH 里只能看，没有顶栏 |
+| DSH 0.3 | 有 skill；在 DSH 里把 `github:mindtravel/html-notebook` 加为插件后，也会自动检查。DSH 自带的预览里也有顶栏，能直接改字 |
 | 其他能运行命令的 agent | 把 [`skill/SKILL.zh-CN.md`](../skill/SKILL.zh-CN.md) 给它，由它自己运行检查 |
 
 ## 隐私和安全
 
 - HTML Notebook 不往外发任何东西。**但 agent 读了哪一页，那一页就会发给它的模型服务商**，和读其他文件一样。
-- 后台有一个小程序，只在本机 `127.0.0.1` 上监听。它凭笔记本文件夹里的密钥修改和复制页面，不对外提供页面。
+- 后台有一个小程序，只在本机 `127.0.0.1` 上监听。只有拿着笔记本文件夹里那把密钥，才能通过它看、改、复制页面。
 - 页面就是网页，里面的脚本会运行，也能用这个密钥改别的页面。信不过的网页不要放进来。
 - 安装程序会给找到的 agent 加上 skill 和钩子，改设置之前先备份（`*.before-html-notebook`）。
 

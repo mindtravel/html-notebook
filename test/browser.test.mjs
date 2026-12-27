@@ -185,6 +185,37 @@ test('an open page follows its file', async () => {
   } finally { await pages.close(); }
 });
 
+test('inside an app the program shows the page, and it is all there', async () => {
+  const pages = await running({'工作/一': '<h1>一</h1><p>甲</p><p>$x^2$</p><img src="图.svg"><a href="二.html">二</a> <a href="图.svg">图</a>', '工作/二': '<h1>二</h1>'});
+  await fs.writeFile(path.join(pages.root, '工作/图.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>');
+  // As in DSH: another place than the program's, and only a part of the window.
+  const app = http.createServer((request, reply) => reply.setHeader('Content-Type', 'text/html').end(`<iframe width=700 height=500 sandbox="allow-scripts allow-same-origin allow-popups" src="http://127.0.0.1:${pages.port}/k1/html-notebook/${encodeURIComponent('工作')}/${encodeURIComponent('一')}.html"></iframe>`));
+  await new Promise(done => app.listen(0, '127.0.0.1', done));
+  try {
+    const page = await browser.newPage();
+    await page.goto(`http://127.0.0.1:${app.address().port}/`);
+    const frame = page.frameLocator('iframe');
+    await frame.locator('.katex').first().waitFor();
+    assert.equal(await frame.locator('img').evaluate((it) => it.decode().then(() => it.naturalWidth)), 9);
+    await frame.getByRole('button', {name: 'Edit', exact: true}).click();
+    await frame.frameLocator('iframe').getByText('甲').click();
+    await page.keyboard.press('End');
+    await page.keyboard.type('乙');
+    await frame.getByRole('button', {name: 'Done', exact: true}).click();
+    await frame.getByText('甲乙').waitFor();
+    await frame.getByRole('button', {name: 'Edit', exact: true}).waitFor();
+    assert.match(await pages.says('工作/一'), /<p>甲乙<\/p><p>\$x\^2\$<\/p>/);
+    const beside = page.waitForEvent('popup');
+    await frame.getByRole('link', {name: '图'}).click();
+    await beside;
+    await frame.getByRole('link', {name: '二'}).click();
+    await frame.getByRole('heading', {name: '二'}).waitFor();
+    await frame.getByRole('button', {name: /Contents/}).click();
+    await frame.getByRole('link', {name: '一', exact: true}).click();
+    await frame.getByText('甲乙').waitFor();
+  } finally { app.close(); app.closeAllConnections(); await pages.close(); }
+});
+
 /** the bar has the program put the page on the clipboard as a file, with the looks only the bar gave it. */
 test('a page opened as a file is copied from its bar', async () => {
   const pages = await running({'工作/统计': '<style>p{color:red}</style><p>一</p>', '工作/摘要': '<p>二</p>'});

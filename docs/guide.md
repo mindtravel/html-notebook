@@ -38,13 +38,13 @@ A git repository in the folder keeps a snapshot when a conversation begins, at m
 | Windows | Used daily |
 | macOS, Linux | Passes the tests, little used so far. Copy saves the file instead of putting it on the clipboard, and nothing starts at login: the next conversation starts it |
 | Claude Code, Codex, Antigravity | Skill and automatic checks |
-| DSH 0.3 | Skill; automatic checks once `github:mindtravel/html-notebook` is added as a plugin in DSH. Pages open there to be read, without the bar |
+| DSH 0.3 | Skill; automatic checks once `github:mindtravel/html-notebook` is added as a plugin in DSH. Its preview shows the pages with their bar |
 | Other agents that can run commands | Give them [`skill/SKILL.md`](../skill/SKILL.md); they run the check themselves |
 
 ## Privacy and safety
 
 - HTML Notebook sends nothing anywhere. **An agent that reads a page sends it to its own provider**, as with any file.
-- A small program runs in the background and listens on `127.0.0.1` only. It edits and copies pages for whoever has the key in your notebook folder, and does not serve pages.
+- A small program runs in the background and listens on `127.0.0.1` only. It shows, edits and copies pages only for whoever has the key in your notebook folder.
 - Pages are web pages: scripts in them run, and could use that key to change other pages. Do not put pages you do not trust in the notebook.
 - The installer adds a skill and hooks to the settings of the agents it finds, and keeps a copy of each settings file first (`*.before-html-notebook`).
 

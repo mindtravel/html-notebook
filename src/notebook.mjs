@@ -456,7 +456,7 @@ export function hookReply(root, agent, raw) {
 // ---- for the pages in a browser ----
 
 const PORT = 8918, BODY = 32 * 1024 * 1024;
-const TYPES = { js: 'text/javascript;charset=utf-8', css: 'text/css;charset=utf-8',
+const TYPES = { html: 'text/html;charset=utf-8', js: 'text/javascript;charset=utf-8', css: 'text/css;charset=utf-8',
   svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', avif: 'image/avif', bmp: 'image/bmp', ico: 'image/x-icon',
   mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav', ogg: 'audio/ogg', opus: 'audio/ogg', flac: 'audio/flac', aac: 'audio/aac', mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime' };
 const typeOf = (file) => TYPES[extname(file).slice(1).toLowerCase()] ?? 'application/octet-stream';
@@ -610,6 +610,13 @@ async function respond(root, server, request, reply) {
     return say(200, JSON.stringify(answer));
   }
   if (request.method === 'GET' && url.pathname === '/edit.js') { reply.setHeader('Access-Control-Allow-Origin', '*'); return say(200, readFileSync(join(HERE, url.pathname)), typeOf(url.pathname)); }
+  // A page and what it shows, for an app that opens no files itself. The key is in the address, and with it in all the page leads to.
+  const own = `/${key}/${encodeURIComponent(basename(root))}/`;
+  if (request.method === 'GET' && url.pathname.startsWith(own)) {
+    const name = quietly(() => decodeURIComponent(url.pathname.slice(own.length)), ''), hidden = name.split(/[/\\]/).filter((it) => it.startsWith('.'));
+    const file = hidden.every((it) => it === BAR) && fileIn(root, name);
+    if (file) return say(200, readFileSync(file), typeOf(file));
+  }
   say(404, '{}');
 }
 

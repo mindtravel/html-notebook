@@ -94,6 +94,12 @@
     setTimeout(() => { if (!event.defaultPrevented) lead(decodeURIComponent(to.slice(root.length))); }, 300);
   });
 
+  // Inside an app what is not a page would take the page's place, with no way back: it opens beside it.
+  if (window !== top) document.addEventListener('click', (event) => {
+    const link = event.composedPath()[0].closest?.('a[href]'), to = link?.href.split('#')[0];
+    if (/^https?:/.test(to) && !(to.startsWith(root) && to.endsWith('.html'))) link.target = '_blank';
+  }, true);
+
   // What is on the screen is the file: written anew it is loaded again, moved it is followed. Not while the person is doing something with it.
   const busy = () => button.textContent !== t('Edit', '编辑') || button.disabled || host.shadowRoot.querySelector(':popover-open') || !getSelection().isCollapsed
     || document.activeElement?.matches('input, textarea, select, iframe, [contenteditable]') || [...document.querySelectorAll('audio, video')].some((it) => !it.paused);

@@ -136,7 +136,12 @@ test('the program in the background shows the pages, and writes and copies them 
   const get = (at, host = '127.0.0.1') => new Promise((done, fail) => http.get({ host: '127.0.0.1', port: it.port, path: encodeURI(at), headers: { Host: `${host}:${it.port}` } }, (reply) => { reply.resume(); done(reply.statusCode); }).on('error', fail));
   assert.equal(await get('/edit.js'), 200);
   assert.equal(await get('/edit.js', 'example.com'), 403);
-  for (const hidden of ['/html-notebook/工作/周报.html', '/.program/server.json', '/server.json', '/notebook.mjs']) assert.equal(await get(hidden), 404, hidden);
+  for (const hidden of ['/html-notebook/工作/周报.html', '/.program/server.json', '/server.json', '/notebook.mjs', '/x/html-notebook/工作/周报.html']) assert.equal(await get(hidden), 404, hidden);
+  // An app that opens no files gets them with the key, and what is hidden not even so.
+  const own = `/${JSON.parse(fs.readFileSync(it.file('.program/server.json'), 'utf8')).key}/html-notebook/`;
+  for (const shown of ['工作/周报.html', '工作/图.png', '工作/.nav.js']) assert.equal(await get(own + shown), 200, shown);
+  assert.equal(await get(own + '工作/周报.html', 'example.com'), 403);
+  for (const hidden of ['.program/server.json', '.program\\server.json', '.program/.nav.js', '../x.html', '工作', '%', '.open.html']) assert.equal(await get(own + hidden), 404, hidden);
   assert.equal(fs.readFileSync(it.file('.open.html'), 'utf8'), fs.readFileSync(new URL('open.html', from), 'utf8'));
 
   // Asked again it is there already; another version takes its place.

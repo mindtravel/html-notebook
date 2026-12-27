@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- DSH's own preview shows the pages of the notebook with their bar: contents, writing in the page, copying, formulas, and it follows the file. Other HTML files are shown as before.
+
 ## 0.2.2 (2026-12-27)
 
 - Works in DSH (DeepSeek Harness) too: the skill is installed with the others, and this repository is a DSH plugin that names the folders and checks the pages.
