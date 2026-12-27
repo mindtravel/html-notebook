@@ -1,14 +1,30 @@
-# HTML Notebook（HTML 笔记本）
+<div align="center">
 
-[English](README.md) | **简体中文**
+<img src="icon.svg" width="96" alt="">
 
-**你和 agent 共用的 HTML 笔记本。随时能找，直接能改，换个 agent 也能接着用。**
+<h1>HTML Notebook</h1>
+
+<p><b>你和 agent 共用的 HTML 笔记本。随时能找，直接能改，换个 agent 也能接着用。</b></p>
+
+<p>
+  <a href="#开始使用">开始使用</a> ·
+  <a href="docs/guide.zh-CN.md">使用说明</a> ·
+  <a href="CHANGELOG.md">更新记录</a> ·
+  <a href="README.md">English</a> · <b>简体中文</b>
+</p>
+
+<p>
+  <a href="https://github.com/mindtravel/html-notebook/releases"><img alt="Release" src="https://img.shields.io/github/v/release/mindtravel/html-notebook?style=flat-square&color=e2a85a"></a>
+  <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-514336?style=flat-square"></a>
+  <img alt="Node.js 20+" src="https://img.shields.io/badge/node-%E2%89%A5%2020-514336?style=flat-square">
+  <img alt="Claude Code, Codex, Antigravity, DSH" src="https://img.shields.io/badge/agents-Claude%20Code%20%7C%20Codex%20%7C%20Antigravity%20%7C%20DSH-e2a85a?style=flat-square">
+</p>
+
+<img src="docs/demo.zh-CN.gif" width="900" alt="打开目录、切换页面、直接在页面上改字">
+
+</div>
 
 所有页面保存在本地目录 `~/html-notebook`——无需账号，不上云，每个页面都是普通的 `.html` 文件，任意浏览器即可打开。
-
-![打开目录、切换页面、直接在页面上改字](docs/demo.zh-CN.gif)
-
----
 
 让 agent 写报告、计划或方案对比，它能输出排版精良的 HTML。但之后这些文件往往散落各处：想改几个字，得再找 agent；换一个对话或换一个 agent，之前的结论也无从查起。
 
@@ -19,13 +35,21 @@ HTML Notebook 把这些文件收进同一个本地文件夹，补上它们原本
 - **自带目录，自动同步**：每页顶部都有一条目录栏，方便在各文件夹和页面间切换；agent 更新当前打开的页面时会自动刷新；移动文件位置后，链接和已打开的页面也会同步跟随。
 - **单文件分享**：点击「复制」，整页连同图片会合并为单个独立的 `.html` 文件，发给别人即可直接打开。
 
----
+## 在你常用的 agent 里打开
 
-### 开始使用
+<table>
+  <tr><td width="50%" align="center"><img src="docs/shots/claude.png" alt="Claude Code"><br><b>Claude Code</b></td><td width="50%" align="center"><img src="docs/shots/codex.png" alt="Codex"><br><b>Codex</b></td></tr>
+  <tr><td width="50%" align="center"><img src="docs/shots/dsh.png" alt="DSH"><br><b>DSH</b></td><td width="50%" align="center"><img src="docs/shots/orca.png" alt="Orca"><br><b>Orca</b></td></tr>
+</table>
+
+## 开始使用
 
 将下面这句话发给 Claude Code、Codex 或 Antigravity：
 
-> 帮我安装配置 skill https://github.com/mindtravel/html-notebook ，把我现有的项目进度和已经做好的网页整理进去。先列清单给我看，我同意后再复制，原件不动。
+```text
+帮我安装配置 skill https://github.com/mindtravel/html-notebook ，把我现有的项目进度和已经做好的网页整理进去。
+先列清单给我看，我同意后再复制，原件不动。
+```
 
 如需手动安装（需要 Node.js 20 以上和 git）：
 

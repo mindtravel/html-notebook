@@ -1,14 +1,30 @@
-# HTML Notebook
+<div align="center">
 
-**English** | [简体中文](README.zh-CN.md)
+<img src="icon.svg" width="96" alt="">
 
-**An HTML notebook for you and your agent. Find it, edit it in place, share it across agents.**
+<h1>HTML Notebook</h1>
+
+<p><b>An HTML notebook for you and your agent. Find it, edit it in place, share it across agents.</b></p>
+
+<p>
+  <a href="#get-started">Get started</a> ·
+  <a href="docs/guide.md">Guide</a> ·
+  <a href="CHANGELOG.md">Changelog</a> ·
+  <b>English</b> · <a href="README.zh-CN.md">简体中文</a>
+</p>
+
+<p>
+  <a href="https://github.com/mindtravel/html-notebook/releases"><img alt="Release" src="https://img.shields.io/github/v/release/mindtravel/html-notebook?style=flat-square&color=e2a85a"></a>
+  <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-514336?style=flat-square"></a>
+  <img alt="Node.js 20+" src="https://img.shields.io/badge/node-%E2%89%A5%2020-514336?style=flat-square">
+  <img alt="Claude Code, Codex, Antigravity, DSH" src="https://img.shields.io/badge/agents-Claude%20Code%20%7C%20Codex%20%7C%20Antigravity%20%7C%20DSH-e2a85a?style=flat-square">
+</p>
+
+<img src="docs/demo.gif" width="900" alt="Opening the contents, going to another page, and writing on the page itself">
+
+</div>
 
 Every page is kept in a folder on your computer, `~/html-notebook`: no account, no cloud. Each one is an ordinary `.html` file that opens in any browser.
-
-![Opening the contents, going to another page, and writing on the page itself](docs/demo.gif)
-
----
 
 Ask an agent for a report, a plan or a comparison and you get a beautifully laid out HTML file. Then these files end up scattered everywhere. To change a few words you have to ask the agent again, and in another conversation, or with another agent, there is no way to look up what you had worked out.
 
@@ -19,13 +35,22 @@ HTML Notebook puts them in one local folder and adds what they were missing:
 - **Contents built in, always in step.** A bar at the top of every page takes you to any folder and page. When an agent updates the page you have open, it reloads by itself; when a file is moved, links and open pages follow.
 - **Share as a single file.** Press **Copy** and the whole page, pictures included, becomes one self-contained `.html` file that anyone can open.
 
----
+## Open it where your agent is
 
-### Get started
+<table>
+  <tr><td width="50%" align="center"><img src="docs/shots/claude.png" alt="Claude Code"><br><b>Claude Code</b></td><td width="50%" align="center"><img src="docs/shots/codex.png" alt="Codex"><br><b>Codex</b></td></tr>
+  <tr><td width="50%" align="center"><img src="docs/shots/dsh.png" alt="DSH"><br><b>DSH</b></td><td width="50%" align="center"><img src="docs/shots/orca.png" alt="Orca"><br><b>Orca</b></td></tr>
+</table>
+
+## Get started
 
 Send this to Claude Code, Codex or Antigravity:
 
-> Install and set up the skill https://github.com/mindtravel/html-notebook for me, then bring in my current project notes and the web pages I already have. Show me a list first, copy only after I agree, and leave the originals where they are.
+```text
+Install and set up the skill https://github.com/mindtravel/html-notebook for me,
+then bring in my current project notes and the web pages I already have.
+Show me a list first, copy only after I agree, and leave the originals where they are.
+```
 
 To install it yourself (you need Node.js 20 or newer, and git):
 
