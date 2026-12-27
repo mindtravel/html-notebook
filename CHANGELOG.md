@@ -6,6 +6,7 @@
 - An agent whose settings or folder cannot be written to, or whose hooks have taken another form, no longer keeps anything else from being installed.
 - The skill for Codex is now in `~/.agents/skills`, the folder its documentation names; the old one is taken away.
 - The DSH plugin can be added in DSH 0.4 and every later version. It was held to 0.3.
+- A new icon: an open notebook.
 - Fixed: DSH 0.4 showed the pages of the notebook without their bar.
 - Fixed: on Windows, Node 22 and some later versions installed nothing where the name of your home folder has other than plain letters, such as Chinese or accented ones.
 - Fixed: uninstalling gives back the settings of each agent exactly as they were, unless something else in them has changed since. The copy kept of them was overwritten.
