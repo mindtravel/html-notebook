@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The cursor is always seen: also in words filled with a gradient, where it was as transparent as they are, and in the words of a drawing, which can now be written in.
 - While a page is written in, its own clicks, right clicks, wheel and keys rest. Press "Use page" to have them back, to turn a slide for instance.
 
 ## 0.2.0 (2026-12-27)

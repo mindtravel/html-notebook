@@ -403,6 +403,33 @@ test('a page opened as a file is written in on the same page', async () => {
 });
 
 /** Whatever way a page is written, only what is typed changes in it. */
+test('the cursor is seen in whatever words it stands', async () => {
+  const text = `<style>body{background:#111;color:#eee}h1{background:linear-gradient(red,blue);background-clip:text;-webkit-background-clip:text;color:transparent}h2{color:#fff;-webkit-text-fill-color:transparent}i{caret-color:transparent}</style>
+<h1>渐变标题</h1><h2>镂空</h2><p>普通</p><p><i>藏起来</i></p><svg width="200" height="60"><rect width="200" height="60" fill="#222"/><text x="10" y="30" fill="#ff0">图里的字</text></svg>`;
+  const pages = await running({'光标': text});
+  try {
+    const page = await browser.newPage(), inside = page.frameLocator('html > iframe');
+    await page.goto(pages.address('光标'));
+    await page.getByRole('button', {name: 'Edit', exact: true}).click();
+    await page.locator('output', {hasText: 'Editing'}).waitFor();
+    const blue = 'rgb(75, 139, 245)';
+    for (const [words, colour] of [['渐变标题', blue], ['镂空', blue], ['普通', 'rgb(238, 238, 238)'], ['藏起来', 'rgb(238, 238, 238)'], ['图里的字', 'rgb(255, 255, 0)']]) {
+      await inside.getByText(words).click();
+      await page.waitForTimeout(100);
+      assert.deepEqual(await inside.getByText(words).evaluate(it => [getSelection().type, getSelection().anchorNode.data, getComputedStyle(it).caretColor, document.hasFocus()]), ['Caret', words, colour, true], words);
+    }
+    // Words in a drawing are written in too; a new line there would be none.
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('End');
+    await page.keyboard.type('x');
+    await page.locator('output', {hasText: 'Saved'}).waitFor();
+    const now = await pages.says('光标');
+    assert.equal(now.replace(/>[图里的字x]{5}</, '>图里的字<'), text);
+    await inside.locator('rect').click({position: {x: 150, y: 50}});
+    await inside.locator('svg[data-picked]').waitFor();
+  } finally { await pages.close(); }
+});
+
 test('while a page is written in the mouse is the person\'s, until the page itself is used', async () => {
   // Slides that a click turns, and a right click turns back; they listen in every way a page can.
   const slides = `<style>section{display:none;user-select:none}section.on{display:block;height:300px}</style>

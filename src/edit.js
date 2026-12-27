@@ -142,7 +142,7 @@ function writable(win, file, changed) {
   }
 
   doc.head.insertAdjacentHTML('beforeend', '<style>[contenteditable]{outline:0!important}span[style]:not([data-at]){all:unset!important}[data-picked]{outline:2px solid #4b8bf5!important;outline-offset:2px}'
-    + '[data-editing] body,[data-editing] body *{-webkit-user-select:text!important;user-select:text!important;cursor:auto!important}[data-editing] [data-through]{pointer-events:none!important}</style>');
+    + '[data-editing] body,[data-editing] body *{-webkit-user-select:text!important;user-select:text!important;cursor:auto!important;caret-color:var(--caret,auto)!important}[data-editing] [data-through]{pointer-events:none!important}</style>');
   doc.body.contentEditable = 'true';
   doc.body.spellcheck = false;
   pair(doc.body, file.tree);
@@ -164,6 +164,7 @@ function writable(win, file, changed) {
     // A key pressed while a picture is picked would replace it.
     if (picked && !/^(delete|history)/.test(event.inputType)) return event.preventDefault();
     const { anchorNode: at } = doc.getSelection(), el = at?.nodeType === 1 ? at : at?.parentElement;
+    if (/^insert(Paragraph|LineBreak)/.test(event.inputType) && el?.closest('text')) return event.preventDefault();
     if (event.inputType === 'insertParagraph' && (el?.closest('pre') || event.target.matches(LINES))) { event.preventDefault(); doc.execCommand('insertLineBreak'); }
   });
   on('input', () => { observer.takeRecords(); pressed = null; later(); });
@@ -179,7 +180,8 @@ function writable(win, file, changed) {
     // What the browser itself does stays: the cursor, picking words, its menu, scrolling.
     event.stopImmediatePropagation();
     if (bar.contains(el)) { if (type === 'mousedown') event.preventDefault(); else if (type === 'click') doc.execCommand(el.value); return; }
-    const thing = type === 'click' && el.isContentEditable && el.closest(THINGS);
+    // The words in a drawing are words; anything else of it is the drawing.
+    const thing = type === 'click' && !el.closest('text,foreignObject') && (el.ownerSVGElement?.parentElement ?? el).isContentEditable && el.closest(THINGS);
     if (thing) { doc.getSelection().removeAllRanges(); const range = doc.createRange(); range.selectNode(thing); doc.getSelection().addRange(range); }
   };
   // Something empty laid over words or pictures, to be clicked, is reached through.
@@ -213,6 +215,9 @@ function writable(win, file, changed) {
     picked?.removeAttribute('data-picked');
     picked = range && range.startContainer === range.endContainer && range.endOffset === range.startOffset + 1 && one?.nodeType === 1 && one.matches(THINGS) ? one : null;
     picked?.setAttribute('data-picked', '');
+    // The browser gives the cursor the colour set for the words, which is not always the one they are seen in: none at all where a picture or a gradient fills them.
+    const at = chosen.anchorNode?.nodeType === 3 ? chosen.anchorNode.parentElement : chosen.anchorNode;
+    if (at?.nodeType === 1) { const { fill, webkitTextFillColor } = win.getComputedStyle(at), seen = at.closest('text') ? fill : webkitTextFillColor; doc.documentElement.style.setProperty('--caret', /^rgb\(|^#/.test(seen) ? seen : '#4b8bf5'); }
     const words = !picked && chosen.toString().trim() && (range.commonAncestorContainer.isContentEditable ?? range.commonAncestorContainer.parentElement.isContentEditable);
     bar.style.display = words ? 'flex' : 'none';
     if (!words) return;
