@@ -1,20 +1,44 @@
 {
   "name": "html-notebook",
   "version": "0.1.0",
-  "description": "A notebook of HTML pages for you and your AIs: browse, edit in place, live reload, plain files.",
-  "keywords": ["html", "notebook", "notes", "ai", "memory", "claude-code", "codex", "antigravity", "skill", "local-first"],
+  "description": "Edit the HTML your AI writes right on the page, find it any time, and share it as one local memory between all your AIs.",
+  "keywords": [
+    "html",
+    "notebook",
+    "notes",
+    "ai",
+    "memory",
+    "claude-code",
+    "codex",
+    "antigravity",
+    "skill",
+    "local-first"
+  ],
   "license": "MIT",
   "author": "mindtravel",
   "homepage": "https://github.com/mindtravel/html-notebook#readme",
-  "repository": { "type": "git", "url": "git+https://github.com/mindtravel/html-notebook.git" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mindtravel/html-notebook.git"
+  },
   "bugs": "https://github.com/mindtravel/html-notebook/issues",
   "type": "module",
-  "bin": { "html-notebook": "bin/html-notebook.mjs" },
-  "files": ["bin", "src", "skill"],
-  "engines": { "node": ">=20" },
+  "bin": {
+    "html-notebook": "bin/html-notebook.mjs"
+  },
+  "files": [
+    "bin",
+    "src",
+    "skill"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "test": "node --test test/program.test.mjs test/install.test.mjs",
     "test:browser": "node --test test/browser.test.mjs"
   },
-  "devDependencies": { "playwright": "^1.50.0" }
+  "devDependencies": {
+    "playwright": "^1.50.0"
+  }
 }
