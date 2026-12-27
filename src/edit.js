@@ -1,7 +1,8 @@
 // Writing in a page. The file is drawn once more above the page, each of its elements numbered before any script runs. What the person
 // types there is taken over into a tree of the file's own pieces, which, put together again, are the file: so nothing else in it changes,
 // and nothing a script drew gets into it. The bar (nav.js) loads this when Edit is pressed; notebook.mjs writes the file.
-const t = (en, zh) => navigator.language.startsWith('zh') ? zh : en;
+/** Its first words in the bar's language. */
+let t = (en) => en;
 
 /** What typing and pasting may add. Anything richer is an AI's to write. */
 const WORDS = new Set('p br strong em u s code pre blockquote a ul ol li h1 h2 h3 h4 h5 h6 table thead tbody tr td th sub sup mark'.split(' '));
@@ -197,7 +198,8 @@ function writable(win, file, changed) {
 let view = null;
 
 /** Turns writing on, and off again. [ask] asks the program for this page, [says] is what the bar says, [looks] what the bar gave a page without any of its own. */
-export async function edit({ button, says, ask, looks }) {
+export async function edit({ button, says, ask, looks, t: say }) {
+  t = say;
   if (view) return finish(button, says);
   const { source, says: problem } = await ask('open');
   if (source === undefined) { says.value = problem; return; }

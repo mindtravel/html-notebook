@@ -6,7 +6,7 @@
   if (window[known]) return window[known](port, key);
   let program = '';
   (window[known] = (port, now) => { program = 'http://127.0.0.1:' + port + '/'; key = now; })(port, key);
-  const t = (en, zh) => navigator.language.startsWith('zh') ? zh : en;
+  const t = (en, zh) => '{zh}' === 'true' ? zh : en;
   // A page is its name, a folder a list of its name and what is in it. Packed, so that a search for a word finds only pages.
   const all = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(packed), (it) => it.charCodeAt(0))));
   const [, root, rest] = location.href.match(/^(.*\/{name}\/)([^?#]*)/);
@@ -76,7 +76,7 @@
   draw();
   copy.onclick = async () => { says.value = '…'; says.value = (await ask('copy', looks)).says; };
   // One press at a time: the page is made ready for writing only once.
-  button.onclick = () => { button.disabled = true; reach(() => import(program + 'edit.js')).then((it) => it.edit({ button, says, ask, looks }), () => { says.value = closed; }).finally(() => { button.disabled = false; }); };
+  button.onclick = () => { button.disabled = true; reach(() => import(program + 'edit.js')).then((it) => it.edit({ button, says, ask, looks, t }), () => { says.value = closed; }).finally(() => { button.disabled = false; }); };
   // Orca's browser leads from a file no further than the folder of the first one its tab had. The program has Orca take the tab there, by way
   // of the entry in the root, and from then on it goes everywhere. The mark tells it which tab this is.
   const lead = async (to) => {

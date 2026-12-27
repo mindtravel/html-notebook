@@ -16,8 +16,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const HERE = dirname(realpathSync(fileURLToPath(import.meta.url)));
 const PROGRAM = '.program', TRASH = ['Trash', '回收站'], FILES = '.files', BAR = '.nav.js', ENTRY = '.open.html', LINE = `<script src="${BAR}"></script>`;
 const KEPT = 7 * 24 * 60 * 60_000, EVERY = 30 * 60_000;
-/** Said in the language of this computer. */
-const zh = (process.env.HTML_NOTEBOOK_LANG ?? Intl.DateTimeFormat().resolvedOptions().locale).startsWith('zh'), t = (en, cn) => zh ? cn : en;
+/** Said in the language it was installed in. */
+let language = process.env.HTML_NOTEBOOK_LANG;
+try { language ??= JSON.parse(readFileSync(join(HERE, 'server.json'), 'utf8')).language; } catch { /* Not installed. */ }
+const zh = (language ?? Intl.DateTimeFormat().resolvedOptions().locale).startsWith('zh'), t = (en, cn) => zh ? cn : en;
 const COMPACTED = t('This conversation was just compacted, and details may be lost. Before you go on, use the html-notebook skill to find the pages about the current task and compare them with the summary. If the summary holds a conclusion worth keeping that is not in a page yet, add it. If there is nothing to do, just go on; no need to report.',
   '刚压缩过对话，细节可能丢了。继续之前，先用 html-notebook 查和当前任务有关的页面，和摘要对一下。摘要里有值得长期记住、还没记下的结论，就补记进去。没有就直接继续，不用汇报。');
 const inTrash = (place) => TRASH.includes(place.split('/')[0]);
@@ -275,8 +277,8 @@ function writeBars(root, { pages, bars }) {
   const names = [...pages.keys()];
   // A folder is a list of its name and what is in it, a page its name.
   const nested = (folder, all) => [folder, ...[...group(all.filter((it) => it.includes('/')), (it) => it.split('/')[0])].map(([name, some]) => nested(name, some.map((it) => it.slice(name.length + 1)))), ...all.filter((it) => !it.includes('/'))];
-  const host = config(root);
-  const code = '\uFEFF' + readFileSync(join(HERE, 'nav.js'), 'utf8').replaceAll('{name}', () => basename(root).replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')).replaceAll('{port}', host.port ?? 0).replaceAll('{key}', host.key ?? '')
+  const host = setPort(root);
+  const code = '\uFEFF' + readFileSync(join(HERE, 'nav.js'), 'utf8').replaceAll('{name}', () => basename(root).replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')).replaceAll('{port}', host.port).replaceAll('{key}', host.key).replaceAll('{zh}', zh)
     .replaceAll('{formula}', () => FORMULA).replaceAll('{verbatim}', VERBATIM.join()).replaceAll('{others}', OTHERS.map((it) => `script[src*=${it} i]`).join())
     .replaceAll('{pages}', Buffer.from(JSON.stringify(nested('', names))).toString('base64'));
   const folders = new Set(names.filter((it) => it.includes('/')).map((it) => it.slice(0, it.lastIndexOf('/'))));
@@ -487,7 +489,7 @@ function login(root) {
   writeConfig(root, { ...now, login: command });
 }
 /** Which program this is: another one takes its place. */
-const version = () => createHash('sha256').update(['notebook.mjs', 'nav.js', 'open.html', 'edit.js', 'katex/katex.cjs'].map((it) => readFileSync(join(HERE, it), 'utf8')).join('\0') + process.execPath).digest('hex');
+const version = () => createHash('sha256').update(['notebook.mjs', 'nav.js', 'open.html', 'edit.js', 'katex/katex.cjs'].map((it) => readFileSync(join(HERE, it), 'utf8')).join('\0') + process.execPath + zh).digest('hex');
 
 /** Has the program run in the background, whoever asked first. */
 export function start(root) {

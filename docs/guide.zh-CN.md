@@ -2,6 +2,8 @@
 
 [English](guide.md)
 
+安装时跟随电脑的语言。想自己选，用 `install zh` 装中文版，用 `install en` 装英文版；以后再运行一次就能换。
+
 用 Codex 的话，装好后在里面运行一次 `/hooks`，信任新加的两个钩子。Codex 对所有钩子都这样要求。
 
 ## AI 会收到什么
@@ -30,7 +32,7 @@
 | Windows | 每天在用 |
 | macOS、Linux | 通过了测试，实际用得还少。“复制”会把文件存下来，不进剪贴板；不会开机自启，下次和 AI 对话时启动 |
 | Claude Code、Codex、Antigravity | 有 skill，也会自动检查 |
-| 其他能运行命令的 AI | 把 [`skill/SKILL.md`](../skill/SKILL.md) 给它，由它自己运行检查 |
+| 其他能运行命令的 AI | 把 [`skill/SKILL.zh-CN.md`](../skill/SKILL.zh-CN.md) 给它，由它自己运行检查 |
 
 ## 隐私和安全
 

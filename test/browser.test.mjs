@@ -53,7 +53,7 @@ test('a page opened as a file shows the folders and leads to every page', async 
       '日记': '<p>第四张</p>',
     };
     const folders = ['', ['工作', ['会议', '周会'], ['论文', '开题', '综述 100%#1']], '日记'];
-    const code = (await fs.readFile(new URL('nav.js', from), 'utf8')).replace('{name}', '\\html-notebook').replace('{others}', 'none').replace('{verbatim}', 'pre').replace('{formula}', '/none/g').replaceAll('{port}', '9').replace('{pages}', Buffer.from(JSON.stringify(folders)).toString('base64'));
+    const code = (await fs.readFile(new URL('nav.js', from), 'utf8')).replace('{name}', '\\html-notebook').replace('{others}', 'none').replace('{verbatim}', 'pre').replace('{zh}', 'false').replace('{formula}', '/none/g').replaceAll('{port}', '9').replace('{pages}', Buffer.from(JSON.stringify(folders)).toString('base64'));
     for (const [name, text] of Object.entries(texts)) {
       const file = path.join(root, name + '.html');
       await fs.mkdir(path.dirname(file), {recursive: true});
@@ -109,7 +109,8 @@ test('a page opened as a file shows the folders and leads to every page', async 
 });
 
 /** Orca's browser stops a page at its own folder; then the program has Orca take that very tab there. */
-test('a page Orca holds back is led on by the program', async () => {
+// The Orca made up here is a script that Windows does not run.
+test('a page Orca holds back is led on by the program', {skip: process.platform === 'win32'}, async () => {
   const bin = await fs.mkdtemp(path.join(os.tmpdir(), 'orca-'));
   // It lists the tabs there are, and keeps what it was asked.
   await fs.writeFile(path.join(bin, 'orca'), `#!${process.execPath}

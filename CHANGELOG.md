@@ -3,6 +3,8 @@
 ## Unreleased
 
 - Formulas written in LaTeX are drawn by [KaTeX](https://katex.org), which comes with the notebook.
+- Installed in English or Chinese, whichever you choose: `install en`, `install zh`.
+- Fixed: right after installing, the welcome page could not be written in.
 - A copy also holds background pictures and the covers of videos.
 
 ## 0.1.0 (2026-12-27)

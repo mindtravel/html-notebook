@@ -11,7 +11,7 @@ const cli = fileURLToPath(new URL('../bin/html-notebook.mjs', import.meta.url));
 function home(t, ...folders) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'home ')));
   const env = { ...process.env, HOME: root, USERPROFILE: root, HTML_NOTEBOOK_LANG: 'en' }, file = (name) => path.join(root, name);
-  const run = (what) => execFileSync(process.execPath, [cli, what], { env, encoding: 'utf8' });
+  const run = (...what) => execFileSync(process.execPath, [cli, ...what], { env, encoding: 'utf8' });
   for (const it of folders) fs.mkdirSync(file(it), { recursive: true });
   // One of its own, so that a notebook on this computer is not disturbed.
   fs.mkdirSync(file('html-notebook/.program'), { recursive: true });
@@ -59,6 +59,34 @@ test('settings that cannot be read are left alone, and an AI that is not here ge
   assert.match(it.run('install'), /Claude Code: skill only\. .*not plain JSON/);
   assert.equal(fs.readFileSync(it.file('.claude/settings.json'), 'utf8'), '{ // mine\n}');
   assert.ok(!fs.existsSync(it.file('.codex')) && !fs.existsSync(it.file('.gemini')));
+});
+
+test('all of it is in the language it was installed in, until another is asked for', (t) => {
+  const it = home(t, '.claude'), chinese = /[\u4e00-\u9fff]/, skill = () => fs.readFileSync(it.file('.claude/skills/html-notebook/SKILL.md'), 'utf8'), bar = () => fs.readFileSync(it.file('html-notebook/.nav.js'), 'utf8');
+  delete it.env.HTML_NOTEBOOK_LANG;
+  assert.match(it.run('install', 'zh'), /你的笔记本：[^]*欢迎|你的笔记本：[^]*%E6%AC%A2/);
+  assert.match(skill(), chinese);
+  assert.match(bar(), /'true' === 'true'/);
+  assert.match(it.run('check'), /没有问题/);
+  assert.match(it.run('install'), /你的笔记本/, 'an update keeps it');
+  assert.doesNotMatch(it.run('install', 'en'), chinese);
+  assert.doesNotMatch(skill(), chinese);
+  assert.match(bar(), /'false' === 'true'/);
+  assert.match(it.run('check'), /No problems/);
+  assert.equal(it.json('html-notebook/.program/server.json').key, 'k');
+  assert.throws(() => it.run('install', 'fr'));
+});
+
+test('the welcome page can be written in at once', (t) => {
+  const it = home(t);
+  fs.rmSync(it.file('html-notebook/.program/server.json'));
+  // Only the check, which writes the bar: the port of a first time may be in use here by a notebook of this computer.
+  fs.cpSync(new URL('../src', import.meta.url), it.file('html-notebook/.program'), { recursive: true });
+  fs.writeFileSync(it.file('html-notebook/Welcome.html'), '<p>x</p>');
+  execFileSync(process.execPath, [it.file('html-notebook/.program/notebook.mjs')], { env: it.env });
+  const { port, key } = it.json('html-notebook/.program/server.json');
+  assert.ok(port && key && fs.readFileSync(it.file('html-notebook/.nav.js'), 'utf8').includes(`})(${port}, '${key}', `));
+  fs.rmSync(it.file('html-notebook/.program'), { recursive: true });
 });
 
 test('pages that are there already get no welcome', (t) => {
