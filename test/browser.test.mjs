@@ -7,12 +7,12 @@ import os from 'node:os';
 import path from 'node:path';
 import test, {after, before} from 'node:test';
 import {pathToFileURL} from 'node:url';
-import {chromium} from 'playwright';
+import * as playwright from 'playwright';
 
 process.env.HTML_NOTEBOOK_LANG = 'en';
 const from = new URL('../src/', import.meta.url);
 let browser;
-before(async () => { browser = await chromium.launch({executablePath: process.env.CHROME}); });
+before(async () => { browser = await playwright[process.env.BROWSER ?? 'chromium'].launch({executablePath: process.env.CHROME}); });
 after(() => browser.close());
 
 /** A folder of pages with the program beside them running, as it does in the background. */
@@ -110,7 +110,7 @@ test('a page opened as a file shows the folders and leads to every page', async 
 
 /** Orca's browser stops a page at its own folder; then the program has Orca take that very tab there. */
 // The Orca made up here is a script that Windows does not run.
-test('a page Orca holds back is led on by the program', {skip: process.platform === 'win32'}, async () => {
+test('a page Orca holds back is led on by the program', {skip: process.platform === 'win32' || Boolean(process.env.BROWSER)}, async () => {
   const bin = await fs.mkdtemp(path.join(os.tmpdir(), 'orca-'));
   // It lists the tabs there are, and keeps what it was asked.
   await fs.writeFile(path.join(bin, 'orca'), `#!${process.execPath}
@@ -403,6 +403,93 @@ test('a page opened as a file is written in on the same page', async () => {
 });
 
 /** Whatever way a page is written, only what is typed changes in it. */
+test('while a page is written in the mouse is the person\'s, until the page itself is used', async () => {
+  // Slides that a click turns, and a right click turns back; they listen in every way a page can.
+  const slides = `<style>section{display:none;user-select:none}section.on{display:block;height:300px}</style>
+<section class="on"><p>第一页 hello</p><img src="a.png" width="40" height="40"><a href="https://localhost:1/">链接</a></section>
+<section><p>第二页</p></section>
+<div style="position:fixed;inset:0 0 auto;height:200px;z-index:9"></div>
+<button onclick="heard.push('button')">按钮</button>
+<script>
+window.heard = []; let at = 0;
+const all = document.querySelectorAll('section'), turn = by => { all[at].className = ''; at = Math.max(0, Math.min(all.length - 1, at + by)); all[at].className = 'on'; };
+for (const type of ['pointerdown', 'mousedown', 'mouseup', 'selectstart', 'click', 'dblclick', 'contextmenu', 'auxclick', 'wheel', 'keydown'])
+  for (const where of [window, document, document.body]) for (const capture of [true, false]) where.addEventListener(type, event => { heard.push(type); if (type !== 'click') event.preventDefault(); }, {capture, passive: false});
+document.addEventListener('click', () => turn(1));
+document.addEventListener('contextmenu', () => turn(-1));
+document.addEventListener('keydown', event => { if (!event.target.isContentEditable && event.key === 'ArrowRight') turn(1); });
+</script>`;
+  const pages = await running({'幻灯片': slides, '没有脚本': '<p>字</p>'});
+  await fs.writeFile(path.join(pages.root, 'a.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'));
+  try {
+    const page = await browser.newPage({viewport: {width: 800, height: 600}}), inside = page.frameLocator('html > iframe'), says = text => page.locator('output', {hasText: text}).waitFor();
+    const heard = () => inside.locator('body').evaluate(() => window.heard.splice(0)), picked = () => inside.locator('body').evaluate(() => String(getSelection()).trim());
+    await page.goto(pages.address('幻灯片'));
+    await page.mouse.click(300, 60);
+    assert.equal(await page.getByText('第二页').isVisible(), true, 'read, it turns');
+    await page.getByRole('button', {name: 'Edit', exact: true}).click();
+    await says('Editing');
+    assert.equal(await inside.locator('html').getAttribute('data-editing'), '');
+    // The browser's own menu comes, and words are picked, when nobody stops it.
+    await inside.locator('body').evaluate(() => { window.stopped = []; const was = Event.prototype.preventDefault; Event.prototype.preventDefault = function () { stopped.push(this.type); was.call(this); }; });
+    await heard();
+
+    const words = inside.getByText('第一页 hello');
+    // The mouse comes first, as it does with a person: what lies over the words is out of its way then.
+    const {x, y} = await words.boundingBox();
+    await page.mouse.click(x + 20, y + 10);
+    await page.keyboard.type('!');
+    await page.keyboard.press('Backspace');
+    assert.equal(await inside.locator('body').evaluate(() => getSelection().anchorNode.parentElement.closest('p')?.textContent), '第一页 hello', 'the cursor is in the words');
+    await words.click({button: 'right'});
+    await inside.getByRole('button', {name: '按钮'}).click();
+    await page.mouse.wheel(0, 50);
+    const box = await words.evaluate(it => { const range = document.createRange(); range.setStart(it.firstChild, 5); range.setEnd(it.firstChild, 7); const {left, top, height} = range.getBoundingClientRect(); return {x: left, y: top + height / 2}; });
+    await page.mouse.dblclick(box.x, box.y + 37);
+    assert.equal(await picked(), 'hello', 'a word is picked');
+    await inside.locator('html > div').getByRole('button', {name: 'B'}).click();
+    assert.equal(await inside.locator('section b').textContent(), 'hello', 'the buttons above it work');
+    await words.click({position: {x: 300, y: 5}});
+    assert.equal(await picked(), '');
+    await page.mouse.move(box.x, box.y + 37);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 25, box.y + 37, {steps: 4});
+    await page.mouse.up();
+    assert.ok((await picked()).length > 0, 'words are picked by drawing over them');
+    await inside.getByText('链接').click();
+    await inside.locator('img').click();
+    await inside.locator('img[data-picked]').waitFor();
+    assert.deepEqual(await heard(), [], 'the page hears nothing');
+    assert.deepEqual(await inside.locator('body').evaluate(() => stopped.filter(it => !['mousedown', 'click'].includes(it))), []);
+    assert.equal(await inside.getByText('第二页').isVisible(), false);
+
+    // The second slide is reached by using the page, and written in.
+    const press = name => page.getByRole('button', {name, exact: true}).click();
+    await press('Use page');
+    assert.equal(await inside.locator('html').getAttribute('data-editing'), null);
+    await page.mouse.click(300, 60);
+    assert.equal(await inside.getByText('第二页').isVisible(), true);
+    await page.mouse.click(300, 60, {button: 'right'});
+    assert.equal(await words.isVisible(), true, 'and back');
+    await page.keyboard.type('x');
+    await page.keyboard.press('ArrowRight');
+    assert.equal(await inside.getByText('第二页').isVisible(), true, 'and by the keys');
+    await press('Write on');
+    await heard();
+    await inside.getByText('第二页').click();
+    await page.keyboard.press('End');
+    await page.keyboard.type('改了');
+    await says('Saved');
+    assert.deepEqual(await heard(), []);
+    assert.equal(await pages.says('幻灯片'), slides.replace('hello', '<strong>hello</strong>').replace('第二页', '第二页改了'), 'what the page did is not kept');
+
+    await page.goto(pages.address('没有脚本'));
+    await page.getByRole('button', {name: 'Edit', exact: true}).click();
+    await says('Editing');
+    assert.equal(await page.getByRole('button', {name: 'Use page'}).count(), 0, 'a page that does nothing needs no such button');
+  } finally { await pages.close(); }
+});
+
 test('nothing but what was typed changes, however the page is written', async () => {
   const written = {
     entities: '<p>a &amp; b&nbsp;&mdash; &lt;c&gt; 5 < 6</p>\n<p>HERE</p>\n<pre>\n  x\n   y</pre>',

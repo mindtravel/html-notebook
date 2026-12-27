@@ -19,6 +19,12 @@ Just fix this file.
 
 When pages are moved or renamed, the links between them are corrected.
 
+## Writing in pages that do something
+
+While you write in a page, clicks, right clicks, the wheel and the keys are yours, and what the page does with them (turning a slide, say) rests. Press "Use page" in the bar to use it: turn to the next slide, say, then press "Write on".
+
+Scripts of a page can tell that it is being written in by `data-editing` on `<html>`.
+
 ## Your files
 
 Pages are ordinary `.html` files in ordinary folders. There is no database and no account. Move, rename and delete them as you like; without HTML Notebook they still open in any browser.

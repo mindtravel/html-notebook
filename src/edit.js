@@ -15,6 +15,14 @@ const MARK = '\uE000';
 const plain = document.createElement('textarea');
 const decode = (raw) => { if (!raw.includes(MARK)) return raw; plain.innerHTML = '.' + raw.replaceAll(MARK, '&'); return plain.value.slice(1); };
 const escape = (words) => words.replaceAll('&', MARK + 'amp;').replaceAll('<', MARK + 'lt;').replaceAll('>', MARK + 'gt;');
+/**
+ * While a page is written in, the mouse and the keys are the person's: this hears them before any script of the page can, which is why it
+ * is a script of the page's own, the first. `data-editing` tells a page. It is gone while the page itself is used, to turn a slide or open a panel.
+ */
+const FIRST = `<script>document.documentElement.dataset.editing = '';
+for (const type of 'pointerdown pointerup mousedown mouseup click dblclick auxclick contextmenu wheel touchstart touchend selectstart dragstart keydown keypress keyup'.split(' '))
+  addEventListener(type, (event) => window['html-notebook']?.(event), { capture: true, passive: /wheel|touch/.test(type) });
+document.currentScript.remove()</script>`;
 const isEnd = (node) => node.nodeType === 8 && node.data[0] === MARK;
 const kids = (node) => [...node.childNodes].filter((it) => !isEnd(it));
 
@@ -60,7 +68,7 @@ function read(source) {
 }
 const words = (tree) => decode(tree.textContent).replace(/\s+/g, '');
 
-/** Makes [win], in which [file] is drawn, writable; [changed] is called when the person has typed. Returns what takes it all over into the file. */
+/** Makes [win], in which [file] is drawn, writable; [changed] is called when the person has typed. Returns what takes it all over into the file, and what lets the page itself be used or, again, be written in. */
 function writable(win, file, changed) {
   const doc = win.document, twin = new Map(), live = new Map(), was = new Map(), foreign = new Set();
   const numbered = new Map();
@@ -68,8 +76,19 @@ function writable(win, file, changed) {
   /** Nobody types where a script has put something; what it left alone further down stays writable. */
   const leave = (el) => {
     foreign.add(el);
+    resting?.delete(el);
     el.contentEditable = 'false';
-    for (const it of el.children) if (twin.has(it) && !foreign.has(it)) it.contentEditable = 'true';
+    for (const it of el.children) if (twin.has(it) && !foreign.has(it)) if (resting) resting.add(it); else it.contentEditable = 'true';
+  };
+  /** What is writable again once the page itself is no longer used. */
+  let resting = null;
+  const use = () => {
+    if (resting) { for (const it of resting) it.contentEditable = 'true'; resting = null; doc.documentElement.dataset.editing = ''; return false; }
+    resting = new Set([doc.body, ...doc.querySelectorAll('[contenteditable=true]')]);
+    for (const it of resting) it.contentEditable = 'false';
+    doc.getSelection().removeAllRanges();
+    delete doc.documentElement.dataset.editing;
+    return true;
   };
   function pair(el, node) {
     twin.set(el, node);
@@ -108,7 +127,7 @@ function writable(win, file, changed) {
     if (!WORDS.has(name)) return inside;
     const el = made.createElement(name);
     // A paragraph split in two is the same one twice; only one may keep the name.
-    el.dataset.made = `<${name}${[...node.attributes].filter((it) => !/^(id|data-at|contenteditable)$/.test(it.name) && (copied || it.name !== 'style')).map((it) => ` ${it.name}="${it.value.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"`).join('')}>`;
+    el.dataset.made = `<${name}${[...node.attributes].filter((it) => !/^(id|data-(at|through|picked)|contenteditable)$/.test(it.name) && (copied || it.name !== 'style')).map((it) => ` ${it.name}="${it.value.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"`).join('')}>`;
     el.append(...inside);
     return [el];
   }
@@ -122,7 +141,8 @@ function writable(win, file, changed) {
     node.replaceChildren(...now, ...unseen, ...[...node.childNodes].filter(isEnd));
   }
 
-  doc.head.insertAdjacentHTML('beforeend', '<style>[contenteditable]{outline:0!important}span[style]:not([data-at]){all:unset!important}[data-picked]{outline:2px solid #4b8bf5!important;outline-offset:2px}</style>');
+  doc.head.insertAdjacentHTML('beforeend', '<style>[contenteditable]{outline:0!important}span[style]:not([data-at]){all:unset!important}[data-picked]{outline:2px solid #4b8bf5!important;outline-offset:2px}'
+    + '[data-editing] body,[data-editing] body *{-webkit-user-select:text!important;user-select:text!important;cursor:auto!important}[data-editing] [data-through]{pointer-events:none!important}</style>');
   doc.body.contentEditable = 'true';
   doc.body.spellcheck = false;
   pair(doc.body, file.tree);
@@ -149,13 +169,23 @@ function writable(win, file, changed) {
   on('input', () => { observer.takeRecords(); pressed = null; later(); });
   on('compositionstart', () => { composing = true; });
   on('compositionend', () => { composing = false; });
-  // The page's own keys are for reading it, and a link is only words.
-  on('keydown', (event) => { if (event.key !== 'Escape') event.stopImmediatePropagation(); });
-  on('click', (event) => {
-    if (event.target.closest('a[href]')) event.preventDefault();
-    const thing = event.target.closest(THINGS);
+  win['html-notebook'] = (event) => {
+    const { type, target } = event, el = target.nodeType === 1 ? target : target.parentElement ?? doc.body;
+    // A link leads nowhere: this page would be gone. While the page is used it may lead to a place in it.
+    const to = type === 'click' ? el.closest('a[href]')?.getAttribute('href') : undefined;
+    if (to !== undefined) event.preventDefault();
+    if (resting) { if (to?.startsWith('#')) win.location.hash = to; return; }
+    if (type.startsWith('key')) { if (event.key !== 'Escape' && target.isContentEditable) event.stopImmediatePropagation(); return; }
+    // What the browser itself does stays: the cursor, picking words, its menu, scrolling.
+    event.stopImmediatePropagation();
+    if (bar.contains(el)) { if (type === 'mousedown') event.preventDefault(); else if (type === 'click') doc.execCommand(el.value); return; }
+    const thing = type === 'click' && el.isContentEditable && el.closest(THINGS);
     if (thing) { doc.getSelection().removeAllRanges(); const range = doc.createRange(); range.selectNode(thing); doc.getSelection().addRange(range); }
-  });
+  };
+  // Something empty laid over words or pictures, to be clicked, is reached through.
+  win.addEventListener('mouseover', ({ target: el, clientX, clientY }) => {
+    if (!resting && !el.textContent.trim() && !el.closest(THINGS) && doc.elementsFromPoint(clientX, clientY).some((it) => !it.contains(el) && (it.textContent.trim() || it.matches(THINGS)))) el.dataset.through = '';
+  }, true);
   on('paste', (event) => {
     event.preventDefault();
     const html = event.clipboardData.getData('text/html');
@@ -172,7 +202,7 @@ function writable(win, file, changed) {
   bar.style.cssText = 'all:initial;position:fixed;z-index:2147483647;display:none;padding:3px;border-radius:8px;background:#222;box-shadow:0 2px 10px #0005';
   for (const [label, command, title] of [['B', 'bold', t('Bold', '加粗')], ['I', 'italic', t('Italic', '斜体')]]) {
     const button = doc.createElement('button');
-    Object.assign(button, { textContent: label, title, onmousedown: (event) => event.preventDefault(), onclick: () => doc.execCommand(command) });
+    Object.assign(button, { textContent: label, title, value: command });
     button.style.cssText = 'all:unset;cursor:pointer;color:#fff;font:600 13px system-ui;padding:4px 9px';
     bar.append(button);
   }
@@ -192,7 +222,7 @@ function writable(win, file, changed) {
   };
   doc.addEventListener('selectionchange', show);
   doc.addEventListener('scroll', show, { passive: true, capture: true });
-  return () => { clearTimeout(timer); sync(doc.body); };
+  return { take: () => { clearTimeout(timer); sync(doc.body); }, use };
 }
 
 let view = null;
@@ -208,7 +238,7 @@ export async function edit({ button, says, ask, looks, t: say }) {
 
   const frame = document.createElement('iframe');
   frame.style.cssText = 'position:fixed;inset:37px 0 0;width:100%;height:calc(100% - 37px);border:0;background:Canvas;z-index:2147483646';
-  frame.srcdoc = '<!doctype html>' + looks + file.html;
+  frame.srcdoc = '<!doctype html>' + FIRST + looks + file.html;
   await new Promise((done) => { frame.onload = done; document.documentElement.append(frame); });
   const win = frame.contentWindow, clicked = getSelection().rangeCount ? getSelection().getRangeAt(0).getBoundingClientRect() : null;
   win.scrollTo(0, scrollY);
@@ -234,16 +264,22 @@ export async function edit({ button, says, ask, looks, t: say }) {
       if (!left) says.value = view.lost ? t('Saved. The same words were changed elsewhere too; yours were kept', '已保存。别处同时改了同一处，留下的是你写的') : t('Saved', '已保存');
     });
   };
-  const take = writable(win, file, save);
+  const { take, use } = writable(win, file, save);
   const leave = (event) => { save(); if (left) event.preventDefault(); }, escaped = (event) => { if (event.key === 'Escape') finish(button, says); };
-  view = { frame, save, saved: () => saving, close() { frame.remove(); removeEventListener('beforeunload', leave); removeEventListener('blur', save); removeEventListener('keydown', escaped, true); } };
+  // Only a page that does something itself needs a way to have it do so; one that is seen, for there is not everywhere a key to hold.
+  const using = document.createElement('button');
+  using.textContent = t('Use page', '操作网页');
+  using.title = t('Have clicks and keys work the page itself, to turn a slide for instance', '让点击和按键去操作网页本身，比如翻到下一页');
+  using.onclick = () => { const used = use(); using.textContent = used ? t('Write on', '继续改字') : t('Use page', '操作网页'); says.value = used ? t('Using the page', '正在操作网页') : t('Editing', '编辑中'); win.focus(); };
+  if (/<script|\son[a-z]+\s*=/i.test(source)) button.before(using);
+  view = { frame, save, saved: () => saving, close() { frame.remove(); using.remove(); removeEventListener('beforeunload', leave); removeEventListener('blur', save); removeEventListener('keydown', escaped, true); } };
   // The words of the last second are not kept yet.
   addEventListener('beforeunload', leave);
   for (const it of [win, window]) { it.addEventListener('blur', save); it.addEventListener('keydown', escaped, true); }
 
   // The cursor goes where the person last clicked while reading.
   win.focus();
-  const at = clicked && win.document.caretRangeFromPoint(clicked.left, clicked.top + clicked.height / 2 - 37);
+  const at = clicked && win.document.caretRangeFromPoint?.(clicked.left, clicked.top + clicked.height / 2 - 37);
   if (at) { at.startContainer.parentElement.closest('[contenteditable="true"]')?.focus({ preventScroll: true }); win.getSelection().collapse(at.startContainer, at.startOffset); }
   button.textContent = t('Done', '完成');
   says.value = t('Editing', '编辑中');

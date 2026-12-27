@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- While a page is written in, its own clicks, right clicks, wheel and keys rest. Press "Use page" to have them back, to turn a slide for instance.
+
 ## 0.2.0 (2026-12-27)
 
 - Formulas written in LaTeX are drawn by [KaTeX](https://katex.org), which comes with the notebook.

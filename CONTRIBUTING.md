@@ -18,6 +18,7 @@ npm install
 npx playwright install chromium
 npm test                 # the program and the installer, in temporary folders
 npm run test:browser     # the pages in a real browser; CHROME=/path/to/chrome uses your own
+                         # BROWSER=firefox or webkit for the others, once installed; some tests expect Chrome
 ```
 
 Please add a test for what you change. Texts are in English and Chinese, side by side in the code. Leave personal pages, names and paths out of issues and tests.
