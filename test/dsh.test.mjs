@@ -112,7 +112,11 @@ test('says nothing, and breaks nothing, where no notebook is installed', async (
   assert.equal(inbox.length, 0);
 });
 
-test('its own pages are shown from the program, and by DSH itself where there is none', async (t) => {
+test('is taken by every DSH from the oldest it works in, later ones too', () => {
+  assert.match(JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).engines.dsh, /^>=\d+\.\d+\.\d+(-[\w.]+)?$/);
+});
+
+for (const [dsh, named] of [['0.3', (file) => file], ['0.4', (file) => file.path]]) test(`its own pages are shown from the program, and by DSH ${dsh} itself where there is none`, async (t) => {
   const it = library(t), places = [], given = [], tabs = [];
   it.put('读书/书单', '<p>book list</p>\n');
   it.begun = true;
@@ -126,7 +130,7 @@ test('its own pages are shown from the program, and by DSH itself where there is
   made.apply({
     effect: (run) => run(), sidebarRightTabs: { register: (type) => tabs.push(type) }, slots: { inject: (name, run) => run(), register: (at, body) => { Page = body; } },
     sidebarRight: { openResourceIn: (...how) => given.push(how) },
-    remote: { workspaceFiles: { readBytes: async (session, name, { baseFile }) => { try { return { ok: true, value: { data: fs.readFileSync(path.join(path.dirname(baseFile), name)) } }; } catch { return { ok: false }; } } } },
+    remote: { workspaceFiles: { readBytes: async (session, file, { baseFile }) => { try { return { ok: true, value: { data: fs.readFileSync(path.join(path.dirname(baseFile), named(file))) } }; } catch { return { ok: false }; } } } },
   });
   const address = (file) => 'dsh-resource://file/session/s1/' + file.replaceAll('\\', '/').split('/').map(encodeURIComponent).join('/');
   const show = async (file) => {

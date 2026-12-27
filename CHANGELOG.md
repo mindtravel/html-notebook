@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- The DSH plugin can be added in DSH 0.4 and every later version. It was held to 0.3.
+- Fixed: DSH 0.4 showed the pages of the notebook without their bar.
+
 ## 0.2.3 (2026-12-27)
 
 - DSH's own preview shows the pages of the notebook with their bar: contents, writing in the page, copying, formulas, and it follows the file. Other HTML files are shown as before.

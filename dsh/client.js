@@ -6,7 +6,10 @@ window.__ModuleLoader__.load({ id: 'html-notebook', factory(require) {
   const parts = (address) => address.replace(/^.*?\/\/file\/session\/|[?#].*$/g, '').split('/').map(decodeURIComponent);
   /** Where the program shows the page, or null where none is running: the bar's file beside the page says where it listens. */
   async function find(ctx, [session, ...path], signal) {
-    const bar = await ctx.remote.workspaceFiles.readBytes(session, '.nav.js', { baseFile: path.join('/') }, signal);
+    const read = (file) => ctx.remote.workspaceFiles.readBytes(session, file, { baseFile: path.join('/') }, signal);
+    // DSH 0.4 wants the file as an object and 0.3 as its path, and each refuses the other.
+    let bar = await read({ path: '.nav.js' });
+    if (!bar.ok) bar = await read('.nav.js');
     const [, port, key] = (bar.ok && new TextDecoder().decode(bar.value.data).match(/\((\d+), '(\w+)', '[^']*'\);\s*$/)) || [];
     if (!port) return null;
     const program = `http://127.0.0.1:${port}/`;
