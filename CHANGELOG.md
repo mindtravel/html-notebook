@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: used inside DeepSeek Harness or another Electron app, the notebook had Windows open that app at login, and ran in the background as that app. It now always uses Node.
+
 ## 0.2.1 (2026-12-27)
 
 - The cursor is always seen: also in words filled with a gradient, where it was as transparent as they are, and in the words of a drawing, which can now be written in.

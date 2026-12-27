@@ -164,3 +164,15 @@ test('whoever else has the port keeps it, and the bars say the other one', async
   for (let i = 0; i < 50 && !fs.readFileSync(it.file('.nav.js'), 'utf8').includes(`})(${port}, `); i++) await new Promise((done) => setTimeout(done, 30));
   assert.ok(fs.readFileSync(it.file('.nav.js'), 'utf8').includes(`})(${port}, `));
 });
+
+test('an app that runs it as itself is not what runs in the background', { skip: process.platform === 'win32' }, async (t) => {
+  const it = library(t), bin = path.join(path.dirname(it.root), 'bin'), ran = path.join(bin, 'ran');
+  fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, 'node'), `#!/bin/sh\necho "$2" > '${ran}'\n`, { mode: 0o755 });
+  const app = `data:text/javascript,Object.defineProperty(process, 'versions', { value: { ...process.versions, electron: '1' } })`;
+  const start = (PATH) => execFileSync(process.execPath, ['--import', app, it.file('.program/notebook.mjs'), 'start'], { env: { ...process.env, PATH }, encoding: 'utf8' });
+  start(bin + path.delimiter + process.env.PATH);
+  for (let i = 0; i < 100 && !(fs.existsSync(ran) && fs.readFileSync(ran, 'utf8')); i++) await new Promise((done) => setTimeout(done, 30));
+  assert.equal(fs.readFileSync(ran, 'utf8'), 'serve\n');
+  assert.equal(start('/nowhere'), '', 'without Node it stays quiet');
+});

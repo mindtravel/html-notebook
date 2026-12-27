@@ -477,11 +477,13 @@ function writeConfig(root, next) {
 const LOGIN = ['HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', '/v', 'HTML Notebook'];
 const reg = (what, ...words) => execFileSync('reg.exe', [what, ...LOGIN, ...words], { stdio: 'ignore', windowsHide: true });
 const atHome = (root) => dirname(realpathSync(root)) === realpathSync(userInfo().homedir);
+/** An app such as DeepSeek Harness runs this as itself: started again, it would open its window. */
+const NODE = process.versions.electron ? 'node' : process.execPath;
 /** Has Windows start it too whenever the person logs in. Whoever takes it out there is not overruled. */
 function login(root) {
   // Only the pages in the person's home, whatever the surroundings call home: a copy to try something out is not started for ever.
   if (process.platform !== 'win32' || !atHome(root)) return;
-  const command = `conhost.exe --headless "${process.execPath}" "${join(root, PROGRAM, 'notebook.mjs')}" start`, now = config(root);
+  const command = `conhost.exe --headless "${NODE}" "${join(root, PROGRAM, 'notebook.mjs')}" start`, now = config(root);
   if (now.login === command) return;
   // This fails when it was taken out.
   if (now.login) reg('query');
@@ -489,14 +491,14 @@ function login(root) {
   writeConfig(root, { ...now, login: command });
 }
 /** Which program this is: another one takes its place. */
-const version = () => createHash('sha256').update(['notebook.mjs', 'nav.js', 'open.html', 'edit.js', 'katex/katex.cjs'].map((it) => readFileSync(join(HERE, it), 'utf8')).join('\0') + process.execPath + zh).digest('hex');
+const version = () => createHash('sha256').update(['notebook.mjs', 'nav.js', 'open.html', 'edit.js', 'katex/katex.cjs'].map((it) => readFileSync(join(HERE, it), 'utf8')).join('\0') + zh).digest('hex');
 
 /** Has the program run in the background, whoever asked first. */
 export function start(root) {
   // The bars say where it listens, and are of this version.
   quietly(() => writeBars(root, findPages(root)));
   quietly(() => login(root));
-  quietly(() => spawn(process.execPath, [join(HERE, 'notebook.mjs'), 'serve'], { detached: true, stdio: 'ignore', windowsHide: true, cwd: tmpdir(), env: { ...process.env, HTML_NOTEBOOK: root } }).unref());
+  quietly(() => spawn(NODE, [join(HERE, 'notebook.mjs'), 'serve'], { detached: true, stdio: 'ignore', windowsHide: true, cwd: tmpdir(), env: { ...process.env, HTML_NOTEBOOK: root } }).on('error', () => {}).unref());
 }
 
 /** [text] in pieces that are changed as one: a tag, or a sentence. Each on a line of its own, for git, with one between them, for it takes neighbours for one place. */
