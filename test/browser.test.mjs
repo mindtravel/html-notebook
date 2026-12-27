@@ -379,8 +379,9 @@ test('nothing but what was typed changes, however the page is written', async ()
     // A picture is picked by a click: a letter leaves it alone, Delete takes it out.
     await page.goto(pages.address('picture'));
     await page.getByRole('button', {name: 'Edit', exact: true}).click();
+    await page.locator('output', {hasText: 'Editing'}).waitFor();
     await inside.locator('img').click();
-    assert.equal(await inside.locator('img[data-picked]').count(), 1);
+    await inside.locator('img[data-picked]').waitFor();
     await page.keyboard.type('x');
     assert.equal(await inside.locator('img').count(), 1);
     await page.keyboard.press('Delete');
