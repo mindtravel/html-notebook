@@ -313,6 +313,15 @@ test('a page opened as a file is written in on the same page', async () => {
     await page.keyboard.press('Control+b');
     await says('Saved');
     assert.equal(await pages.says('工作/粗细'), '<p>前粗的后</p><h2>题</h2><p>段</p>');
+    // The buttons above what is chosen do the same.
+    await body.evaluate(it => it.ownerDocument.getSelection().selectAllChildren(it.querySelector('p')));
+    await inside.getByRole('button', {name: 'I', exact: true}).click();
+    await says('Saved');
+    await page.waitForTimeout(1000);
+    assert.equal(await pages.says('工作/粗细'), '<p><em>前粗的后</em></p><h2>题</h2><p>段</p>');
+    await inside.getByRole('button', {name: 'I', exact: true}).click();
+    await page.waitForTimeout(1000);
+    assert.equal(await pages.says('工作/粗细'), '<p>前粗的后</p><h2>题</h2><p>段</p>');
     // Words that a heading takes in look like the heading at once: the page keeps no other looks.
     await body.evaluate(it => it.ownerDocument.getSelection().collapse(it.querySelector('h2').firstChild, 1));
     await page.keyboard.press('Delete');
@@ -349,7 +358,7 @@ test('nothing but what was typed changes, however the page is written', async ()
     loose: '<title>T</title><style>p{color:red}</style>\n<ul>\n<li>one\n<li>HERE\n</ul>\n<table>\n<tr><td>1<td>2\n</table>\n<p>a<div>b</div>',
     lines: '<div>\n  <p>\n    HERE\n    and <b>more</b>\n  </p>\n  <!-- kept --><script>1 && 2</script>\n</div>',
   };
-  const pages = await running(written);
+  const pages = await running({...written, picture: '<p>a<img width="50" height="50" src="data:image/svg+xml,<svg xmlns=\'http://www.w3.org/2000/svg\'/>"></p>\n<p>b</p>'});
   try {
     const page = await browser.newPage({viewport: {width: 800, height: 600}}), inside = page.frameLocator('iframe');
     const type = async (name, ...keys) => {
@@ -367,6 +376,17 @@ test('nothing but what was typed changes, however the page is written', async ()
       assert.equal(await type(name, ' & <i> x'), text.replace('HERE', 'HERE &amp; &lt;i&gt; x'), name);
       await pages.put(name, text);
     }
+    // A picture is picked by a click: a letter leaves it alone, Delete takes it out.
+    await page.goto(pages.address('picture'));
+    await page.getByRole('button', {name: 'Edit', exact: true}).click();
+    await inside.locator('img').click();
+    assert.equal(await inside.locator('img[data-picked]').count(), 1);
+    await page.keyboard.type('x');
+    assert.equal(await inside.locator('img').count(), 1);
+    await page.keyboard.press('Delete');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('html > iframe'));
+    assert.equal(await pages.says('picture'), '<p>a</p>\n<p>b</p>');
     assert.equal(await type('whole', '+Enter', 'new'), written.whole.replace('HERE</p>', 'HERE</p><p class="q">new</p>'));
     assert.equal(await type('loose', '+Enter', 'new'), written.loose.replace('HERE\n', 'HERE\n<li>new</li>'));
   } finally { await pages.close(); }

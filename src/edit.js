@@ -6,7 +6,7 @@ const t = (en, zh) => navigator.language.startsWith('zh') ? zh : en;
 /** What typing and pasting may add. Anything richer is an AI's to write. */
 const WORDS = new Set('p br strong em u s code pre blockquote a ul ol li h1 h2 h3 h4 h5 h6 table thead tbody tr td th sub sup mark'.split(' '));
 const SAME = { b: 'strong', i: 'em', div: 'p', strike: 's', del: 's' };
-const UNSEEN = 'script,style,template,noscript,link,meta,title', LINES = 'p,h1,h2,h3,h4,h5,h6,pre';
+const UNSEEN = 'script,style,template,noscript,link,meta,title', LINES = 'p,h1,h2,h3,h4,h5,h6,pre', THINGS = 'img,svg,picture,audio,video,canvas,iframe';
 /** A comment; what a script, style or the like holds, with its tags; or one tag. */
 const TAGS = /<!--.*?-->|<(script|style|textarea|title|iframe|xmp|noembed|noframes)\b[^>]*>.*?<\/\1\s*>|<(\/?)(?=([a-zA-Z][^\s\/>]*))\3[^'">]*(?:(?:"[^"]*"|'[^']*')[^'">]*)*>/gis;
 /** Stands for `&` in the tree, so that words stay as they were written, and begins a comment that stands for an end tag. */
@@ -121,7 +121,7 @@ function writable(win, file, changed) {
     node.replaceChildren(...now, ...unseen, ...[...node.childNodes].filter(isEnd));
   }
 
-  doc.head.insertAdjacentHTML('beforeend', '<style>[contenteditable]{outline:0!important}span[style]:not([data-at]){all:unset!important}</style>');
+  doc.head.insertAdjacentHTML('beforeend', '<style>[contenteditable]{outline:0!important}span[style]:not([data-at]){all:unset!important}[data-picked]{outline:2px solid #4b8bf5!important;outline-offset:2px}</style>');
   doc.body.contentEditable = 'true';
   doc.body.spellcheck = false;
   pair(doc.body, file.tree);
@@ -140,6 +140,8 @@ function writable(win, file, changed) {
     const mine = pressed = [];
     // No `input` comes when somebody stops the key.
     setTimeout(() => { if (pressed === mine) { pressed = null; other(mine); } });
+    // A key pressed while a picture is picked would replace it.
+    if (picked && !/^(delete|history)/.test(event.inputType)) return event.preventDefault();
     const { anchorNode: at } = doc.getSelection(), el = at?.nodeType === 1 ? at : at?.parentElement;
     if (event.inputType === 'insertParagraph' && (el?.closest('pre') || event.target.matches(LINES))) { event.preventDefault(); doc.execCommand('insertLineBreak'); }
   });
@@ -148,7 +150,11 @@ function writable(win, file, changed) {
   on('compositionend', () => { composing = false; });
   // The page's own keys are for reading it, and a link is only words.
   on('keydown', (event) => { if (event.key !== 'Escape') event.stopImmediatePropagation(); });
-  on('click', (event) => { if (event.target.closest('a[href]')) event.preventDefault(); });
+  on('click', (event) => {
+    if (event.target.closest('a[href]')) event.preventDefault();
+    const thing = event.target.closest(THINGS);
+    if (thing) { doc.getSelection().removeAllRanges(); const range = doc.createRange(); range.selectNode(thing); doc.getSelection().addRange(range); }
+  });
   on('paste', (event) => {
     event.preventDefault();
     const html = event.clipboardData.getData('text/html');
@@ -159,6 +165,32 @@ function writable(win, file, changed) {
     body.querySelectorAll('span,font,section,article,main').forEach((it) => it.replaceWith(...it.childNodes));
     doc.execCommand('insertHTML', false, body.innerHTML.trim());
   });
+
+  // What is picked shows it: a picture by a frame around it, words by two buttons above them.
+  const bar = doc.createElement('div');
+  bar.style.cssText = 'all:initial;position:fixed;z-index:2147483647;display:none;padding:3px;border-radius:8px;background:#222;box-shadow:0 2px 10px #0005';
+  for (const [label, command, title] of [['B', 'bold', t('Bold', '加粗')], ['I', 'italic', t('Italic', '斜体')]]) {
+    const button = doc.createElement('button');
+    Object.assign(button, { textContent: label, title, onmousedown: (event) => event.preventDefault(), onclick: () => doc.execCommand(command) });
+    button.style.cssText = 'all:unset;cursor:pointer;color:#fff;font:600 13px system-ui;padding:4px 9px';
+    bar.append(button);
+  }
+  doc.documentElement.append(bar);
+  let picked = null;
+  const show = () => {
+    const chosen = doc.getSelection(), range = chosen.rangeCount ? chosen.getRangeAt(0) : null, one = range?.startContainer.childNodes[range.startOffset];
+    picked?.removeAttribute('data-picked');
+    picked = range && range.startContainer === range.endContainer && range.endOffset === range.startOffset + 1 && one?.nodeType === 1 && one.matches(THINGS) ? one : null;
+    picked?.setAttribute('data-picked', '');
+    const words = !picked && chosen.toString().trim() && (range.commonAncestorContainer.isContentEditable ?? range.commonAncestorContainer.parentElement.isContentEditable);
+    bar.style.display = words ? 'flex' : 'none';
+    if (!words) return;
+    const { left, top, bottom } = range.getBoundingClientRect();
+    bar.style.left = Math.max(4, Math.min(left, win.innerWidth - bar.offsetWidth - 4)) + 'px';
+    bar.style.top = (top > bar.offsetHeight + 8 ? top - bar.offsetHeight - 6 : bottom + 6) + 'px';
+  };
+  doc.addEventListener('selectionchange', show);
+  doc.addEventListener('scroll', show, { passive: true, capture: true });
   return () => { clearTimeout(timer); sync(doc.body); };
 }
 
