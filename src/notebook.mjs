@@ -515,7 +515,7 @@ function fileState(root, place, { at, id }) {
   // Without the bar it could not look again: that is put in when the one who wrote it is done.
   const finished = (it) => readFileSync(it, 'utf8').includes(LINE) && existsSync(join(dirname(it), BAR));
   if (file) { const now = state(file); return at && now.at !== at && (Date.now() - now.at < 500 || !finished(file)) ? { at, id } : now; }
-  const pages = [...walk(root).pages], alike = pages.filter(([name]) => basename(name) === basename(place));
+  const pages = [...findPages(root).pages], alike = pages.filter(([name]) => basename(name) === basename(place));
   const [to, there] = pages.find(([, it]) => quietly(() => state(it).id === id, false)) ?? (alike.length === 1 ? alike[0] : []);
   return to && finished(there) ? { to } : {};
 }
