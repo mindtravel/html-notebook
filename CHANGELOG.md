@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-27)
 
 - Formulas written in LaTeX are drawn by [KaTeX](https://katex.org), which comes with the notebook.
 - Installed in English or Chinese, whichever you choose: `install en`, `install zh`.
