@@ -229,7 +229,8 @@ test('a page opened as a file is written in on the same page', async () => {
     const press = name => page.getByRole('button', {name, exact: true}).click();
     const says = text => page.locator('output', {hasText: text}).waitFor();
     const inside = page.frameLocator('iframe');
-    const read = () => page.waitForFunction(() => !document.querySelector('html > iframe'));
+    // Out of writing: what was written is loaded again.
+    const read = async () => { const loaded = page.waitForEvent('load'); await page.keyboard.press('Escape'); await loaded; await page.waitForFunction(() => !document.querySelector('html > iframe')); };
 
     await page.goto(pages.address('工作/周报'));
     const layout = () => page.evaluate(() => [document.documentElement.scrollHeight, scrollY, ...[...document.body.querySelectorAll('p,li,td')].slice(0, 9).map(it => it.getBoundingClientRect().top)]);
@@ -266,7 +267,6 @@ test('a page opened as a file is written in on the same page', async () => {
     await inside.getByText('甲').click();
     await page.keyboard.press('End');
     await page.keyboard.type('Y');
-    await page.keyboard.press('Escape');
     await read();
     now = now.replace('<li>甲', '<li>甲Y');
     assert.equal(await pages.says('工作/周报'), now);
@@ -299,7 +299,6 @@ test('a page opened as a file is written in on the same page', async () => {
     assert.equal(await page.getByRole('button', {name: 'Done', exact: true}).count(), 1, 'what is not kept is not left');
     await fs.rename(pages.file('工作/搬走'), pages.file('工作/周报'));
     // With nothing more typed, leaving tries the same words again.
-    await page.keyboard.press('Escape');
     await read();
     // Someone's work gave way: that is still said.
     await says('yours were kept');
@@ -326,7 +325,6 @@ test('a page opened as a file is written in on the same page', async () => {
     await body.evaluate(it => it.ownerDocument.getSelection().collapse(it.querySelector('h2').firstChild, 1));
     await page.keyboard.press('Delete');
     assert.equal(await body.evaluate(it => new Set([...it.querySelectorAll('h2, h2 *')].map(one => getComputedStyle(one).font)).size), 1);
-    await page.keyboard.press('Escape');
     await read();
     assert.equal(await pages.says('工作/粗细'), '<p>前粗的后</p><h2>题段</h2>');
 
@@ -361,14 +359,20 @@ test('nothing but what was typed changes, however the page is written', async ()
   const pages = await running({...written, picture: '<p>a<img width="50" height="50" src="data:image/svg+xml,<svg xmlns=\'http://www.w3.org/2000/svg\'/>"></p>\n<p>b</p>'});
   try {
     const page = await browser.newPage({viewport: {width: 800, height: 600}}), inside = page.frameLocator('iframe');
+    // What was written is loaded again, and only then may the next page be asked for.
+    const leave = async wrote => {
+      const loaded = wrote ? page.waitForEvent('load') : null;
+      await page.keyboard.press('Escape');
+      await loaded;
+      await page.waitForFunction(() => !document.querySelector('html > iframe'));
+    };
     const type = async (name, ...keys) => {
       await page.goto(pages.address(name));
       await page.getByRole('button', {name: 'Edit', exact: true}).click();
       await page.locator('output', {hasText: 'Editing'}).waitFor();
       await inside.getByText('HERE').evaluate(it => { const text = [...it.childNodes].find(one => one.data?.includes('HERE')); it.ownerDocument.getSelection().collapse(text, text.data.indexOf('HERE') + 4); });
       for (const key of keys) if (key.length > 1 && key[0] === '+') await page.keyboard.press(key.slice(1)); else await page.keyboard.type(key);
-      await page.keyboard.press('Escape');
-      await page.waitForFunction(() => !document.querySelector('html > iframe'));
+      await leave(keys.length > 0);
       return pages.says(name);
     };
     for (const [name, text] of Object.entries(written)) {
@@ -385,8 +389,7 @@ test('nothing but what was typed changes, however the page is written', async ()
     await page.keyboard.type('x');
     assert.equal(await inside.locator('img').count(), 1);
     await page.keyboard.press('Delete');
-    await page.keyboard.press('Escape');
-    await page.waitForFunction(() => !document.querySelector('html > iframe'));
+    await leave(true);
     assert.equal(await pages.says('picture'), '<p>a</p>\n<p>b</p>');
     assert.equal(await type('whole', '+Enter', 'new'), written.whole.replace('HERE</p>', 'HERE</p><p class="q">new</p>'));
     assert.equal(await type('loose', '+Enter', 'new'), written.loose.replace('HERE\n', 'HERE\n<li>new</li>'));
