@@ -20,29 +20,67 @@ const quote = (path) => `"${path.replaceAll('\\', '/')}"`;
 const hook = (agent) => ({ type: 'command', command: `${process.platform === 'win32' ? 'node' : quote(process.execPath)} ${quote(MAIN)} hook ${agent}`, timeout: 10 });
 const ours = (it) => JSON.stringify(it ?? null).includes('html-notebook/.program/notebook.mjs');
 
-/** Adds the hooks to settings in the form Claude Code and Codex share, or takes them out. */
-const events = (agent, matcher) => ({
+const isMap = (it) => !!it && typeof it === 'object' && !Array.isArray(it);
+/** Hooks in the form Claude Code began, which most have taken over: a list for each event, named [start] and [after]. Some take the
+ * command without a group around it, [flat], and some want the [version] of the form, which has been 1 in all of them. */
+const events = (agent, { matcher, start = 'SessionStart', after = 'PostToolUse', timeout = 10, limit = 'timeout', flat = false, version } = {}) => ({
   add: (all) => {
+    if (version) all.version ??= version;
     all.hooks ??= {};
-    (all.hooks.SessionStart ??= []).push({ hooks: [hook(agent)] });
-    (all.hooks.PostToolUse ??= []).push({ ...matcher && { matcher }, hooks: [hook(agent)] });
+    // A form that came later: what is not understood is not written to, for the person's own hooks are in there too.
+    if (version && all.version !== version || !isMap(all.hooks) || [start, after].some((it) => !Array.isArray(all.hooks[it] ?? []))) throw Error(t('Its hooks are in a form not known here, so they were left as they are', '它的钩子换了格式，没有动它'));
+    const { timeout: _, ...one } = hook(agent), entry = { ...one, [limit]: timeout };
+    (all.hooks[start] ??= []).push(flat ? entry : { hooks: [entry] });
+    (all.hooks[after] ??= []).push(flat ? entry : { ...matcher && { matcher }, hooks: [entry] });
   },
   remove: (all) => {
-    for (const [event, groups] of Object.entries(all.hooks ?? {})) {
+    if (!isMap(all.hooks)) return;
+    for (const [event, groups] of Object.entries(all.hooks)) {
       if (!Array.isArray(groups) || !ours(groups)) continue;
-      all.hooks[event] = groups.map((it) => ours(it) ? { ...it, hooks: it.hooks.filter((one) => !ours(one)) } : it).filter((it) => !Array.isArray(it.hooks) || it.hooks.length);
+      all.hooks[event] = groups.map((it) => !ours(it) ? it : Array.isArray(it.hooks) ? { ...it, hooks: it.hooks.filter((one) => !ours(one)) } : null).filter((it) => it && (!Array.isArray(it.hooks) || it.hooks.length));
       if (!all.hooks[event].length) delete all.hooks[event];
     }
-    if (all.hooks && !Object.keys(all.hooks).length) delete all.hooks;
+    if (!Object.keys(all.hooks).length) delete all.hooks;
   },
 });
+/** The folder of skills that many agents read besides their own, or instead of it. */
+const SHARED = '.agents/skills', DEVIN = process.platform === 'win32' ? 'AppData/Roaming/devin' : '.config/devin';
+/** Who is here when one of the folders [home] is, where it reads skills, and its settings for hooks, written only when [within] is there.
+ * Hooks are only for those that say in their documentation that both the start of a conversation and what follows a tool can tell the
+ * agent something: one that got the folders but never the faults would believe its pages are checked. The others are told by the skill
+ * to run the check themselves. All folders are those the documentation names, none holds a version. */
 const AGENTS = [
-  { name: 'Claude Code', home: '.claude', skills: '.claude/skills', settings: '.claude/settings.json', ...events('claude', WRITES) },
-  { name: 'Codex', home: '.codex', skills: '.codex/skills', settings: '.codex/hooks.json', ...events('codex'), then: t('open Codex, run /hooks and trust the two new ones', '打开 Codex，运行 /hooks，信任新加的两个钩子') },
-  { name: 'Antigravity', home: '.gemini/config', skills: '.gemini/config/skills', settings: '.gemini/config/hooks.json',
+  { name: 'Claude Code', home: ['.claude'], skills: '.claude/skills', settings: '.claude/settings.json', ...events('claude', { matcher: WRITES }) },
+  // Its own folder of skills still works, but is called deprecated in its source.
+  { name: 'Codex', home: ['.codex'], skills: SHARED, before: '.codex/skills', settings: '.codex/hooks.json', ...events('codex'), then: t('open Codex, run /hooks and trust the two new ones', '打开 Codex，运行 /hooks，信任新加的两个钩子') },
+  { name: 'Antigravity', home: ['.gemini/config'], skills: '.gemini/config/skills', settings: '.gemini/config/hooks.json',
     add: (all) => { all[NAME] = { SessionStart: [hook('gemini')], PreInvocation: [hook('gemini')], PostToolUse: [{ matcher: '*', hooks: [hook('gemini')] }] }; }, remove: (all) => { delete all[NAME]; } },
   // Its hooks are a plugin, dsh/index.js, which DSH puts in itself.
-  { name: 'DSH', home: '.dsh', skills: '.dsh/skills', then: t('add github:mindtravel/html-notebook as a plugin in DSH', '在 DSH 里把 github:mindtravel/html-notebook 加为插件') },
+  { name: 'DSH', home: ['.dsh'], skills: '.dsh/skills', then: t('add github:mindtravel/html-notebook as a plugin in DSH', '在 DSH 里把 github:mindtravel/html-notebook 加为插件') },
+  { name: 'Cursor', home: ['.cursor'], skills: SHARED, settings: '.cursor/hooks.json', ...events('cursor', { start: 'sessionStart', after: 'postToolUse', flat: true, version: 1 }) },
+  // A file of our own among its hooks. The names of the events with a capital have it send the same fields as Claude Code.
+  { name: 'VS Code, GitHub Copilot', home: ['.copilot', '.vscode'], skills: SHARED, settings: `.copilot/hooks/${NAME}.json`, within: '.copilot', ...events('copilot', { limit: 'timeoutSec', flat: true, version: 1 }) },
+  { name: 'Windsurf (Devin Desktop)', home: [DEVIN, '.codeium/windsurf'], skills: SHARED, settings: DEVIN + '/config.json', within: DEVIN, ...events('devin') },
+  // It counts in milliseconds.
+  { name: 'Gemini CLI', home: ['.gemini/settings.json'], skills: SHARED, settings: '.gemini/settings.json', ...events('gemini-cli', { after: 'AfterTool', timeout: 10_000 }) },
+  { name: 'Trae', home: ['.trae'], skills: '.trae/skills', settings: '.trae/hooks.json', ...events('trae') },
+  { name: 'Trae CN', home: ['.trae-cn'], skills: '.trae-cn/skills', settings: '.trae-cn/hooks.json', ...events('trae') },
+  { name: 'CodeBuddy', home: ['.codebuddy'], skills: '.codebuddy/skills', settings: '.codebuddy/settings.json', ...events('codebuddy') },
+  { name: 'WorkBuddy', home: ['.workbuddy'], skills: '.workbuddy/skills' },
+  { name: 'Qoder', home: ['.qoder'], skills: '.qoder/skills' },
+  { name: 'Qoder CN', home: ['.qoder-cn'], skills: '.qoder-cn/skills' },
+  { name: 'QoderWork', home: ['.qoderwork'], skills: '.qoderwork/skills' },
+  { name: 'Kiro', home: ['.kiro'], skills: '.kiro/skills' },
+  { name: 'Cline', home: ['.cline'], skills: '.cline/skills' },
+  { name: 'OpenCode', home: ['.config/opencode'], skills: SHARED },
+  { name: 'Zed', home: ['.config/zed', 'AppData/Roaming/Zed'], skills: SHARED },
+  { name: 'JetBrains Junie', home: ['.junie'], skills: SHARED },
+  { name: 'Kimi', home: ['.kimi-code', '.kimi'], skills: SHARED },
+  { name: 'Roo Code', home: ['.roo'], skills: SHARED },
+  { name: 'Qwen Code', home: ['.qwen'], skills: SHARED },
+  { name: 'Kilo Code', home: ['.kilo', '.config/kilo'], skills: SHARED },
+  { name: 'Droid', home: ['.factory'], skills: SHARED },
+  { name: 'OpenClaw', home: ['.openclaw'], skills: SHARED },
 ];
 
 /** Changes the settings of [agent] with [change], and says whether that was needed. What cannot be read is left alone. */
@@ -50,10 +88,13 @@ function settings(agent, change) {
   const file = join(HOME, agent.settings), was = existsSync(file) ? readFileSync(file, 'utf8') : '';
   let all;
   try { all = was.trim() ? JSON.parse(was.replace(/^\uFEFF/, '')) : {}; } catch { throw Error(t(`${file} is not plain JSON, so it was left as it is`, `${file} 不是标准的 JSON，没有动它`)); }
-  const before = JSON.stringify(all);
+  if (!isMap(all)) throw Error(t(`${file} is in a form not known here, so it was left as it is`, `${file} 换了格式，没有动它`));
+  const before = JSON.stringify(all), copy = `${file}.before-${NAME}`;
   change(all);
   if (JSON.stringify(all) === before) return false;
-  if (was) copyFileSync(file, `${file}.before-${NAME}`);
+  // It was not there before us.
+  if (Object.keys(all).every((it) => it === 'version') && !existsSync(copy)) { rmSync(file, { force: true }); return true; }
+  if (was) copyFileSync(file, copy);
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file + '.tmp', JSON.stringify(all, null, 2) + '\n');
   renameSync(file + '.tmp', file);
@@ -98,23 +139,29 @@ function install() {
   run();
   run('start');
   console.log(t('Your notebook: ', '你的笔记本：') + ROOT);
-  const here = AGENTS.filter((it) => existsSync(join(HOME, it.home)));
+  const here = AGENTS.filter((it) => it.home.some((folder) => existsSync(join(HOME, folder))));
   for (const agent of here) {
-    mkdirSync(join(HOME, agent.skills, NAME), { recursive: true });
-    copyFileSync(join(HERE, 'skill', t('SKILL.md', 'SKILL.zh-CN.md')), join(HOME, agent.skills, NAME, 'SKILL.md'));
+    // One that cannot be written to does not stand in the way of the others.
     try {
-      const fresh = !agent.settings || settings(agent, (all) => { agent.remove(all); agent.add(all); });
+      mkdirSync(join(HOME, agent.skills, NAME), { recursive: true });
+      copyFileSync(join(HERE, 'skill', t('SKILL.md', 'SKILL.zh-CN.md')), join(HOME, agent.skills, NAME, 'SKILL.md'));
+      if (agent.before) rmSync(join(HOME, agent.before, NAME), { recursive: true, force: true });
+    } catch (problem) { console.log(`  ${agent.name}: ` + t('not installed. ', '没装上。') + problem.message); continue; }
+    try {
+      const hooks = agent.settings && existsSync(join(HOME, agent.within ?? '')), fresh = !hooks || settings(agent, (all) => { agent.remove(all); agent.add(all); });
       console.log(`  ${agent.name}: ` + t('ready', '好了') + (fresh && agent.then ? t(', once you ', '，还差一步：') + agent.then : ''));
     } catch (problem) { console.log(`  ${agent.name}: ` + t('skill only. ', '只装了 skill。') + problem.message); }
   }
-  if (!here.length) console.log(t('  No Claude Code, Codex, Antigravity or DSH was found here. Run this again after installing one.', '  没有找到 Claude Code、Codex、Antigravity 或 DSH，装好其中一个后再运行一次。'));
+  if (!here.length) console.log(t('  No agent was found here. Run this again after installing one, such as Claude Code, Codex or Cursor.', '  没有找到 agent，装好一个（比如 Claude Code、Codex、Cursor）后再运行一次。'));
   if (empty) console.log(t('Open this in your browser:', '在浏览器里打开：') + `\n  ${pathToFileURL(FIRST).href}`);
 }
 
 function uninstall() {
   for (const agent of AGENTS) {
-    rmSync(join(HOME, agent.skills, NAME), { recursive: true, force: true });
-    try { if (agent.settings && existsSync(join(HOME, agent.settings)) && settings(agent, agent.remove)) console.log(`  ${agent.name}: ` + t('removed', '已移除')); } catch (problem) { console.log(`  ${agent.name}: ${problem.message}`); }
+    try {
+      for (const skills of [agent.skills, agent.before]) if (skills) rmSync(join(HOME, skills, NAME), { recursive: true, force: true });
+      if (agent.settings && existsSync(join(HOME, agent.settings)) && settings(agent, agent.remove)) console.log(`  ${agent.name}: ` + t('removed', '已移除'));
+    } catch (problem) { console.log(`  ${agent.name}: ${problem.message}`); }
   }
   if (existsSync(MAIN)) run('stop');
   rmSync(PROGRAM, { recursive: true, force: true });

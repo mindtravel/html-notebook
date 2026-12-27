@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Installed in many more agents, when they are here: Cursor, VS Code with GitHub Copilot, Windsurf (Devin Desktop), Gemini CLI, Trae, Trae CN and CodeBuddy with the skill and the automatic checks; WorkBuddy, Qoder, QoderWork, Kiro, Cline, Roo Code, OpenCode, Zed, JetBrains Junie, Kimi, Qwen Code, Kilo Code, Droid and OpenClaw with the skill. Made from their documentation, not yet tried in each of them.
+- An agent whose settings or folder cannot be written to, or whose hooks have taken another form, no longer keeps anything else from being installed.
+- The skill for Codex is now in `~/.agents/skills`, the folder its documentation names; the old one is taken away.
 - The DSH plugin can be added in DSH 0.4 and every later version. It was held to 0.3.
 - Fixed: DSH 0.4 showed the pages of the notebook without their bar.
 

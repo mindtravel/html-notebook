@@ -435,8 +435,12 @@ function folderChanges(told, now, raw) {
 
 /** What the hook of [agent] is answered, in that program's own form; empty when there is nothing to say. */
 export function hookReply(root, agent, raw) {
-  const asked = raw.trim() ? JSON.parse(raw) : {}, gemini = agent === 'gemini', event = asked.hook_event_name || asked.hookEventName || '';
-  const name = String(asked.conversationId || asked.session_id || agent).replace(/[^\p{L}\p{N}]/gu, '-').slice(-80);
+  // Trimmed also of the mark PowerShell may put before it.
+  const text = raw.trim(), asked = text ? JSON.parse(text) : {}, gemini = agent === 'gemini', called = asked.hook_event_name || asked.hookEventName || '';
+  const event = { sessionStart: 'SessionStart', postToolUse: 'PostToolUse', AfterTool: 'PostToolUse' }[called] ?? called;
+  // Cursor may run the hooks of Claude Code too; where it has its own, those speak.
+  if (agent !== 'cursor' && asked.cursor_version && quietly(() => readFileSync(join(homedir(), '.cursor', 'hooks.json'), 'utf8').includes('hook cursor'), false)) return '';
+  const name = String(asked.conversationId || asked.session_id || asked.conversation_id || agent).replace(/[^\p{L}\p{N}]/gu, '-').slice(-80);
   const worked = join(root, PROGRAM, 'worked', name), told = join(root, PROGRAM, 'told', name), touched = raw.includes(basename(root));
   const now = () => [check(root), folderChanges(told, folderList(root), raw)].filter(Boolean).join('\n');
   let says = '';
@@ -450,7 +454,10 @@ export function hookReply(root, agent, raw) {
   else if (gemini && event === 'PreInvocation') { if (existsSync(worked)) { rmSync(worked); says = now(); } }
   else if (event === 'PostToolUse' && touched) says = now();
   if (!says) return gemini ? '{}' : '';
-  return JSON.stringify(gemini ? { injectSteps: [{ systemMessage: { systemMessage: says } }] } : { hookSpecificOutput: { hookEventName: event, additionalContext: says } });
+  const own = agent === 'cursor' || asked.cursor_version ? { additional_context: says } : agent === 'copilot' ? { additionalContext: says } : {};
+  // Only plain letters, for PowerShell, through which some run it, may spoil the others.
+  return JSON.stringify(gemini ? { injectSteps: [{ systemMessage: { systemMessage: says } }] } : { hookSpecificOutput: { hookEventName: called, additionalContext: says }, ...own })
+    .replace(/[\u0080-\uffff]/g, (it) => '\\u' + it.charCodeAt(0).toString(16).padStart(4, '0'));
 }
 
 // ---- for the pages in a browser ----
