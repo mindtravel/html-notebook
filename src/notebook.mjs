@@ -515,11 +515,16 @@ function merge(before, mine, theirs) {
   } finally { rmSync(folder, { recursive: true, force: true }); }
 }
 
-/** The page to be read anywhere: without the bar, with its formulas drawn and the files it shows in it. */
-const standalone = (file) => '\uFEFF' + rewrite(drawn(read(file)), ({ it, link, address }) => {
-  const name = link || it.name === 'a' ? null : relativePath(address), shown = name && fileIn(dirname(file), name);
-  return shown ? `data:${typeOf(shown)};base64,` + readFileSync(shown).toString('base64') : null;
-});
+/** The page to be read anywhere: without the bar, with its formulas drawn and the files it shows in it. What it only links to stays out. */
+function standalone(file) {
+  const packed = (address) => {
+    const name = relativePath(address), shown = name && fileIn(dirname(file), name);
+    return shown ? `data:${typeOf(shown)};base64,` + readFileSync(shown).toString('base64') : null;
+  };
+  // Pictures behind something, and those a video shows before it plays.
+  const source = drawn(read(file)).replace(/(\burl\(\s*(?:["']|&quot;)?|\sposter\s*=\s*["']?)([^"'()<>&]+)/gi, (all, start, address) => { const it = packed(decode(address)); return it ? start + it : all; });
+  return '\uFEFF' + rewrite(source, ({ it, link, address }) => link || it.name === 'a' ? null : packed(address));
+}
 
 /** Puts [words] on the clipboard, as a file called [name]; answers what the bar is to say. */
 function copyPage(name, words) {

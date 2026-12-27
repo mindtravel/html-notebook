@@ -125,6 +125,11 @@ test('the program in the background shows the pages, and writes and copies them 
   const copied = (await it.page('copy', '工作/周报', '<style></style>')).says;
   if (process.platform !== 'win32') assert.match(fs.readFileSync(copied.replace('Saved as ', ''), 'utf8'), /src="data:image\/png;base64,AQID"[^]*<style><\/style>$/);
 
+  it.put('工作/封面', `<style>h1{background:url("图 1.png")}</style><h1 style="background:url('图%201.png')">一</h1><video poster="图 1.png"></video><i style="background:url(图%201.png)"></i><a href="图 1.png">附件</a><p>url(没有.png) url(https://a.b/c.png)</p>`);
+  fs.writeFileSync(it.file('工作/图 1.png'), Buffer.from([1, 2, 3]));
+  const cover = (await it.page('copy', '工作/封面')).says, data = 'data:image/png;base64,AQID';
+  if (process.platform !== 'win32') assert.equal(fs.readFileSync(cover.replace('Saved as ', ''), 'utf8').trim(), `\uFEFF<style>h1{background:url("${data}")}</style><h1 style="background:url('${data}')">一</h1><video poster="${data}"></video><i style="background:url(${data})"></i><a href="图 1.png">附件</a><p>url(没有.png) url(https://a.b/c.png)</p>`.trim());
+
   for (const name of ['../外面', '没有', '.program/x', '']) assert.match((await it.page('open', name)).says, /is gone/);
   assert.match((await it.page('open', '工作/周报', '', 'x')).says, /out of date/);
   // No page and nothing else in the folder can be read here, by whatever name this computer is called.

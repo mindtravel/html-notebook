@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Formulas written in LaTeX are drawn by [KaTeX](https://katex.org), which comes with the notebook.
+- A copy also holds background pictures and the covers of videos.
 
 ## 0.1.0 (2026-12-27)
 
