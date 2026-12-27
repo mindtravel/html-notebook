@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.3 (2026-12-27)
 
 - DSH's own preview shows the pages of the notebook with their bar: contents, writing in the page, copying, formulas, and it follows the file. Other HTML files are shown as before.
 
