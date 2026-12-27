@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "HTML Notebook",
+    "description": "Tells each conversation which folders the notebook in ~/html-notebook has, and checks the pages it writes. Needs HTML Notebook installed on this computer."
+  }
+}

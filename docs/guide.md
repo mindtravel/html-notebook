@@ -38,6 +38,7 @@ A git repository in the folder keeps a snapshot when a conversation begins, at m
 | Windows | Used daily |
 | macOS, Linux | Passes the tests, little used so far. Copy saves the file instead of putting it on the clipboard, and nothing starts at login: the next conversation starts it |
 | Claude Code, Codex, Antigravity | Skill and automatic checks |
+| DSH 0.3 | Skill; automatic checks once `github:mindtravel/html-notebook` is added as a plugin in DSH. Pages open there to be read, without the bar |
 | Other agents that can run commands | Give them [`skill/SKILL.md`](../skill/SKILL.md); they run the check themselves |
 
 ## Privacy and safety

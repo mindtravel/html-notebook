@@ -41,6 +41,8 @@ const AGENTS = [
   { name: 'Codex', home: '.codex', skills: '.codex/skills', settings: '.codex/hooks.json', ...events('codex'), then: t('open Codex, run /hooks and trust the two new ones', '打开 Codex，运行 /hooks，信任新加的两个钩子') },
   { name: 'Antigravity', home: '.gemini/config', skills: '.gemini/config/skills', settings: '.gemini/config/hooks.json',
     add: (all) => { all[NAME] = { SessionStart: [hook('gemini')], PreInvocation: [hook('gemini')], PostToolUse: [{ matcher: '*', hooks: [hook('gemini')] }] }; }, remove: (all) => { delete all[NAME]; } },
+  // Its hooks are a plugin, dsh/index.js, which DSH puts in itself.
+  { name: 'DSH', home: '.dsh', skills: '.dsh/skills', then: t('add github:mindtravel/html-notebook as a plugin in DSH', '在 DSH 里把 github:mindtravel/html-notebook 加为插件') },
 ];
 
 /** Changes the settings of [agent] with [change], and says whether that was needed. What cannot be read is left alone. */
@@ -101,18 +103,18 @@ function install() {
     mkdirSync(join(HOME, agent.skills, NAME), { recursive: true });
     copyFileSync(join(HERE, 'skill', t('SKILL.md', 'SKILL.zh-CN.md')), join(HOME, agent.skills, NAME, 'SKILL.md'));
     try {
-      const fresh = settings(agent, (all) => { agent.remove(all); agent.add(all); });
+      const fresh = !agent.settings || settings(agent, (all) => { agent.remove(all); agent.add(all); });
       console.log(`  ${agent.name}: ` + t('ready', '好了') + (fresh && agent.then ? t(', once you ', '，还差一步：') + agent.then : ''));
     } catch (problem) { console.log(`  ${agent.name}: ` + t('skill only. ', '只装了 skill。') + problem.message); }
   }
-  if (!here.length) console.log(t('  No Claude Code, Codex or Antigravity was found here. Run this again after installing one.', '  没有找到 Claude Code、Codex 或 Antigravity，装好其中一个后再运行一次。'));
+  if (!here.length) console.log(t('  No Claude Code, Codex, Antigravity or DSH was found here. Run this again after installing one.', '  没有找到 Claude Code、Codex、Antigravity 或 DSH，装好其中一个后再运行一次。'));
   if (empty) console.log(t('Open this in your browser:', '在浏览器里打开：') + `\n  ${pathToFileURL(FIRST).href}`);
 }
 
 function uninstall() {
   for (const agent of AGENTS) {
     rmSync(join(HOME, agent.skills, NAME), { recursive: true, force: true });
-    try { if (existsSync(join(HOME, agent.settings)) && settings(agent, agent.remove)) console.log(`  ${agent.name}: ` + t('removed', '已移除')); } catch (problem) { console.log(`  ${agent.name}: ${problem.message}`); }
+    try { if (agent.settings && existsSync(join(HOME, agent.settings)) && settings(agent, agent.remove)) console.log(`  ${agent.name}: ` + t('removed', '已移除')); } catch (problem) { console.log(`  ${agent.name}: ${problem.message}`); }
   }
   if (existsSync(MAIN)) run('stop');
   rmSync(PROGRAM, { recursive: true, force: true });

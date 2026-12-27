@@ -15,7 +15,7 @@ Ask an agent for a report, a plan or a comparison and you get a beautifully laid
 HTML Notebook puts them in one local folder and adds what they were missing:
 
 - **Edit in place, layout intact.** Press **Edit** and change the words on the page itself. **Only the words you change are changed in the file**; its styles and structure stay as they were.
-- **One memory for every agent.** Claude Code, Codex and Antigravity read and write the same folder. What you worked out with one, another can look up and carry on with.
+- **One memory for every agent.** Claude Code, Codex, Antigravity and DSH read and write the same folder. What you worked out with one, another can look up and carry on with.
 - **Contents built in, always in step.** A bar at the top of every page takes you to any folder and page. When an agent updates the page you have open, it reloads by itself; when a file is moved, links and open pages follow.
 - **Share as a single file.** Press **Copy** and the whole page, pictures included, becomes one self-contained `.html` file that anyone can open.
 
@@ -34,3 +34,5 @@ npx github:mindtravel/html-notebook install
 ```
 
 Installing adds a skill and hooks to these agents (their settings are backed up first) and runs a small background program that only your own computer can reach. Details, updating and removing are in the [guide](docs/guide.md).
+
+**DSH** (DeepSeek Harness) needs one more step: add `github:mindtravel/html-notebook` as a plugin in DSH.

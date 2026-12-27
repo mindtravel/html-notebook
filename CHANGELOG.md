@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Works in DSH (DeepSeek Harness) too: the skill is installed with the others, and this repository is a DSH plugin that names the folders and checks the pages.
 - Fixed: used inside DeepSeek Harness or another Electron app, the notebook had Windows open that app at login, and ran in the background as that app. It now always uses Node.
 
 ## 0.2.1 (2026-12-27)

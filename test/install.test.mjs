@@ -92,6 +92,17 @@ test('the welcome page can be written in at once', (t) => {
 test('pages that are there already get no welcome', (t) => {
   const it = home(t);
   fs.writeFileSync(it.file('html-notebook/Mine.html'), '<p>mine</p>');
-  assert.match(it.run('install'), /No Claude Code, Codex or Antigravity/);
+  assert.match(it.run('install'), /No Claude Code, Codex, Antigravity or DSH/);
   assert.ok(!fs.existsSync(it.file('html-notebook/Welcome.html')));
+});
+
+test('DSH gets the skill; DSH itself owns its automatic plugin', (t) => {
+  const it = home(t, '.dsh');
+  const said = it.run('install');
+  assert.match(said, /DSH: ready, once you add github:mindtravel\/html-notebook as a plugin/);
+  assert.doesNotMatch(said, /No Claude Code, Codex, Antigravity or DSH/);
+  assert.match(fs.readFileSync(it.file('.dsh/skills/html-notebook/SKILL.md'), 'utf8'), /^---\r?\nname: html-notebook/);
+  assert.ok(!fs.existsSync(it.file('.dsh/profiles')), 'the installer must not invent a DSH profile');
+  it.run('uninstall');
+  assert.ok(!fs.existsSync(it.file('.dsh/skills/html-notebook')));
 });

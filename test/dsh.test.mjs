@@ -1,0 +1,111 @@
+// The DSH bridge, exercised against a real notebook program in a temporary folder.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { apply } from '../dsh/index.js';
+
+process.env.HTML_NOTEBOOK_LANG = 'en';
+const from = new URL('../src/', import.meta.url);
+let ports = 23000 + process.pid % 10000;
+
+function library(t) {
+  const root = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'notebook dsh ')), 'html-notebook');
+  fs.mkdirSync(path.join(root, '.program'), { recursive: true });
+  for (const name of ['notebook.mjs', 'nav.js', 'open.html', 'edit.js', 'katex']) fs.cpSync(new URL(name, from), path.join(root, '.program', name), { recursive: true });
+  const port = ports++;
+  fs.writeFileSync(path.join(root, '.program/server.json'), JSON.stringify({ port, key: 'k', language: 'en' }));
+  const file = (name) => path.join(root, name);
+  const it = {
+    root, file, begun: false,
+    put(name, says) { fs.mkdirSync(path.dirname(file(name)), { recursive: true }); fs.writeFileSync(file(name + '.html'), says); },
+    async cleanup() {
+      if (!it.begun) return;
+      for (let i = 0; i < 30; i++) {
+        if (await fetch(`http://127.0.0.1:${port}/page?key=k&do=quit`, { method: 'POST' }).then((r) => r.ok).catch(() => false)) return;
+        await new Promise((done) => setTimeout(done, 50));
+      }
+    },
+  };
+  t.after(async () => { await it.cleanup(); fs.rmSync(path.dirname(root), { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); });
+  return it;
+}
+
+function fakeContext() {
+  const handlers = new Map(), agents = [];
+  return {
+    agents: { list: () => agents, get: (id) => agents.find((one) => one.id === id) },
+    add(agent) { agents.push(agent); return agent; },
+    on(event, handler) { const list = handlers.get(event) ?? []; list.push(handler); handlers.set(event, list); return () => {}; },
+    async emit(event, ...args) { let last; for (const handler of handlers.get(event) ?? []) last = await handler(...args); return last; },
+  };
+}
+
+function fakeAgent(ctx, id) {
+  const inbox = [];
+  const agent = { id, ctx, session: { id, header: { cwd: 'C:\\work' } }, inject(message) { inbox.push(message); } };
+  ctx.add(agent);
+  return { agent, inbox };
+}
+
+test('injects the folder list, feeds back page errors, and restores context after compaction', async (t) => {
+  const it = library(t), ctx = fakeContext();
+  it.put('论文/旧的', '<p>old words</p>\n');
+  apply(ctx, { root: it.root });
+  const { agent, inbox } = fakeAgent(ctx, 'dsh-session-a');
+
+  it.begun = true;
+  await ctx.emit('agent/created', { agent, source: 'startup' });
+  assert.equal(inbox.length, 1);
+  assert.equal(inbox[0].role, 'user');
+  assert.equal(inbox[0].source.kind, 'html-notebook');
+  assert.equal(inbox[0].source.form, 'catalog');
+  assert.match(inbox[0].content[0].text, /The user's notebook is in .*Its folders now:\n论文/);
+
+  it.put('论文/新的', '<div>');
+  const original = { kind: 'accept', content: [{ type: 'text', text: 'tool output' }] };
+  const next = async () => original;
+  const said = await ctx.emit('tools/post-execute', { name: 'write', arguments: { path: it.file('论文/新的.html') }, agent }, { isError: false, value: null, content: [] }, next);
+  assert.equal(said.kind, 'accept');
+  assert.deepEqual(said.content, original.content);
+  assert.equal(said.additionalContexts.length, 1);
+  assert.equal(said.additionalContexts[0].source.form, 'notice');
+  assert.match(said.additionalContexts[0].content[0].text, /论文\/新的\.html:1\s+<div> is never closed/);
+
+  it.put('论文/另一篇', '<span>');
+  const relative = await ctx.emit('tools/post-execute', { name: 'write', arguments: { path: '另一篇.html' }, host: { cwd: it.file('论文') }, agent }, original, next);
+  assert.match(relative.additionalContexts[0].content[0].text, /另一篇\.html:1/, 'written from within the notebook');
+  it.put('论文/另一篇', '<p>fine</p>');
+
+  const elsewhere = await ctx.emit('tools/post-execute', { name: 'read', arguments: { path: 'C:\\work\\other.txt' }, agent }, original, next);
+  assert.equal(elsewhere, original, 'a tool that does not name the notebook is left untouched');
+
+  it.put('论文/新的', '<p>fixed</p>\n');
+  const clean = await ctx.emit('tools/post-execute', { name: 'write', arguments: { path: it.file('论文/新的.html') }, agent }, original, next);
+  assert.equal(clean, original, 'a clean notebook adds no context');
+
+  await ctx.emit('session/event', agent.session, { type: 'compaction/end', data: { compactionId: 'c1', turn: null } });
+  assert.equal(inbox.length, 2);
+  assert.equal(inbox[1].source.form, 'notice');
+  assert.match(inbox[1].content[0].text, /This conversation was just compacted/);
+  assert.match(inbox[1].content[0].text, /Its folders now:\n论文/);
+});
+
+test('brings already-live sessions in when the plugin is enabled mid-session', async (t) => {
+  const it = library(t), ctx = fakeContext();
+  it.put('读书/书单', '<p>book list</p>\n');
+  const { agent, inbox } = fakeAgent(ctx, 'dsh-session-live');
+  apply(ctx, { root: it.root });
+  for (let i = 0; i < 100 && !inbox.length; i++) await new Promise((done) => setTimeout(done, 20));
+  assert.equal(inbox.length, 1);
+  assert.match(inbox[0].content[0].text, /Its folders now:\n读书/);
+});
+
+test('says nothing, and breaks nothing, where no notebook is installed', async () => {
+  const ctx = fakeContext(), { agent, inbox } = fakeAgent(ctx, 'dsh-session-none'), original = { kind: 'accept' };
+  apply(ctx, { root: path.join(os.tmpdir(), 'nowhere', 'html-notebook') });
+  await ctx.emit('agent/created', { agent, source: 'startup' });
+  assert.equal(await ctx.emit('tools/post-execute', { name: 'write', arguments: { path: 'html-notebook/x.html' }, agent }, original, async () => original), original);
+  assert.equal(inbox.length, 0);
+});
