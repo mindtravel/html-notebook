@@ -36,7 +36,8 @@
 | | |
 |---|---|
 | Windows | 每天在用 |
-| macOS、Linux | 通过了测试，实际用得还少。“复制”会把文件存下来，不进剪贴板；不会开机自启，下次和 agent 对话时启动 |
+| Linux | 通过了测试，实际用得还少。“复制”会把文件存下来，不进剪贴板；不会开机自启，下次和 agent 对话时启动 |
+| macOS | 按和 Linux 一样来做的，这一版没有在上面测试 |
 | Claude Code、Codex、Antigravity | 有 skill，也会自动检查 |
 | Cursor、VS Code + GitHub Copilot、Windsurf（现名 Devin Desktop）、Gemini CLI、Trae、Trae CN、CodeBuddy | 有 skill，也会自动检查；按官方文档做的，还没在真软件里试过。VS Code 要有 `~/.copilot`，Windsurf 要有 Devin 自己的文件夹（`~/.config/devin`，Windows 上是 `%APPDATA%\devin`），才会自动检查，没有就只有 skill。Trae 要在 设置 > Hooks 里确认钩子是打开的，CodeBuddy 要运行 `/hooks` 审核 |
 | WorkBuddy、Qoder、QoderWork、Kiro、Cline、Roo Code、OpenCode、Zed、JetBrains Junie、Kimi、Qwen Code、Kilo Code、Droid、OpenClaw | 有 skill，由它自己运行检查；还没在真软件里试过 |

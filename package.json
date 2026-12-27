@@ -1,6 +1,6 @@
 {
   "name": "html-notebook",
-  "version": "0.2.3",
+  "version": "0.3.0",
   "description": "An HTML notebook for you and your agent. Find it, edit it in place, share it across agents.",
   "keywords": [
     "html",

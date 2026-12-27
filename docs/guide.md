@@ -36,7 +36,8 @@ A git repository in the folder keeps a snapshot when a conversation begins, at m
 | | |
 |---|---|
 | Windows | Used daily |
-| macOS, Linux | Passes the tests, little used so far. Copy saves the file instead of putting it on the clipboard, and nothing starts at login: the next conversation starts it |
+| Linux | Passes the tests, little used so far. Copy saves the file instead of putting it on the clipboard, and nothing starts at login: the next conversation starts it |
+| macOS | Meant to work as on Linux; this version was not tested there |
 | Claude Code, Codex, Antigravity | Skill and automatic checks |
 | Cursor, VS Code with GitHub Copilot, Windsurf (now Devin Desktop), Gemini CLI, Trae, Trae CN, CodeBuddy | Skill and automatic checks, made from their documentation and not yet tried in the programs themselves. VS Code has the checks only where there is a `~/.copilot`, and Windsurf only where there is Devin's own folder (`~/.config/devin`, on Windows `%APPDATA%\devin`); otherwise just the skill. In Trae, see that the hooks are on under Settings > Hooks; in CodeBuddy, approve them with `/hooks` |
 | WorkBuddy, Qoder, QoderWork, Kiro, Cline, Roo Code, OpenCode, Zed, JetBrains Junie, Kimi, Qwen Code, Kilo Code, Droid, OpenClaw | Skill; they run the check themselves. Not yet tried in the programs themselves |

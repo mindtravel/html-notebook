@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (2026-12-28)
 
 - Installed in many more agents, when they are here: Cursor, VS Code with GitHub Copilot, Windsurf (Devin Desktop), Gemini CLI, Trae, Trae CN and CodeBuddy with the skill and the automatic checks; WorkBuddy, Qoder, QoderWork, Kiro, Cline, Roo Code, OpenCode, Zed, JetBrains Junie, Kimi, Qwen Code, Kilo Code, Droid and OpenClaw with the skill. Made from their documentation, not yet tried in each of them.
 - An agent whose settings or folder cannot be written to, or whose hooks have taken another form, no longer keeps anything else from being installed.
