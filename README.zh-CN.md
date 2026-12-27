@@ -38,8 +38,8 @@ HTML Notebook 把这些文件收进同一个本地文件夹，补上它们原本
 ## 在你常用的 agent 里打开
 
 <table>
-  <tr><td width="50%" align="center"><img src="docs/shots/claude.png" alt="Claude Code"><br><b>Claude Code</b></td><td width="50%" align="center"><img src="docs/shots/codex.png" alt="Codex"><br><b>Codex</b></td></tr>
-  <tr><td width="50%" align="center"><img src="docs/shots/dsh.png" alt="DSH"><br><b>DSH</b></td><td width="50%" align="center"><img src="docs/shots/orca.png" alt="Orca"><br><b>Orca</b></td></tr>
+  <tr><td width="50%" align="center"><img src="docs/shots/orca.png" alt="Orca"><br><b>Orca</b></td><td width="50%" align="center"><img src="docs/shots/codex.png" alt="Codex"><br><b>Codex</b></td></tr>
+  <tr><td width="50%" align="center"><img src="docs/shots/antigravity.png" alt="Antigravity"><br><b>Antigravity</b></td><td width="50%" align="center"><img src="docs/shots/dsh.png" alt="DSH"><br><b>DSH</b></td></tr>
 </table>
 
 ## 开始使用
