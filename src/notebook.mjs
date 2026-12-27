@@ -6,7 +6,7 @@
 // file lead only to those in its own folder and below.
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmdirSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import { createRequire } from 'node:module';
 import { homedir, tmpdir, userInfo } from 'node:os';
@@ -24,6 +24,8 @@ const COMPACTED = t('This conversation was just compacted, and details may be lo
   '刚压缩过对话，细节可能丢了。继续之前，先用 html-notebook 查和当前任务有关的页面，和摘要对一下。摘要里有值得长期记住、还没记下的结论，就补记进去。没有就直接继续，不用汇报。');
 const inTrash = (place) => TRASH.includes(place.split('/')[0]);
 const quietly = (work, otherwise) => { try { return work(); } catch { return otherwise; } };
+/** Not by rmSync: on Windows, that of Node 24.0 to 24.13 removes nothing, or ends the program, where the path has other than plain letters. */
+const remove = (file) => quietly(() => unlinkSync(file));
 const group = (list, by) => list.reduce((all, it) => all.set(by(it), [...all.get(by(it)) ?? [], it]), new Map());
 const byLine = (faults) => faults.sort((a, b) => a.line - b.line);
 const lineOf = (text, at) => text.slice(0, Math.max(0, at)).split('\n').length;
@@ -248,7 +250,7 @@ const read = (file) => withoutBar(readFileSync(file));
 function replace(file, words) {
   const next = join(dirname(file), `.${basename(file)}.tmp`);
   writeFileSync(next, words);
-  try { renameSync(next, file); } finally { rmSync(next, { force: true }); }
+  try { renameSync(next, file); } finally { remove(next); }
 }
 /** Writes a page with the bar's line at its end. When it was written stays, for nobody wrote it anew. */
 function write(file, words) {
@@ -282,7 +284,7 @@ function writeBars(root, { pages, bars }) {
     .replaceAll('{formula}', () => FORMULA).replaceAll('{verbatim}', VERBATIM.join()).replaceAll('{others}', OTHERS.map((it) => `script[src*=${it} i]`).join())
     .replaceAll('{pages}', Buffer.from(JSON.stringify(nested('', names))).toString('base64'));
   const folders = new Set(names.filter((it) => it.includes('/')).map((it) => it.slice(0, it.lastIndexOf('/'))));
-  for (const it of bars) if (it && !folders.has(it)) quietly(() => { rmSync(join(root, it, BAR)); tidy(root, join(root, it)); });
+  for (const it of bars) if (it && !folders.has(it)) quietly(() => { unlinkSync(join(root, it, BAR)); tidy(root, join(root, it)); });
   const entry = readFileSync(join(HERE, 'open.html'), 'utf8');
   if (quietly(() => readFileSync(join(root, ENTRY), 'utf8'), '') !== entry) quietly(() => replace(join(root, ENTRY), entry));
   const same = quietly(() => readFileSync(join(root, BAR), 'utf8') === code, false);
@@ -292,7 +294,7 @@ function writeBars(root, { pages, bars }) {
 }
 /** Removes [folder] and those above it, as far as nothing is in them but a bar. */
 function tidy(root, folder) {
-  for (; folder !== root && !TRASH.some((it) => folder === join(root, it)) && readdirSync(folder).every((it) => it === BAR); folder = dirname(folder)) rmSync(folder, { recursive: true });
+  for (; folder !== root && !TRASH.some((it) => folder === join(root, it)) && readdirSync(folder).every((it) => it === BAR); folder = dirname(folder)) { remove(join(folder, BAR)); rmdirSync(folder); }
 }
 
 // ---- what was there before: git ----
@@ -395,10 +397,10 @@ export function check(root, every = false) {
     if (!page.trim()) continue;
     if (decodeBytes(bytes) !== page + LINE + '\n') write(file, page);
     const before = every ? '' : known ? readFileSync(wrong, 'utf8') : was?.before(place) ?? '';
-    if (page === before) { rmSync(wrong, { force: true }); continue; }
+    if (page === before) { remove(wrong); continue; }
     const found = inspect(dirname(file), page, before), bad = found.some((it) => !it.only);
     if (bad && !known && !every) { mkdirSync(dirname(wrong), { recursive: true }); writeFileSync(wrong, before); }
-    if (!bad) rmSync(wrong, { force: true });
+    if (!bad) remove(wrong);
     if (bad) says.push(report(place, found.filter((it) => !it.only), t('Just fix this file.', '把这个文件改好就行。')));
   }
   return says.join('\n');
@@ -416,7 +418,7 @@ export function folderList(root) {
 
 function writeNote(file, words) {
   mkdirSync(dirname(file), { recursive: true });
-  for (const it of readdirSync(dirname(file))) quietly(() => { if (Date.now() - statSync(join(dirname(file), it)).mtimeMs > KEPT) rmSync(join(dirname(file), it)); });
+  for (const it of readdirSync(dirname(file))) quietly(() => { if (Date.now() - statSync(join(dirname(file), it)).mtimeMs > KEPT) unlinkSync(join(dirname(file), it)); });
   writeFileSync(file, words);
 }
 
@@ -451,7 +453,7 @@ export function hookReply(root, agent, raw) {
     says = [asked.source === 'compact' ? COMPACTED : '', folderList(root)].filter(Boolean).join('\n\n');
   // Gemini may only be spoken to before the model's next turn.
   } else if (gemini && event === 'PostToolUse') { if (touched) writeNote(worked, ''); }
-  else if (gemini && event === 'PreInvocation') { if (existsSync(worked)) { rmSync(worked); says = now(); } }
+  else if (gemini && event === 'PreInvocation') { if (existsSync(worked)) { unlinkSync(worked); says = now(); } }
   else if (event === 'PostToolUse' && touched) says = now();
   if (!says) return gemini ? '{}' : '';
   const own = agent === 'cursor' || asked.cursor_version ? { additional_context: says } : agent === 'copilot' ? { additionalContext: says } : {};
@@ -514,17 +516,16 @@ const pieces = (text) => (text.match(/<[^>]*>|[^<。！？；\n]+[。！？；]?
 function merge(before, mine, theirs) {
   if (theirs === before || theirs === mine) return { text: mine, lost: false };
   if (mine === before) return { text: theirs, lost: false };
-  const folder = join(tmpdir(), 'html-notebook-' + randomBytes(8).toString('hex'));
-  mkdirSync(folder);
+  const files = [mine, before, theirs].map(() => join(tmpdir(), 'html-notebook-' + randomBytes(8).toString('hex')));
   try {
-    const files = [mine, before, theirs].map((it, at) => { const file = join(folder, '' + at); writeFileSync(file, pieces(it)); return file; });
-    const run = (...how) => execFileSync('git', ['merge-file', '-p', '-q', ...how, ...files], { cwd: folder, maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true }).toString();
+    [mine, before, theirs].forEach((it, at) => writeFileSync(files[at], pieces(it)));
+    const run = (...how) => execFileSync('git', ['merge-file', '-p', '-q', ...how, ...files], { cwd: tmpdir(), maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true }).toString();
     const joined = (lines) => lines.split('\n').filter(Boolean).map((it) => JSON.parse(it)).join('');
     let text, lost = false;
     try { text = joined(run()); } catch (problem) { if (!(problem.status > 0 && problem.status < 128)) throw Error(t('This page was just written elsewhere; reload it and write again', 'agent 刚改过这一页，刷新后再写')); text = joined(run('--ours')); lost = true; }
     // Two changes that do not fit together as HTML: the person's is the one on the screen.
     return faults(text, mine).length ? { text: mine, lost: true } : { text, lost };
-  } finally { rmSync(folder, { recursive: true, force: true }); }
+  } finally { files.forEach(remove); }
 }
 
 /** The page to be read anywhere: without the bar, with its formulas drawn and the files it shows in it. What it only links to stays out. */
