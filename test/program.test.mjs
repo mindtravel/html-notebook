@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
+import { syncBuiltinESMExports } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -46,6 +47,17 @@ function programs(it) {
 }
 const context = (said) => said.hookSpecificOutput.additionalContext;
 const FINE = 'No problems.';
+/** So many words that a page is known by them. */
+const words = (what, many = 40) => Array.from({ length: many }, (_, at) => what + at).join(' ');
+/** The links in the page [name], as they are written there. */
+const links = (it, name) => [...it.says(name).matchAll(/href="([^"]*)"/g)].map((one) => one[1]);
+/** A check that is ended when it has written so [many] files. */
+function endedAfter(many, it) {
+  const { renameSync } = fs;
+  fs.renameSync = (...paths) => { if (many-- <= 0) throw Error('Ended'); renameSync(...paths); };
+  syncBuiltinESMExports();
+  try { check(it.root); } finally { fs.renameSync = renameSync; syncBuiltinESMExports(); }
+}
 
 test('says what is wrong with what was written, to each AI in its own form', (t) => {
   const it = library(t), where = fs.realpathSync(it.root).replaceAll('\\', '/');
@@ -71,7 +83,6 @@ test('says what is wrong with what was written, to each AI in its own form', (t)
   it.put('论文/新的', '<p>好了</p>');
   it.put('论文/字', '<p>好了</p>');
   assert.equal(it.run([]), FINE);
-  assert.deepEqual(fs.readdirSync(it.file('.program/wrong')), []);
   assert.equal(it.hook('claude', 'PostToolUse', 'a', 'ls /别处'), '');
   it.put('读书/书单', '<p>一</p>');
   assert.equal(context(it.hook('claude', 'PostToolUse')), 'The folders have changed. new: 读书');
@@ -121,6 +132,8 @@ test('links follow what was moved, and when it was written stays', (t) => {
   fs.writeFileSync(it.file('读书/原文.pdf'), 'pdf');
   it.put('总览', '<p>都在这里 <a class="x" href="读书/书单.html">书单</a> <a href="%E8%AF%BB%E4%B9%A6/笔记.html?a=1">笔记</a> <a href="https://a.com/读书/书单.html">网上</a></p>\n');
   it.run([]); it.git('init', '-q'); fs.writeFileSync(it.file('.gitignore'), '.nav.js\n/.program/\n'); it.keep();
+  // A version that kept nothing but snapshots did the last check.
+  fs.unlinkSync(it.file('.program/pages.json'));
   const written = fs.statSync(it.file('总览.html')).mtimeMs;
   it.move('读书/书单', '归档/书单');
   it.move('读书/笔记', '论文/读书 笔记');
@@ -137,6 +150,128 @@ test('links follow what was moved, and when it was written stays', (t) => {
   it.run([]);
   assert.equal(it.says('总览'), before, 'one thrown away has not moved');
   assert.ok(!fs.existsSync(it.file('归档')), 'an empty folder goes');
+});
+
+test('links follow a page however it was moved, and a copy is a page of its own', (t) => {
+  const it = library(t), all = (...names) => names.map((name) => links(it, name));
+  it.put('总览', '<a href="甲/一.html">一</a> <a href="甲/二.html">二</a> <a href="甲/三.html">三</a>');
+  it.put('甲/一', `<p>${words('一')}</p><a href="二.html">二</a>`);
+  it.put('甲/二', `<p>${words('二')}</p><a href="一.html">一</a>`);
+  it.put('甲/三', `<p>${words('三')}</p><a href="四.html">四</a>`);
+  it.put('甲/四', `<p>${words('四')}</p><a href="三.html">三</a>`);
+  it.run([]);
+  // By hand, and written anew at once: one is still the same file, where the system tells, the other another one with most of its words.
+  it.move('甲/一', '乙/一');
+  it.put('乙/一', `<p>${words(process.platform === 'win32' || fs.statSync(it.root).birthtimeMs ? '新' : '一')}</p><a href="二.html">二</a>`);
+  it.put('乙/丙/二', `<p>${words('二', 30)} ${words('改', 20)}</p><a href="一.html">一</a>`);
+  fs.unlinkSync(it.file('甲/二.html'));
+  it.hook('claude', 'SessionStart');
+  assert.deepEqual(all('总览', '乙/一', '乙/丙/二'), [['乙/一.html', '乙/丙/二.html', '甲/三.html'], ['丙/二.html'], ['../一.html']]);
+  // A folder is copied, as a beginning for another one; then the first is taken away.
+  it.put('丁/一', it.says('乙/一'));
+  it.put('丁/丙/二', it.says('乙/丙/二'));
+  assert.equal(it.run([]), FINE);
+  assert.deepEqual(all('总览', '丁/一', '丁/丙/二'), [['乙/一.html', '乙/丙/二.html', '甲/三.html'], ['丙/二.html'], ['../一.html']]);
+  fs.unlinkSync(it.file('乙/一.html'));
+  fs.unlinkSync(it.file('乙/丙/二.html'));
+  it.run([]);
+  assert.deepEqual(all('总览', '丁/一', '丁/丙/二'), [['丁/一.html', '丁/丙/二.html', '甲/三.html'], ['丙/二.html'], ['../一.html']]);
+  // One is written elsewhere, looked at, and only then taken away where it was.
+  it.put('戊/己/一', it.says('丁/一'));
+  assert.equal(it.run([]), FINE);
+  fs.unlinkSync(it.file('丁/一.html'));
+  it.run([]);
+  assert.deepEqual(all('总览', '戊/己/一', '丁/丙/二'), [['戊/己/一.html', '丁/丙/二.html', '甲/三.html'], ['../../丁/丙/二.html'], ['../../戊/己/一.html']]);
+  // What is old is put away, and something new is written in its place.
+  for (const name of ['三', '四']) { it.move(`甲/${name}`, `归档/${name}`); it.put(`甲/${name}`, `<p>${words('另写的' + name)}</p>`); }
+  assert.equal(it.run([]), FINE);
+  assert.deepEqual(all('总览', '归档/三', '归档/四'), [['戊/己/一.html', '丁/丙/二.html', '甲/三.html'], ['四.html'], ['三.html']]);
+});
+
+test('says that a page is gone as long as others link to it', (t) => {
+  const it = library(t), gone = '甲/一.html is gone, and these still link to it: 总览.html:2\nCorrect these links, or take them out.';
+  it.put('总览', '<p>都在这里</p>\n<a href="甲/一.html#二">一</a>');
+  it.put('甲/一', `<p>${words('一')}</p>`);
+  it.run([]);
+  it.move('甲/一', 'Trash/一');
+  it.hook('claude', 'SessionStart');
+  assert.equal(context(it.hook('claude', 'PostToolUse')), gone);
+  assert.equal(it.run([]), gone);
+  it.move('Trash/一', '乙/一');
+  assert.equal(it.run([]), 'Pages were moved; the links in 1 page(s) now lead there: 总览.html.');
+  assert.deepEqual(links(it, '总览'), ['乙/一.html#二']);
+  fs.unlinkSync(it.file('乙/一.html'));
+  assert.equal(it.run([]), gone.replace('甲', '乙'));
+  it.put('总览', '<p>都在这里</p>');
+  assert.equal(it.run([]), FINE);
+});
+
+test('hundreds of pages are moved long before a hook is ended, and what was ended midway is finished', (t) => {
+  const it = library(t), all = Array.from({ length: 300 }, (_, at) => at);
+  for (const at of all) it.put(`甲/${at}`, `<p>${words(`p${at}n`)}</p><a href="${(at + 1) % all.length}.html">下一页</a><a href="../总览.html">总览</a>`);
+  it.put('总览', all.map((at) => `<a href="甲/${at}.html">${at}</a>`).join('\n'));
+  check(it.root);
+  for (const at of all) it.move(`甲/${at}`, `乙/丙/${at}`);
+  endedAfter(100, it);
+  const begun = Date.now();
+  check(it.root);
+  assert.ok(Date.now() - begun < 10_000);
+  assert.deepEqual(links(it, '总览'), all.map((at) => `乙/丙/${at}.html`));
+  for (const at of all) assert.deepEqual(links(it, `乙/丙/${at}`), [`${(at + 1) % all.length}.html`, '../../总览.html']);
+  assert.equal(check(it.root), '');
+});
+
+test('whatever is done to the pages, each link leads to its page, or it is said that this one is gone', (t) => {
+  const it = library(t), at = new Map(), used = new Set(), { join, dirname, relative } = path.posix;
+  let seed = 1, id = 0, round = 0, busy;
+  const any = (many) => { seed = seed + 0x6D2B79F5 | 0; let x = Math.imul(seed ^ seed >>> 15, 1 | seed); x ^= x + Math.imul(x ^ x >>> 7, 61 | x); return ((x ^ x >>> 14) >>> 0) % many; };
+  const pick = (list) => list[any(list.length)], here = () => [...at].filter(([, place]) => place);
+  // None is used twice: a link would lead to the other page there.
+  const free = () => { for (;;) { const place = pick(['', '甲/', '乙/', '甲/丙/', '乙/丙/', 'a b/']) + any(200); if (!used.has(place)) { used.add(place); return place; } } };
+  const make = () => {
+    const place = free(), to = [1, 2].map(() => pick(here())).filter(Boolean);
+    for (const [one] of to) busy.add(one);
+    it.put(place, `<p>${words(`p${++id}n`)}</p>` + to.map(([one, there]) => `<a href="${encodeURI(relative(dirname(place), there))}.html" title="${one}">去</a>`).join(''));
+    at.set(id, place);
+    busy.add(id);
+  };
+  const move = ([one, place]) => {
+    at.set(one, free());
+    it.move(place, at.get(one));
+    // As often as not something is written in it at once, by one who writes the file anew.
+    if (any(2)) { const says = it.says(at.get(one)).replace('</p>', ` ${words(`more${round}n`, 9)}</p>`); fs.unlinkSync(it.file(at.get(one) + '.html')); it.put(at.get(one), says); }
+  };
+  const remove = ([one, place]) => { fs.unlinkSync(it.file(place + '.html')); at.set(one, null); };
+  for (; round < 80; round++) {
+    busy = new Set();
+    for (let acts = 1 + any(4); acts; acts--) {
+      const one = pick(here().filter(([one]) => !busy.has(one)));
+      if (!one || here().length < 12 || !any(4)) make(); else { busy.add(one[0]); (any(5) ? move : remove)(one); }
+    }
+    if (!any(3)) endedAfter(any(9), it);
+    const said = check(it.root);
+    for (const [, place] of here()) for (const [, href, to] of it.says(place).matchAll(/href="([^"]*)" title="(\d+)"/g)) {
+      const leads = join(dirname(place), decodeURI(href)).slice(0, -5);
+      if (at.get(+to)) assert.equal(leads, at.get(+to), `round ${round}, in ${place}`); else assert.ok(said.includes(`${leads}.html`) || said.split('\n').length > 5, `round ${round}, in ${place}: ${leads}`);
+    }
+  }
+});
+
+test('every page has its bar, also one that was put there by hand', async (t) => {
+  const it = library(t), barred = (name) => /<script src="\.nav\.js"><\/script>\n$/.test(fs.readFileSync(it.file(name + '.html'), 'utf8')) && fs.existsSync(it.file(path.dirname(name) + '/.nav.js'));
+  it.put('一', '<p>一</p>');
+  it.hook('claude', 'SessionStart');
+  it.put('下载的/二', '<p>二</p>');
+  it.hook('claude', 'SessionStart', 'b');
+  assert.ok(barred('下载的/二'));
+  // Contents asks for this when it is opened. While something is being written, that is left alone.
+  it.put('下载的/三', '<p>三</p>');
+  await until(() => it.page('who').catch(() => null));
+  await it.page('tidy');
+  assert.ok(!barred('下载的/三'));
+  for (const name of ['一', '下载的/二', '下载的/三']) fs.utimesSync(it.file(name + '.html'), 1, 1);
+  await it.page('tidy');
+  assert.ok(barred('下载的/三'));
 });
 
 test('the program in the background shows the pages, and writes and copies them for whoever has the key', async (t) => {

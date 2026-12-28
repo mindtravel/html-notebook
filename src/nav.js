@@ -70,7 +70,8 @@
   // What a button opens lies below it, and holds what was written since this page was opened, too.
   host.shadowRoot.addEventListener('beforetoggle', ({ target, newState }) => {
     target.style.setProperty('--at', target.previousElementSibling.getBoundingClientRect().left + 'px');
-    if (newState === 'open') again();
+    // A page that was put there or moved by hand is seen to only now.
+    if (newState === 'open') { again(); ask('tidy').then(again); }
   }, true);
   // A page that says nothing of how it looks is given a plain page.
   const looks = document.querySelector('style, link[rel=stylesheet]') ? '' : `{looks}`;

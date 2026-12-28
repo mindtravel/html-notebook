@@ -638,6 +638,15 @@ test('Contents has the pages that were written since the page was opened', async
     await page.getByRole('button', {name: '项目', exact: true}).click();
     await page.getByRole('link', {name: '二', exact: true}).click();
     await page.getByText('二', {exact: true}).and(page.locator('p')).waitFor();
+    // One that someone has put there by hand gets its bar now, too.
+    await fs.writeFile(pages.file('手放的'), '<p>三</p>');
+    for (const name of ['项目/一', '项目/二', '新的', '手放的']) await fs.utimes(pages.file(name), 1, 1);
+    await page.getByRole('button', {name: 'Contents', exact: true}).click();
+    await page.getByRole('link', {name: '手放的', exact: true}).waitFor();
+    for (let i = 0; i < 100 && !(await fs.readFile(pages.file('手放的'), 'utf8')).includes('.nav.js'); i++) await new Promise(done => setTimeout(done, 20));
+    await page.getByRole('link', {name: '手放的', exact: true}).click();
+    await page.getByText('三', {exact: true}).waitFor();
+    await page.getByRole('button', {name: 'Contents', exact: true}).waitFor();
   } finally { await pages.close(); }
 });
 

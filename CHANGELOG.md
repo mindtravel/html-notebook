@@ -7,6 +7,11 @@
 - An agent is told when it links to a file or a folder that is not there.
 - A new notebook begins with a page that takes you through it. It starts as an ordinary web page; then the bar comes in and says what it is for. From there it is one thing at a time, with a pointer that shows where: fill a gap in a line, have your agent write the next one, have it write your first page, find that in Contents. What else there is, up to a backup and an address on GitHub, waits until you want it. The page opens by itself after installing.
 - Contents always has the pages that were written since the page was opened.
+- Every page has its bar, also one that you put into the folder yourself: with the next conversation, or as soon as you open Contents on any page.
+- Links follow a page however it was moved: by you or by an agent, hundreds at once, or written anew in the same moment. A check that was ended before it was done is finished by the next one. Until now some of these links led nowhere, and nobody said so.
+- When a page is gone that others still link to, the agent is told which these are, and in which line.
+- A copy of a page is a page of its own; its links are left as they are.
+- A check takes a tenth of a second in a notebook of 600 pages, where it took one and a half, and moving 350 pages takes one and a half seconds instead of minutes.
 - `node ~/html-notebook/.program/notebook.mjs copy "name of the page"` gives an agent what Copy gives you: the page as one file.
 - A copied page no longer says where on your computer the files it links to are.
 - Fixed: a page that was written while its tab was in the background, or twice within a second or two, could go on showing what it said before.
