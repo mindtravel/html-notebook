@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.1 (2026-12-28)
+
+- A page with formulas says in its bar when they could not be drawn, and why. They are drawn a few seconds after the background program is there again.
+- The background program is started again after every check of the pages if it has ended, for instance when the computer was restarted. Until now only a new conversation did that, and only in agents with hooks.
+- On Windows it no longer ends together with the terminal or the command of the agent that started it.
+- Fixed: where the sandbox of an agent allowed no listening, the background program wrote a wrong setting and could never be started again. A setting left like that is put right by the next check.
+
 ## 0.3.0 (2026-12-28)
 
 - Installed in many more agents, when they are here: Cursor, VS Code with GitHub Copilot, Windsurf (Devin Desktop), Gemini CLI, Trae, Trae CN and CodeBuddy with the skill and the automatic checks; WorkBuddy, Qoder, QoderWork, Kiro, Cline, Roo Code, OpenCode, Zed, JetBrains Junie, Kimi, Qwen Code, Kilo Code, Droid and OpenClaw with the skill. Made from their documentation, not yet tried in each of them.
