@@ -553,10 +553,16 @@ test('the welcome page leads through the first steps, one at a time, and is a pa
       const {left, top, width, height} = document.querySelector('.ring').getBoundingClientRect(), [x, y] = [left + width / 2, top + height / 2];
       return width && (document.querySelector('html-notebook').shadowRoot.elementFromPoint(x, y) ?? document.elementFromPoint(x, y)).textContent.trim().startsWith(words);
     }, words);
-    // An ordinary page first; then the bar comes, and says what each of its buttons is for.
+    // An ordinary page first, and on only when its film has been seen; then the bar comes, and says what each of its buttons is for.
+    await page.clock.install();
     await page.goto(pages.address('Welcome'));
     await shows('Welcome to HTML Notebook.');
     assert.equal(await page.getByRole('button', {name: 'Contents'}).isVisible(), false);
+    await page.mouse.click(100, 200);
+    await page.clock.runFor(8000);
+    assert.equal(await page.getByText('Next', {exact: true}).isVisible(), false);
+    await page.clock.runFor(2000);
+    await pointed('Next');
     await page.mouse.click(100, 200);
     await shows('One bar on top');
     for (const [button, words] of [['Contents', 'Find any page'], ['Edit', 'Change any word'], ['Copy', 'Send it on']]) { await pointed(button); await page.getByText(words).waitFor(); }
