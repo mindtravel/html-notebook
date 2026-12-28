@@ -8,6 +8,7 @@ import { cp, rm } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { atHome, show } from '../src/notebook.mjs';
 
 const HERE = dirname(dirname(fileURLToPath(import.meta.url))), HOME = homedir();
 const ROOT = join(HOME, 'html-notebook'), PROGRAM = join(ROOT, '.program'), MAIN = join(PROGRAM, 'notebook.mjs'), NAME = 'html-notebook';
@@ -113,29 +114,6 @@ function settings(agent, change) {
 }
 const run = (...words) => execFileSync(process.execPath, [MAIN, ...words], { encoding: 'utf8', windowsHide: true });
 
-const WELCOME = t(`<h1>HTML Notebook</h1>
-<p>Every page here is an ordinary HTML file. This is one of them: press <b>Edit</b> at the top right and write in it.</p>
-<h2>Bring in what you have</h2>
-<p>Send this to your agent:</p>
-<blockquote>Use the html-notebook skill to bring in the web pages and project notes I already have. Show me a list first, copy only what I agree to, and leave the originals where they are.</blockquote>
-<h2>Good to know</h2>
-<ul>
-<li>The bar at the top opens every folder.</li>
-<li>A page that is open follows its file: written by an agent it reloads, moved it goes along.</li>
-<li>Pages are moved, renamed and deleted like any other file. The links between them follow.</li>
-</ul>
-`, `<h1>HTML 笔记本</h1>
-<p>这里的每个页面都是普通的 HTML 文件，这一页也是：点右上角的「编辑」，直接在上面改字。</p>
-<h2>把已有的东西放进来</h2>
-<p>把这句话发给你的 agent：</p>
-<blockquote>用 html-notebook 把我现有的项目进度和已经做好的网页整理进去。先列清单给我看，我同意后再复制，原件不动。</blockquote>
-<h2>用起来</h2>
-<ul>
-<li>顶上的目录栏能打开每个文件夹。</li>
-<li>打开着的页面会跟着文件走：agent 改了就自动刷新，搬了家也跟着去。</li>
-<li>页面和普通文件一样移动、改名、删除，页面之间的链接会自动改好。</li>
-</ul>
-`);
 const FIRST = join(ROOT, t('Welcome', '欢迎') + '.html');
 
 async function install() {
@@ -146,7 +124,7 @@ async function install() {
   mkdirSync(PROGRAM, { recursive: true });
   await cp(join(HERE, 'src'), PROGRAM, { recursive: true });
   writeFileSync(join(PROGRAM, 'server.json'), JSON.stringify({ ...before, language: LANGUAGE }));
-  if (empty) writeFileSync(FIRST, WELCOME);
+  if (empty) copyFileSync(join(HERE, 'locale', `welcome.${LANGUAGE}.html`), FIRST);
   run();
   run('start');
   console.log(t('Your notebook: ', '你的笔记本：') + ROOT);
@@ -166,7 +144,10 @@ async function install() {
     } catch (problem) { console.log(`  ${agent.name}: ` + t('skill only. ', '只装了 skill。') + problem.message); }
   }
   if (!here.length) console.log(t('  No agent was found here. Run this again after installing one, such as Claude Code, Codex or Cursor.', '  没有找到 agent，装好一个（比如 Claude Code、Codex、Cursor）后再运行一次。'));
-  if (empty) console.log(t('Open this in your browser:', '在浏览器里打开：') + `\n  ${pathToFileURL(FIRST).href}`);
+  if (!empty) return;
+  console.log(t('Open this in your browser:', '在浏览器里打开：') + `\n  ${pathToFileURL(FIRST).href}`);
+  // Whoever has an agent install this does not see what it prints. Not for a copy to try something out.
+  if (atHome(ROOT)) show(FIRST);
 }
 
 /** Whether hooks of ours are in the settings of [agent]. */

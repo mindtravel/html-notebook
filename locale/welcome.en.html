@@ -1,0 +1,32 @@
+<style>
+  body { max-width: 42rem; margin: 0 auto; padding: 2.5rem 1.5rem 5rem; background: #fdfbf8; color: #2b2320; font: 16px/1.75 system-ui, sans-serif; }
+  h1 { margin: 0; font-size: 1.9rem; line-height: 1.3; }
+  h2 { margin: 2.6rem 0 .5rem; font-size: 1.25rem; }
+  h2 b { display: inline-block; width: 1.7rem; margin-right: .6rem; border-radius: 50%; background: #e2a85a; color: #fff; font-size: 1rem; line-height: 1.7rem; text-align: center; }
+  p { margin: .5rem 0; }
+  p.say { margin: .5rem 0 1rem; padding: .7rem 1rem; border-left: 4px solid #e2a85a; border-radius: 6px; background: #f6eee2; cursor: pointer; }
+  html:not([data-editing]) p.say { user-select: all; }
+</style>
+<h1>Welcome to HTML Notebook</h1>
+<p>This is one of the pages in your notebook, an ordinary HTML file. Bookmark it: from here you get to all the others.</p>
+<p>Click a sentence in a box to select it, copy it, and send it to your agent.</p>
+
+<h2><b>1</b>Have your agent write it down</h2>
+<p>To keep what you just talked about:</p>
+<p class="say">Put what we just talked about on a page in my notebook.</p>
+<p>To bring in what you already have:</p>
+<p class="say">Use the html-notebook skill to bring in the web pages and project notes I already have. Show me a list first, copy only what I agree to, and leave the originals where they are.</p>
+
+<h2><b>2</b>Read it, edit it, carry on</h2>
+<p>Press Contents at the top left and find the page. When an agent changes it, the open page reloads by itself.</p>
+<p>Press Edit at the top right and write in the page. Try it on this one.</p>
+<p>A link to a file or a folder on your computer opens the original.</p>
+<p>In a new conversation, or in another agent, say:</p>
+<p class="say">Look up what my notebook says about this, and carry on from there.</p>
+
+<h2><b>3</b>Put it on GitHub</h2>
+<p>Your notebook comes with git, so an earlier version can always be brought back. On GitHub it is backed up as well, for your eyes only:</p>
+<p class="say">Push my notebook to a private repository on my GitHub.</p>
+<p>To give others an address anyone can open:</p>
+<p class="say">Publish the page "name" of my notebook on GitHub Pages and give me the address. Merge it into one file with node ~/html-notebook/.program/notebook.mjs copy "name", see that nothing in it should stay private, then put it alone into a public repository.</p>
+<p>For just one person you need no GitHub: press Copy at the top right, and the whole page, pictures and all, is one file to paste into a chat.</p>

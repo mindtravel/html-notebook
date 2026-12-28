@@ -213,11 +213,12 @@ test('an open page follows its file', async () => {
 });
 
 test('inside an app the program shows the page, and it is all there', async () => {
-  const pages = await running({'工作/一': '<h1>一</h1><p>甲</p><p>$x^2$</p><img src="图.svg"><a href="二.html">二</a> <a href="图.svg">图</a>', '工作/二': '<h1>二</h1>'});
-  await fs.writeFile(path.join(pages.root, '工作/图.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>');
   // As in DSH: another place than the program's, and only a part of the window.
+  let pages;
   const app = http.createServer((request, reply) => reply.setHeader('Content-Type', 'text/html').end(`<iframe width=700 height=500 sandbox="allow-scripts allow-same-origin allow-popups" src="http://127.0.0.1:${pages.port}/k1/html-notebook/${encodeURIComponent('工作')}/${encodeURIComponent('一')}.html"></iframe>`));
   await new Promise(done => app.listen(0, '127.0.0.1', done));
+  pages = await running({'工作/一': `<h1>一</h1><p>甲</p><p>$x^2$</p><img src="图.svg"><a href="二.html">二</a> <a href="http://127.0.0.1:${app.address().port}/">外面</a>`, '工作/二': '<h1>二</h1>'});
+  await fs.writeFile(path.join(pages.root, '工作/图.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>');
   try {
     const page = await browser.newPage();
     await page.goto(`http://127.0.0.1:${app.address().port}/`);
@@ -233,7 +234,7 @@ test('inside an app the program shows the page, and it is all there', async () =
     await frame.getByRole('button', {name: 'Edit', exact: true}).waitFor();
     assert.match(await pages.says('工作/一'), /<p>甲乙<\/p><p>\$x\^2\$<\/p>/);
     const beside = page.waitForEvent('popup');
-    await frame.getByRole('link', {name: '图'}).click();
+    await frame.getByRole('link', {name: '外面'}).click();
     await beside;
     await frame.getByRole('link', {name: '二'}).click();
     await frame.getByRole('heading', {name: '二'}).waitFor();
@@ -241,6 +242,63 @@ test('inside an app the program shows the page, and it is all there', async () =
     await frame.getByRole('link', {name: '一', exact: true}).click();
     await frame.getByText('甲乙').waitFor();
   } finally { app.close(); app.closeAllConnections(); await pages.close(); }
+});
+
+/** What a page names on this computer, by a link or only in its words, is opened by the program: a browser cannot, and an app will not. */
+test('a file or a folder is opened where it lies', {skip: process.platform !== 'linux'}, async () => {
+  const bin = await fs.mkdtemp(path.join(os.tmpdir(), '桌面 ')), kept = path.join(bin, 'opened');
+  // A desktop that only keeps what it was asked to open.
+  await fs.writeFile(path.join(bin, 'xdg-open'), `#!/bin/sh\nprintf '%s\\n' "$1" >> '${kept}'\n`, {mode: 0o755});
+  const films = path.join(bin, '片子 一'), film = path.join(films, '成片 100%.mp4'), script = path.join(films, 'run.sh');
+  await fs.mkdir(films);
+  for (const it of [film, script]) await fs.writeFile(it, '');
+  const text = `<p><a href="素材/图.svg">图</a> <a href="素材/">素材</a> <a href="${pathToFileURL(film).href}">成片</a> <a href="file://${film}">没编码</a> <a href="file://${script}">脚本</a>
+<a href="file://${films}/没有.mp4">没有</a> <a href="file://elsewhere/x.mp4">别的电脑</a> <a href="二.html">二</a></p>
+<p id="words">成片放在${film}，49 MB。脚本 ${script}:12，旧的 ${films}/旧的.mp4，都在 ${films}/ 里。</p><p id="more"><code>${films}</code> <code>${films}…</code> https://a.b${film}</p><p id="row" style="display: flex">成片在 ${film} 里</p>`;
+  const pages = await running({'工作/一': text, '工作/二': '<h1>二</h1>'}, {PATH: bin + path.delimiter + process.env.PATH});
+  await fs.mkdir(path.join(pages.root, '工作/素材'));
+  await fs.writeFile(path.join(pages.root, '工作/素材/图.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>');
+  const opened = async () => (await fs.readFile(kept, 'utf8').catch(() => '')).split('\n').filter(Boolean);
+  try {
+    // As a file, and as an app shows it.
+    for (const address of [pages.address('工作/一'), `http://127.0.0.1:${pages.port}/k1/html-notebook/${encodeURIComponent('工作')}/${encodeURIComponent('一')}.html`]) {
+      const page = await browser.newPage(), bar = page.locator('output'), link = name => page.getByRole('link', {name, exact: true});
+      const opens = async (it, what, says) => { await fs.rm(kept, {force: true}); await it.click(); await page.locator('output', {hasText: says}).waitFor(); for (let i = 0; what && i < 40 && !(await opened()).length; i++) await page.waitForTimeout(25); assert.deepEqual(await opened(), what ? [what] : []); };
+      await page.goto(address);
+      await page.locator('#words a').nth(2).waitFor();
+      await opens(link('图'), path.join(pages.root, '工作/素材/图.svg'), 'Opened 图.svg');
+      await opens(link('素材'), path.join(pages.root, '工作/素材') + '/', 'Opened 素材');
+      await opens(link('成片'), film, 'Opened 成片 100%.mp4');
+      await opens(link('没编码'), film, 'Opened 成片 100%.mp4');
+      await opens(link('脚本'), films, 'run.sh is selected in its folder');
+      await opens(link('没有'), '', '没有.mp4 is not there');
+      await opens(link('别的电脑'), '', 'elsewhere/x.mp4 is not there');
+      // Before it is opened the bar says where it lies.
+      await page.mouse.move(0, 200);
+      const before = await bar.textContent();
+      await link('成片').hover();
+      assert.equal(await bar.textContent(), film);
+      await link('图').hover();
+      assert.equal(await bar.textContent(), '工作/素材/图.svg');
+      await link('二').hover();
+      assert.equal(await bar.textContent(), before);
+      // In the words, too, and only what is there.
+      assert.deepEqual(await page.locator('#words a').allTextContents(), [film, script, films + '/']);
+      assert.deepEqual(await page.locator('#more a').allTextContents(), [films]);
+      assert.equal(await page.locator('#row a').count(), 0, 'the words stay in one piece');
+      await opens(page.locator('#words a').first(), film, 'Opened 成片 100%.mp4');
+      await opens(page.locator('#words a').nth(2), films, 'Opened 片子 一');
+      assert.equal(await page.locator('#words').textContent(), `成片放在${film}，49 MB。脚本 ${script}:12，旧的 ${films}/旧的.mp4，都在 ${films}/ 里。`);
+      assert.equal(await pages.says('工作/一'), text, 'the file stays as it is');
+      await page.close();
+    }
+    // Without the program the browser shows what it can.
+    const page = await browser.newPage();
+    await pages.stop();
+    await page.goto(pages.address('工作/一'));
+    await page.getByRole('link', {name: '图', exact: true}).click();
+    await page.waitForURL(/%E5%9B%BE\.svg$/);
+  } finally { await pages.close(); await fs.rm(bin, {recursive: true, force: true}); }
 });
 
 /** the bar has the program put the page on the clipboard as a file, with the looks only the bar gave it. */
@@ -327,7 +385,7 @@ $$\begin{cases} a &amp; x &lt; 0 \\ b & \text{否则} \end{cases}$$
     if (process.platform !== 'win32') {
       const copy = async name => { const {says} = await fetch(`http://127.0.0.1:${port}/page?${new URLSearchParams({key, do: 'copy', page: name})}`, {method: 'POST', body: ''}).then(it => it.json()); return says.replace('Saved as ', ''); };
       const plain = await copy('没有');
-      assert.ok((await fs.stat(plain)).size < 200);
+      assert.doesNotMatch(await fs.readFile(plain, 'utf8'), /KaTeX/);
       const alone = await copy('公式');
       await notebook.stop();
       await page.goto(pathToFileURL(alone).href);

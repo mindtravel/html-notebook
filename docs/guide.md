@@ -25,6 +25,22 @@ While you write in a page, clicks, right clicks, the wheel and the keys are your
 
 Scripts of a page can tell that it is being written in by `data-editing` on `<html>`.
 
+## Opening the original
+
+A link on a page may lead to any file or folder on this computer. While the mouse is on it, the bar says where that is. A click opens the file in the program you use for it, and a folder in its own window. A path that stands in the words, like `D:\Films\cut.mp4`, can be clicked as well, as long as something is there.
+
+Programs and scripts are not run, only selected in their folder.
+
+## Showing it to others
+
+Copy makes the whole page, pictures and all, one file to paste into a chat. An agent gets the same file with
+
+```sh
+node ~/html-notebook/.program/notebook.mjs copy "name of the page"
+```
+
+For an address anyone can open, send your agent the last sentence of the Welcome page: it puts the page on GitHub Pages. What is there is public.
+
 ## Your files
 
 Pages are ordinary `.html` files in ordinary folders. There is no database and no account. Move, rename and delete them as you like; without HTML Notebook they still open in any browser.

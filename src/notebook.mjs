@@ -1,8 +1,8 @@
 // HTML Notebook: every page is an HTML file in one folder. This says what is wrong with a page as a compiler would, keeps the bar of
 // folders at the top of each, and has links follow pages that were moved. The hooks of every agent on this computer run the one copy in
 // `.program` of that folder. It needs Node and git and nothing else; what a page said before is what git has of it.
-// In the background (`start`) it does for a page in the browser what only a program can: write its file, put it on the clipboard, say
-// when it was written elsewhere. A page's address is that of its file. `.open.html#<page>` leads to one in Orca, whose browser lets a
+// In the background (`start`) it does for a page in the browser what only a program can: write its file, put it on the clipboard, open
+// the file or folder a link names, say when it was written elsewhere. A page's address is that of its file. `.open.html#<page>` leads to one in Orca, whose browser lets a
 // file lead only to those in its own folder and below.
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
@@ -10,7 +10,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameS
 import http from 'node:http';
 import { createRequire } from 'node:module';
 import { homedir, tmpdir, userInfo } from 'node:os';
-import { basename, dirname, extname, join, posix, sep } from 'node:path';
+import { basename, dirname, extname, join, posix, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const HERE = dirname(realpathSync(fileURLToPath(import.meta.url)));
@@ -222,19 +222,36 @@ function rewrite(source, next) {
   return parts.join('') + source.slice(from);
 }
 
-/** All that is wrong with [source], the page in [directory] that said [before]; and links that lead nowhere, which are only said. */
+const DRIVE = /^[a-z]:[\\/]/i;
+/** The path [address] names on this computer, seen from [directory]; null for the web, and for another computer: that one is not even asked, for Windows would tell it who the person is. */
+function onThisComputer(directory, address) {
+  return quietly(() => {
+    const url = new URL(address.trim().replace(DRIVE, 'file:///$&').replace(/%(?![0-9a-f]{2})/gi, '%25'), pathToFileURL(directory) + '/');
+    // Written on Windows and read elsewhere, as in WSL, it says nothing.
+    if (url.protocol !== 'file:' || !/^(wsl\$|wsl\.localhost)?$/i.test(url.host) || process.platform !== 'win32' && DRIVE.test(url.pathname.slice(1))) return null;
+    return fileURLToPath(url);
+  }, null);
+}
+/** Whether [address] is a path of its own on this computer, not one seen from the page. */
+const isLocal = (address) => /^(file:|[a-z]:[\\/])/i.test(address.trim());
+
+/** All that is wrong with [source], the page in [directory] that said [before]. A link may lead to a page still to come, but not to a file or folder that is not there. */
 function inspect(directory, source, before) {
-  const wrong = [...faults(source, before), ...faults(source, before, wrongFormulas)], page = parse(source), lone = [];
+  const wrong = [...faults(source, before), ...faults(source, before, wrongFormulas)], page = parse(source);
   for (const { it, link, address } of references(page)) {
     const name = relativePath(address), at = lineOf(source, it.at);
+    if (link) {
+      const to = name ? join(directory, name) : isLocal(address) && onThisComputer(directory, address);
+      if (to && !/\.html?$/i.test(to) && !before.includes(address) && !existsSync(to)) wrong.push({ line: at, says: t(`the link leads to ${name ?? to}, which is not there`, `链接的 ${name ?? to} 不存在`) });
+      continue;
+    }
     if (!name) continue;
-    if (link) { if (!before.includes(address) && !existsSync(join(directory, name))) lone.push({ line: at, says: t(`the link leads to ${name}, which is not there`, `链接的 ${name} 不在旁边`), only: true }); continue; }
     if (!fileIn(directory, name)) wrong.push({ line: at, says: t(`${name} is not beside the page`, `${name} 不在页面旁边`) });
   }
   if (!wrong.length && !/<[a-z]/i.test(source)) wrong.push({ line: 0, says: t('a page is written in HTML, like <h2>Title</h2><p>Words</p>', '内容要写成 HTML，比如 <h2>标题</h2><p>文字</p>') });
   // A page that breaks off within a tag shows it only when something comes after.
   if (!wrong.length && !before && !/<(?:html|body|!doctype)\b/i.test(source)) wrong.push(...problems(`<html><body>\n${source}\n</body></html>`).slice(0, 1).map(({ says }) => ({ line: 0, says })));
-  return [...byLine(wrong), ...lone];
+  return byLine(wrong);
 }
 const report = (place, found, end) => found.map((it) => `${place}.html${it.line ? ':' + it.line : ''}  ${it.says}`).join('\n') + (end ? '\n' + end : '');
 
@@ -274,13 +291,20 @@ function findPages(root) {
   return { pages: new Map([...pages].sort(([a], [b]) => a < b ? -1 : 1)), bars };
 }
 
+/** For a page that says nothing of how it looks. */
+const LOOKS = `<style>
+    body { font: 16px/1.75 system-ui, sans-serif; max-width: 48rem; margin: 0 auto; padding: 1.5rem; overflow-wrap: anywhere; }
+    h1, h2, h3, h4 { line-height: 1.35; margin: 1.6em 0 .6em; } img, video { max-width: 100%; }
+    table { border-collapse: collapse; } th, td { border: 1px solid #8886; padding: .35em .7em; text-align: left; vertical-align: top; } th { background: #8882; }
+    pre { overflow: auto; background: #8881; padding: .8em 1em; } blockquote { margin: 1em 0; padding-left: 1em; border-left: 3px solid #8886; }</style>`;
+
 /** Puts the bar of folders into [root] and beside every page, the same everywhere: a browser may let a page have only what lies in its own folder. */
 function writeBars(root, { pages, bars }) {
   const names = [...pages.keys()];
   // A folder is a list of its name and what is in it, a page its name.
   const nested = (folder, all) => [folder, ...[...group(all.filter((it) => it.includes('/')), (it) => it.split('/')[0])].map(([name, some]) => nested(name, some.map((it) => it.slice(name.length + 1)))), ...all.filter((it) => !it.includes('/'))];
   const host = setPort(root);
-  const code = '\uFEFF' + readFileSync(join(HERE, 'nav.js'), 'utf8').replaceAll('{name}', () => basename(root).replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')).replaceAll('{port}', host.port).replaceAll('{key}', host.key).replaceAll('{zh}', zh)
+  const code = '\uFEFF' + readFileSync(join(HERE, 'nav.js'), 'utf8').replaceAll('{name}', () => basename(root).replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')).replaceAll('{port}', host.port).replaceAll('{key}', host.key).replaceAll('{zh}', zh).replaceAll('{looks}', () => LOOKS)
     .replaceAll('{formula}', () => FORMULA).replaceAll('{verbatim}', VERBATIM.join()).replaceAll('{others}', OTHERS.map((it) => `script[src*=${it} i]`).join())
     .replaceAll('{pages}', Buffer.from(JSON.stringify(nested('', names))).toString('base64'));
   const folders = new Set(names.filter((it) => it.includes('/')).map((it) => it.slice(0, it.lastIndexOf('/'))));
@@ -398,10 +422,9 @@ export function check(root, every = false) {
     if (decodeBytes(bytes) !== page + LINE + '\n') write(file, page);
     const before = every ? '' : known ? readFileSync(wrong, 'utf8') : was?.before(place) ?? '';
     if (page === before) { remove(wrong); continue; }
-    const found = inspect(dirname(file), page, before), bad = found.some((it) => !it.only);
-    if (bad && !known && !every) { mkdirSync(dirname(wrong), { recursive: true }); writeFileSync(wrong, before); }
-    if (!bad) remove(wrong);
-    if (bad) says.push(report(place, found.filter((it) => !it.only), t('Just fix this file.', '把这个文件改好就行。')));
+    const found = inspect(dirname(file), page, before);
+    if (found.length && !known && !every) { mkdirSync(dirname(wrong), { recursive: true }); writeFileSync(wrong, before); }
+    if (found.length) says.push(report(place, found, t('Just fix this file.', '把这个文件改好就行。'))); else remove(wrong);
   }
   return says.join('\n');
 }
@@ -485,7 +508,7 @@ function writeConfig(root, next) {
 
 const LOGIN = ['HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', '/v', 'HTML Notebook'];
 const reg = (what, ...words) => execFileSync('reg.exe', [what, ...LOGIN, ...words], { stdio: 'ignore', windowsHide: true });
-const atHome = (root) => dirname(realpathSync(root)) === realpathSync(userInfo().homedir);
+export const atHome = (root) => dirname(realpathSync(root)) === realpathSync(userInfo().homedir);
 /** An app such as DeepSeek Harness runs this as itself: started again, it would open its window. */
 const NODE = process.versions.electron ? 'node' : process.execPath;
 /** [what] of this program as a command of its own on Windows, without a window. */
@@ -551,24 +574,71 @@ function merge(before, mine, theirs) {
   } finally { files.forEach(remove); }
 }
 
-/** The page to be read anywhere: without the bar, with its formulas drawn and the files it shows in it. What it only links to stays out. */
+/** The page to be read anywhere: without the bar, with its looks, its formulas drawn and the files it shows in it. What it only links to stays out, and where that lies on this computer is nobody's business. */
 function standalone(file) {
   const packed = (address) => {
     const name = relativePath(address), shown = name && fileIn(dirname(file), name);
     return shown ? `data:${typeOf(shown)};base64,` + readFileSync(shown).toString('base64') : null;
   };
   // Pictures behind something, and those a video shows before it plays.
-  const source = drawn(read(file)).replace(/(\burl\(\s*(?:["']|&quot;)?|\sposter\s*=\s*["']?)([^"'()<>&]+)/gi, (all, start, address) => { const it = packed(decode(address)); return it ? start + it : all; });
-  return '\uFEFF' + rewrite(source, ({ it, link, address }) => link ? null : packed(address));
+  const page = read(file), bare = !parse(page).all.some((it) => it.name === 'style' || it.name === 'link' && /stylesheet/i.test(it.attributes.rel));
+  const source = drawn(page).replace(/(\burl\(\s*(?:["']|&quot;)?|\sposter\s*=\s*["']?)([^"'()<>&]+)/gi, (all, start, address) => { const it = packed(decode(address)); return it ? start + it : all; });
+  return '\uFEFF' + rewrite(source, ({ link, address }) => !link ? packed(address) : isLocal(address) ? '#' : null) + (bare ? LOOKS : '');
+}
+/** That page as a file, called as the one it is made of. */
+function copyOf(file) {
+  const copy = join(tmpdir(), 'html-notebook', basename(file));
+  writeNote(copy, standalone(file));
+  return copy;
 }
 
-/** Puts [words] on the clipboard, as a file called [name]; answers what the bar is to say. */
-function copyPage(name, words) {
-  const file = join(tmpdir(), 'html-notebook', name + '.html');
-  writeNote(file, words);
+/** Puts [file] on the clipboard; answers what the bar is to say. */
+function toClipboard(file) {
   if (process.platform !== 'win32') return Promise.resolve(t(`Saved as ${file}`, `已存成 ${file}`));
   return new Promise((done) => execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Set-Clipboard -LiteralPath $env:PAGE'], { env: { ...process.env, PAGE: file }, windowsHide: true, timeout: 20_000 },
     (problem) => done(problem ? t('The clipboard is busy, try again', '剪贴板写不进去，请再试一次') : t('Copied, ready to paste', '已复制，可以直接粘贴'))));
+}
+
+/** Each of [texts] begins as a path does: how much of it names something on this computer, and the address of that; null where nothing is. What stands
+ * after a path may be part of a name as well, so the folders are looked into. */
+function findPaths(texts) {
+  const folders = new Map(), windows = process.platform === 'win32';
+  const inside = (folder) => { if (!folders.has(folder)) folders.set(folder, quietly(() => readdirSync(folder), [])); return folders.get(folder); };
+  return texts.map((text) => {
+    // As WSL calls the drives of Windows.
+    const full = (windows ? text.replace(/^\/mnt\/([a-z])(?=\/)/i, '$1:') : text).replace(/^~/, () => homedir()), start = (windows ? /^[a-z]:[\\/]/i : /^\//).exec(full)?.[0];
+    if (!start) return null;
+    for (let path = start, at = start.length; ;) {
+      const rest = full.slice(at), same = windows ? rest.toLowerCase() : rest;
+      const name = inside(path).filter((it) => {
+        if (!same.startsWith(windows ? it.toLowerCase() : it)) return false;
+        // Not the beginning of another name, which is not there or was cut short.
+        return !(/\w$/.test(it) ? /^([-.]?\w|…|\.\.)/ : /^([-.]?[\p{L}\p{N}_]|…|\.\.)/u).test(rest.slice(it.length));
+      }).sort((a, b) => b.length - a.length)[0];
+      if (name) { path = join(path, name); at += name.length; }
+      // With a slash behind it there is more to come, or it is a folder and here the path ends.
+      const slash = name && /^[\\/]+/.exec(full.slice(at))?.[0];
+      if (slash) { at += slash.length; if (full[at] && !/[\s，。；：、）】」』”’)\]}'"`,;:]/.test(full[at])) continue; }
+      return name ? [at - full.length + text.length, pathToFileURL(path).href] : null;
+    }
+  });
+}
+
+/** What only shows itself when it is opened. All else might do something, so that is left to the person. */
+const harmless = (file) => /^(image|audio|video)/.test(typeOf(file)) || /\.(html?|pdf|docx?|xlsx?|pptx?|csv|txt|md|json|zip)$/i.test(file);
+/** Opens [path], a file or a folder, as a double click on it would, or has it selected in its folder. */
+export function show(path, select = false) {
+  const [program, ...words] = process.platform === 'win32' ? ['explorer.exe', (select ? '/select,' : '') + `"${path}"`]
+    : process.platform === 'darwin' ? ['open', ...select ? ['-R'] : [], path] : ['xdg-open', select ? dirname(path) : path];
+  spawn(program, words, { stdio: 'ignore', detached: true, windowsVerbatimArguments: true }).on('error', () => {}).unref();
+}
+/** Opens what a link on a page names, seen from [root]; answers what the bar is to say. */
+function showLinked(root, address) {
+  const path = onThisComputer(root, address), there = path && statSync(path, { throwIfNoEntry: false });
+  if (!there) return t(`${path ?? address} is not there`, `${path ?? address} 不存在`);
+  const opens = !/\.app$/i.test(path) && (there.isDirectory() || harmless(path));
+  show(path, !opens);
+  return opens ? t(`Opened ${basename(path)}`, `已打开 ${basename(path)}`) : t(`${basename(path)} is selected in its folder`, `已在文件夹里选中 ${basename(path)}`);
 }
 
 /** Has Orca take the tab whose address ends in [mark] to the page [to], which it does not let the page itself do; answers what the bar is to say. */
@@ -600,12 +670,13 @@ async function handle(root, what, place, sent) {
   if (place.split('/').some((it) => it.startsWith('.'))) return { says: GONE };
   if (what === 'look') return fileState(root, place, JSON.parse(sent));
   if (what === 'go') return { says: await moveTab(root, JSON.parse(sent)) };
+  if (what === 'show') return { says: showLinked(root, sent) };
+  if (what === 'find') return { found: findPaths(JSON.parse(sent)) };
   // One that is wrong stays as it is written.
   if (what === 'draw') return { drawn: JSON.parse(sent).map((it) => quietly(() => typeset(it), null)), looks: formulaLooks() };
   const file = fileIn(root, place + '.html');
   if (!file) return { says: GONE };
-  // It sends the looks the bar gave it.
-  if (what === 'copy') return { says: await copyPage(basename(place), standalone(file) + sent) };
+  if (what === 'copy') return { says: await toClipboard(copyOf(file)) };
   const now = read(file);
   if (what === 'open') return { source: now };
   if (what !== 'save') return { says: STALE };
@@ -692,7 +763,11 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
   if (what === 'serve') await serve(root);
   else if (what === 'start') await start(root);
   else if (what === 'stop') await stop(root);
-  else {
+  else if (what === 'copy') {
+    // Named as it is seen from where the command runs, or from the notebook.
+    const named = agent ?? '', page = [resolve(named.replace(/^~(?=[\\/])/, () => homedir())), join(root, named), join(root, named + '.html')].find((it) => quietly(() => statSync(it).isFile()));
+    if (page) console.log(copyOf(page)); else { console.error(t(`There is no page ${named}`, `没有这个页面：${named}`)); process.exitCode = 1; }
+  } else {
     let says;
     try { says = what === 'hook' ? hookReply(root, agent, readFileSync(0, 'utf8')) : check(root, what === 'all') || t('No problems.', '没有问题。'); }
     // A hook that fails would stand in the way of the program's own work.

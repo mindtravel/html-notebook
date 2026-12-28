@@ -48,7 +48,7 @@
     span { display: flex; align-items: center; height: 28px; color: #16161652; } nav > span { flex: 0 1e6 auto; flex-flow: row-reverse wrap; min-width: 0; overflow: clip; } nav > span::before { content: ''; height: 28px; }
     span button { padding: 0 7px; color: var(--soft); } span button:hover { color: #161616; }
     b { flex: 1 1 auto; min-width: 0; padding: 0 7px; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
-    output { max-width: 60%; padding: 4px 6px; color: var(--soft); font-size: 12px; line-height: 15px; text-align: right; white-space: normal; }
+    output { max-width: 60%; padding: 4px 6px; color: var(--soft); font-size: 12px; line-height: 15px; text-align: right; white-space: normal; overflow-wrap: anywhere; }
     .done, .done:hover { background: #161616; color: #fff; }
     div { inset: 44px auto auto clamp(8px, var(--at), 100% - 328px); margin: 0; box-sizing: border-box; width: min(320px, 100% - 16px); max-height: min(75vh, 100% - 56px); padding: 6px; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--faint) transparent;
       border: 1px solid var(--faint); border-radius: 12px; background: #fff; color: #161616; box-shadow: 0 12px 36px #0003, 0 2px 6px #0001; white-space: normal; }
@@ -66,11 +66,7 @@
   // What a button opens lies below it.
   host.shadowRoot.addEventListener('beforetoggle', ({ target }) => target.style.setProperty('--at', target.previousElementSibling.getBoundingClientRect().left + 'px'), true);
   // A page that says nothing of how it looks is given a plain page.
-  const looks = document.querySelector('style, link[rel=stylesheet]') ? '' : `<style>
-    body { font: 16px/1.75 system-ui, sans-serif; max-width: 48rem; margin: 0 auto; padding: 1.5rem; overflow-wrap: anywhere; }
-    h1, h2, h3, h4 { line-height: 1.35; margin: 1.6em 0 .6em; } img, video { max-width: 100%; }
-    table { border-collapse: collapse; } th, td { border: 1px solid #8886; padding: .35em .7em; text-align: left; vertical-align: top; } th { background: #8882; }
-    pre { overflow: auto; background: #8881; padding: .8em 1em; } blockquote { margin: 1em 0; padding-left: 1em; border-left: 3px solid #8886; }</style>`;
+  const looks = document.querySelector('style, link[rel=stylesheet]') ? '' : `{looks}`;
   document.head.insertAdjacentHTML('beforeend', looks);
   document.documentElement.append(host);
   // The page begins below the bar, and so does a place in it that a link jumps to.
@@ -103,7 +99,7 @@
     parts.splice(0).forEach((it, at) => { if (drawn[at]) it.replaceWith(document.createRange().createContextualFragment(drawn[at])); });
   };
   draw();
-  copy.onclick = async () => { says.value = '…'; says.value = (await ask('copy', looks)).says; };
+  copy.onclick = async () => { says.value = '…'; says.value = (await ask('copy')).says; };
   // One press at a time: the page is made ready for writing only once.
   button.onclick = () => { button.disabled = true; reach(() => import(program + 'edit.js')).then((it) => it.edit({ button, says, ask, looks, t }), () => { says.value = closed; }).finally(() => { button.disabled = false; }); };
   // Orca's browser leads from a file no further than the folder of the first one its tab had. The program has Orca take the tab there, by way
@@ -123,6 +119,47 @@
     setTimeout(() => { if (!event.defaultPrevented) lead(decodeURIComponent(to.slice(root.length))); }, 300);
   });
 
+  // A path that stands in the words leads to what it names, as long as that is there: the program knows, and where the path ends. The file stays as it is.
+  const paths = [], texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (texts.nextNode()) if (!texts.currentNode.parentElement.closest('a,button,script,style,textarea,option,svg,[onclick]')) paths.push(...[...texts.currentNode.data.matchAll(/(?<![\w.:~\/\\])([a-z]:[\\\/]|~\/|\/[^\s\\\/]+\/)(?=[^\s\\\/])/gi)].map((it) => [texts.currentNode, it.index, texts.currentNode.data.slice(it.index, it.index + 400)]));
+  const find = async () => {
+    const { found } = paths.length ? await ask('find', JSON.stringify(paths.map(([, , words]) => words))) : {};
+    // From the last one on, so that the places of those before it stay.
+    if (found) for (const [text, at, words] of paths.splice(0).reverse()) {
+      const [length, address] = found.pop() ?? [];
+      // Not where the page itself has written something else meanwhile, nor where the words would fall apart into columns.
+      if (!length || !text.isConnected || !text.data.startsWith(words.slice(0, length), at) || /flex|grid/.test(getComputedStyle(text.parentElement).display)) continue;
+      const path = text.splitText(at), link = document.createElement('a');
+      path.splitText(length);
+      path.replaceWith(link);
+      link.append(path);
+      link.href = address;
+      link.style.cssText = 'all: unset; cursor: pointer; text-decoration: underline; text-decoration-color: #e0982e; text-underline-offset: .2em;';
+    }
+  };
+  find();
+  // A link to a file or a folder of this computer. A browser would show it in the page's place, or not at all: the program opens it as a double
+  // click on it would. While the mouse is on the link the bar says where that is.
+  const linked = (event) => {
+    const to = `${event.composedPath()[0].closest?.('a[href]:not([download])')?.href ?? ''}`.split('#')[0].replace(/^[a-z]:[\\/]/i, 'file:///$&');
+    return to.startsWith(root) ? !/\.html?(\?|$)/i.test(to) && to : to.startsWith('file:') && to;
+  };
+  let said = '';
+  for (const kind of ['mouseover', 'mouseout']) document.addEventListener(kind, (event) => {
+    const to = linked(event);
+    if (!to) return;
+    const place = decodeURIComponent((to.startsWith(root) ? to.slice(root.length) : to.replace(/^file:\/\/(\/(?=[a-z]:))?/i, '')).replace(/%(?![0-9a-f]{2})/gi, '%25'));
+    if (kind === 'mouseover') { said = says.value; says.value = place; } else if (says.value === place) says.value = said;
+  });
+  document.addEventListener('click', async (event) => {
+    const to = linked(event);
+    if (!to || event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    says.value = '…';
+    says.value = (await ask('show', to.startsWith(root) ? to.slice(root.length) : to)).says;
+    if (says.value === closed) location.href = to;
+  });
+
   // Inside an app what is not a page would take the page's place, with no way back: it opens beside it.
   if (window !== top) document.addEventListener('click', (event) => {
     const link = event.composedPath()[0].closest?.('a[href]'), to = link?.href.split('#')[0];
@@ -138,7 +175,7 @@
     asking = true;
     try {
       const now = await fetch(`${program}page?${new URLSearchParams({ key, do: 'look', page: here })}`, { method: 'POST', body: JSON.stringify(seen) }).then((it) => it.json());
-      if (!seen.at) { if (now.at) { seen = now; draw(); } }
+      if (!seen.at) { if (now.at) { seen = now; draw(); find(); } }
       else if ((now.to || now.at && now.at !== seen.at) && !busy()) {
         until = Infinity;
         if (!now.to) return location.reload();

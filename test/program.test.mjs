@@ -6,7 +6,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { check } from '../src/notebook.mjs';
 
@@ -78,6 +78,34 @@ test('says what is wrong with what was written, to each AI in its own form', (t)
   assert.equal(it.hook('claude', 'PostToolUse'), '');
 });
 
+test('a link leads to a file or a folder that is there, or to a page still to come', (t) => {
+  const it = library(t), local = (name) => pathToFileURL(it.file(name)).href;
+  it.put('甲', '<p><a href="旧的.pdf">旧的</a></p>');
+  // What was wrong before may stay.
+  it.hook('claude', 'SessionStart');
+  fs.mkdirSync(it.file('素材'));
+  fs.writeFileSync(it.file('素材/100%.mp4'), '');
+  it.put('甲', `<p><a href="旧的.pdf">旧的</a></p>\n<p><a href="素材/">甲</a> <a href="素材/100%25.mp4#t=1">乙</a> <a href="${local('素材/100%.mp4')}">丙</a> <a href="${it.file('素材')}">丁</a> <a href="还没写.html">戊</a>
+<a href="${local('还没写.html')}">己</a> <a href="https://a.b/c.mp4">庚</a> <a href="file://elsewhere/c.mp4">辛</a> <a href="#x">壬</a> <a href="mailto:a@b.c">癸</a></p>\n`);
+  assert.equal(it.run([]), FINE);
+  it.put('甲', `<p><a href="素材/没有.mp4">甲</a></p>\n<p><a href="${local('没有/')}">乙</a></p>\n`);
+  assert.equal(it.run([]), `甲.html:1  the link leads to 素材/没有.mp4, which is not there\n甲.html:2  the link leads to ${it.file('没有')}${path.sep}, which is not there\nJust fix this file.`);
+});
+
+test('an agent gets a page as one file that says nothing of this computer', (t) => {
+  const it = library(t);
+  it.put('工作/周报', `<p>甲 $x^2$</p><img src="图.png"><a href="${pathToFileURL(it.root).href}">原件</a> <a href="D:\\片子\\一.mp4">原件</a> <a href="https://a.b/">外面</a>`);
+  fs.writeFileSync(it.file('工作/图.png'), Buffer.from([1, 2, 3]));
+  it.run([]);
+  for (const name of ['工作/周报', '工作/周报.html', it.file('工作/周报.html')]) {
+    const file = it.run(['copy', name]).trim(), says = fs.readFileSync(file, 'utf8');
+    assert.equal(path.basename(file), '周报.html');
+    assert.match(says, /^\uFEFF<p>甲 <span class="katex">[^]*<img src="data:image\/png;base64,AQID"><a href="#">原件<\/a> <a href="#">原件<\/a> <a href="https:\/\/a\.b\/">外面<\/a>[^]*<style>/);
+    assert.ok(!says.includes('.nav.js') && !says.includes(path.basename(path.dirname(it.root))));
+  }
+  assert.throws(() => execFileSync(process.execPath, [it.file('.program/notebook.mjs'), 'copy', '没有'], { stdio: 'pipe' }), /There is no page 没有/);
+});
+
 test('says which formula is wrong, and takes neither money nor code for one', (t) => {
   const it = library(t);
   it.put('公式', String.raw`<p>\(x^2\)</p>
@@ -134,8 +162,8 @@ test('the program in the background shows the pages, and writes and copies them 
   assert.deepEqual(await save(more, more.replace('甲改', '甲再改')), { source: both.source.replace('甲改', '甲再改'), lost: true });
   assert.match((await save(more, more + '<div>')).says, /never closed/);
   assert.equal((await save(more, '')).says, 'Nothing was received');
-  const copied = (await it.page('copy', '工作/周报', '<style></style>')).says;
-  if (process.platform !== 'win32') assert.match(fs.readFileSync(copied.replace('Saved as ', ''), 'utf8'), /src="data:image\/png;base64,AQID"[^]*<style><\/style>$/);
+  const copied = (await it.page('copy', '工作/周报')).says;
+  if (process.platform !== 'win32') assert.match(fs.readFileSync(copied.replace('Saved as ', ''), 'utf8'), /src="data:image\/png;base64,AQID"[^]*<style>[^<]*<\/style>$/);
 
   it.put('工作/封面', `<style>h1{background:url("图 1.png")}</style><h1 style="background:url('图%201.png')">一</h1><video poster="图 1.png"></video><i style="background:url(图%201.png)"></i><a href="图 1.png">附件</a><p>url(没有.png) url(https://a.b/c.png)</p>`);
   fs.writeFileSync(it.file('工作/图 1.png'), Buffer.from([1, 2, 3]));

@@ -86,6 +86,22 @@ test('all of it is in the language it was installed in, until another is asked f
   assert.throws(() => it.run('install', 'fr'));
 });
 
+test('the first page says how to begin, in the language of the notebook, and is as right as any other', { skip: process.platform === 'win32' && 'what is opened there would be opened' }, (t) => {
+  const it = home(t), bin = it.file('bin');
+  // A desktop that only keeps what it was asked to open: nothing, for this home is not that of the person.
+  fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, 'xdg-open'), `#!/bin/sh\necho "$1" > '${bin}/opened'\n`, { mode: 0o755 });
+  it.env.PATH = bin + path.delimiter + it.env.PATH;
+  delete it.env.HTML_NOTEBOOK_LANG;
+  for (const [language, name, says] of [['zh', '欢迎', /<h1>欢迎[^]*整理[^]*「目录」[^]*GitHub/], ['en', 'Welcome', /<h1>Welcome[^]*Contents[^]*GitHub/]]) {
+    fs.rmSync(it.file('html-notebook/欢迎.html'), { force: true });
+    assert.ok(it.run('install', language).trim().endsWith(`/${encodeURIComponent(name)}.html`));
+    assert.match(fs.readFileSync(it.file(`html-notebook/${name}.html`), 'utf8'), says);
+    assert.match(it.run('check'), language === 'zh' ? /没有问题/ : /No problems/);
+  }
+  assert.ok(!fs.existsSync(path.join(bin, 'opened')));
+});
+
 test('the welcome page can be written in at once', (t) => {
   const it = home(t);
   fs.unlinkSync(it.file('html-notebook/.program/server.json'));
