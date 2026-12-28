@@ -39,7 +39,7 @@ Copy makes the whole page, pictures and all, one file to paste into a chat. An a
 node ~/html-notebook/.program/notebook.mjs copy "name of the page"
 ```
 
-For an address anyone can open, send your agent the sentence in the last step of the Welcome page: it puts the page on GitHub Pages. What is there is public.
+For an address anyone can open, send your agent the sentence under Publish on the Welcome page: it puts the page on GitHub Pages. What is there is public.
 
 ## Your files
 
