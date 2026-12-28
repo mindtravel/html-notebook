@@ -20,9 +20,11 @@
   <img alt="Claude Code, Codex, Antigravity, DSH" src="https://img.shields.io/badge/agents-Claude%20Code%20%7C%20Codex%20%7C%20Antigravity%20%7C%20DSH-e2a85a?style=flat-square">
 </p>
 
-<img src="docs/demo.gif" width="900" alt="Opening the contents, going to another page, and writing on the page itself">
+<p><img src="docs/demo.gif" width="900" alt="An ordinary page in a browser gets one bar at the top; then opening the contents, going to another page, and writing on the page itself"></p>
 
 </div>
+
+**All it adds to your pages is one bar at the top**: Contents, Edit, Copy. They still open in the browser or IDE you already use.
 
 Every page is kept in a folder on your computer, `~/html-notebook`: no account, no cloud. Each one is an ordinary `.html` file that opens in any browser.
 

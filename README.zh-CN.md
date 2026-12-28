@@ -20,9 +20,11 @@
   <img alt="Claude Code, Codex, Antigravity, DSH" src="https://img.shields.io/badge/agents-Claude%20Code%20%7C%20Codex%20%7C%20Antigravity%20%7C%20DSH-e2a85a?style=flat-square">
 </p>
 
-<img src="docs/demo.zh-CN.gif" width="900" alt="打开目录、切换页面、直接在页面上改字">
+<p><img src="docs/demo.zh-CN.gif" width="900" alt="浏览器里的一张普通网页，只多了一条顶栏；打开目录、切换页面、直接在页面上改字"></p>
 
 </div>
+
+装上之后，你的网页**只多一条顶栏**：目录、编辑、复制。还是在原来的浏览器或 IDE 里打开，不用换工具。
 
 所有页面保存在本地目录 `~/html-notebook`——无需账号，不上云，每个页面都是普通的 `.html` 文件，任意浏览器即可打开。
 
