@@ -65,7 +65,7 @@
     .deck:is([data-step=edit], [data-step=agent]) .poem { display: block; order: 1; margin: .3em 0; }
     .deck:is([data-step=hello], [data-step=bar]) .film { display: block; order: 1; flex: none; } .deck[data-step=bar] .film { width: 30em; height: 18.6em; margin-block: .4em; font-size: max(8px, min(1em, 3.1vh - 8px, 2.9vw)); } .deck[data-step=bar] .paper::before, .deck[data-step=bar] .paper::after { opacity: 0; }
     /* First there are only the words, in the middle; they make room when the film comes. */
-    .deck .go { transition: margin .8s cubic-bezier(.6, 0, .1, 1); } .deck .film.alone { animation: none; } .deck .alone ~ .go { margin-top: calc(-2.7em - 2 * min(1.47em, 2.6vh)); transition: none; }
+    .deck .go { transition: margin .8s cubic-bezier(.6, 0, .1, 1); } .deck .film.alone { animation: none; } .deck .alone ~ .go { margin-top: calc(-2.7em - 2 * min(1.47em, 2.6vh)); visibility: hidden; animation: none; transition: none; } .deck:has(.alone) .guide { visibility: hidden; }
     /* First there is no bar; then it comes in, and what each of its buttons is for hangs down from it. */
     .deck[data-step=hello] { padding-top: 0 !important; } .deck[data-step=hello] > html-notebook { translate: 0 -100%; visibility: hidden; }
     .deck[data-step=bar], .deck[data-step=bar] > html-notebook { transition: .8s cubic-bezier(.2, .8, .2, 1); } .deck[data-step=bar] > html-notebook { box-shadow: 0 3px 0 #f0ad45, 0 14px 34px #2a201824; }
@@ -237,7 +237,7 @@
     const id = location.hash.slice(1) || copy && quietly(() => parent.document.documentElement.dataset.step), at = steps.findIndex((it) => it.id === id);
     return at < 0 ? Math.max(0, steps.findLastIndex((it) => it.dataset.press && isDone(it))) : at;
   };
-  // The film on the first two pages: what it shows, and for how long. When it has been seen there, the way on appears; from then on it goes round without its beginning.
+  // The film on the first two pages: what it shows, and for how long. When it has been seen there, the way on appears; it goes round without its beginning.
   const film = document.querySelector('.film'), films = { hello: { alone: 3000, doc: 4300, show: 1700, 'show two': 1900, 'show three': 900, 'show three seen': 1800 }, bar: { open: 1100, find: 3500, write: 3500, send: 2700, 'send seen': 2300 } };
   let reel, lead = () => {};
   const play = (id, at = 0) => {
@@ -248,7 +248,7 @@
   };
   const show = () => {
     const at = now(), step = steps[at], line = poem.firstElementChild;
-    if (root.dataset.step !== step.id) { clearTimeout(reel); if (films[step.id] && !copy) play(step.id, +isDone(step)); }
+    if (root.dataset.step !== step.id) { clearTimeout(reel); if (films[step.id] && !copy) play(step.id); }
     for (const it of steps) it.classList.toggle('on', it === step);
     for (const it of links) { const to = document.querySelector(it.hash); it.classList.toggle('now', to === step); it.classList.toggle('was', isDone(to)); }
     root.dataset.step = step.id;
