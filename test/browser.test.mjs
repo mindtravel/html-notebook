@@ -553,7 +553,7 @@ test('the welcome page leads through the first steps, one at a time, and is a pa
       const {left, top, width, height} = document.querySelector('.ring').getBoundingClientRect(), [x, y] = [left + width / 2, top + height / 2];
       return width && (document.querySelector('html-notebook').shadowRoot.elementFromPoint(x, y) ?? document.elementFromPoint(x, y)).textContent.trim().startsWith(words);
     }, words);
-    // An ordinary page first, and on only when its film has been seen; then the bar comes, and says what each of its buttons is for.
+    // An ordinary page first; then the bar comes, and says what each of its buttons is for. From both it goes on only when the film has been seen.
     await page.clock.install();
     await page.goto(pages.address('Welcome'));
     await shows('Welcome to HTML Notebook.');
@@ -565,7 +565,9 @@ test('the welcome page leads through the first steps, one at a time, and is a pa
     await pointed('Next');
     await page.mouse.click(100, 200);
     await shows('One bar on top');
-    for (const [button, words] of [['Contents', 'Find any page'], ['Edit', 'Change any word'], ['Copy', 'Send it on']]) { await pointed(button); await page.getByText(words).waitFor(); }
+    for (const [button, words] of [['Contents', 'Find any page'], ['Edit', 'Change any word'], ['Copy', 'Send it on']]) { await page.clock.runFor(button === 'Contents' ? 1500 : 3500); await pointed(button); await page.getByText(words).waitFor(); }
+    assert.equal(await page.getByText('Next', {exact: true}).isVisible(), false);
+    await page.clock.runFor(2700);
     await pointed('Next');
     await page.mouse.click(100, 500);
     // The gap is filled where the pointer is; the file has what was typed and nothing of what the script did.

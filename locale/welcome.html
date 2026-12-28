@@ -13,11 +13,11 @@
   p { margin: 0; text-wrap: balance; }
   .how { max-width: 30em; margin-inline: auto; color: #5d4c3b; }
   .how span { display: inline-block; background: linear-gradient(#ffd98a 0 0) 0 88% / 0 .5em no-repeat; transition: background-size .6s .3s; }
-  #hello:has(.doc) .how span:first-of-type, #hello:has(.show) .how span:last-of-type { background-size: 100% .5em; }
-  /* A small film: this page as a document that is being written, then as slides that are being turned. */
+  #hello:has(+ .doc) .how span:first-of-type, #hello:has(+ .show) .how span:last-of-type { background-size: 100% .5em; }
+  /* A small film: a page as a document that is being written, then as slides that are being turned. */
   .film { position: relative; width: 25em; height: 22em; margin: .4em auto; overflow: clip; border-radius: .2em; background: #fff; box-shadow: 0 0 0 1px #2a201812, 0 .1em .3em #2a201814, 0 .9em 2.2em #2a201826; color: #262626; font: min(1em, 3.6vh - 8px, 2.9vw)/1.5 'Segoe UI', 'Microsoft YaHei', system-ui, sans-serif; text-align: left; print-color-adjust: exact; }
   .film, .film p { text-wrap: nowrap; } .film, .film :is(.slides, .slide, i) { transition: .8s cubic-bezier(.6, 0, .1, 1); }
-  .film.show { width: min(36em, 86.4vw); height: min(20.25em, 48.6vw); margin-block: calc(11.4em - min(10.125em, 24.3vw)); } .film.doc .slides { translate: -50% 70%; }
+  .film.show { width: min(36em, 86.4vw); height: min(20.25em, 48.6vw); margin-block: calc(11.4em - min(10.125em, 24.3vw)); } .film:not(.show) .slides { translate: -50% 70%; }
   .paper { position: absolute; left: 50%; width: 25em; padding: 2.1em 2.5em; translate: -50%; font-family: [[SimSun, 'Songti SC', 'Noto Serif CJK SC', serif|Calibri, Carlito, sans-serif]]; }
   .paper::before, .paper::after { content: ''; position: absolute; top: 1.1em; left: 1.7em; width: .7em; height: .7em; border: solid #b5b3b1; border-width: 0 1px 1px 0; } .paper::after { left: auto; right: 1.7em; border-width: 0 0 1px 1px; }
   .paper b { display: block; margin-bottom: .5em; font: 700 1.35em/1.6 [['Microsoft YaHei', 'Noto Sans CJK SC', sans-serif|Calibri, Carlito, sans-serif]]; text-align: center; } .paper p { width: fit-content; margin-left: [[1.9em|0]]; font-size: [[.96em|.92em]]; line-height: 2; }
@@ -30,6 +30,19 @@
   .slide:nth-child(1) { padding-top: 6em; background: #2f251c; color: #fff8ea; } .slide:nth-child(1)::after { content: ''; position: absolute; right: -3em; bottom: -7em; width: 17em; height: 17em; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #ffd98a, #f0ad45 60%); }
   .slide strong { display: block; margin-top: .25em; color: #c98a2c; font-size: 5em; line-height: 1.25; } .bars { position: absolute; right: 2.8em; bottom: 2.4em; display: flex; align-items: end; gap: 1.1em; width: 16em; height: 13em; padding: 0 .8em; border-bottom: .15em solid #2a2018; } .bars i { flex: 1; height: 62%; border-radius: .2em .2em 0 0; background: #e3d3b8; transform-origin: 0 100%; } .bars :nth-child(2) { height: 71%; } .bars :nth-child(3) { height: 67%; } .bars :nth-child(4) { height: 83%; } .bars :nth-child(5) { height: 100%; background: #f0ad45; } .show:not(.two, .three) .bars i { scale: 1 0; } .two .bars i { transition-delay: .4s; }
   .plan { display: flex; gap: 1.4em; margin-top: 2.2em; counter-reset: n; } .plan span { flex: 1; padding: 1.1em 1em 1.6em; border-top: .3em solid #f0ad45; background: #f7ecd8; font-size: 1.15em; } .plan span::before { counter-increment: n; content: counter(n); display: block; color: #c98a2c; font-size: 2.4em; font-weight: 700; line-height: 1.3; }
+  /* Then with the bar above it: another page is found, a word in it is changed, and it is sent. */
+  .page, .chat, .list { position: absolute; inset: 0; background: #fffdf9; color: #2a2018; } .page, .chat { transition: opacity .3s, visibility .3s; } .film:not(.find, .write, .send) .page, .film:not(.send) .chat { opacity: 0; visibility: hidden; }
+  .page { padding: 1.5em 3em; transform-origin: 0 0; counter-reset: n; } .page b { font-size: 1.7em; } .page p { display: flex; align-items: center; gap: 1em; margin-top: .75em; padding-bottom: .75em; border-bottom: 1px solid #2a201820; font-size: 1.15em; } .page p::before { counter-increment: n; content: counter(n); width: 1.9em; border-radius: 50%; background: #f0ad45; line-height: 1.9; font-weight: 700; text-align: center; } .page span { margin-left: auto; }
+  .fix { position: relative; } .fix s { position: absolute; right: 0; background: linear-gradient(#a9ccff 0 0) 0 / 0 no-repeat; text-decoration: none; } .fix u { display: block; text-decoration: none; } .film:not(.write, .send) .fix u, :is(.write, .send) .fix s { opacity: 0; }
+  .find .page, .write .fix::after { animation: come 0s 2.3s both; } @keyframes come { from { visibility: hidden; } }
+  .write .fix s { animation: pick 1s .85s both; } @keyframes pick { from, 98% { opacity: 1; } 35%, to { background-size: 100%; } }
+  .write .fix u { animation: type .7s steps(var(--n)) 1.95s both; } .write .fix::after { content: ''; position: absolute; top: .1em; bottom: .1em; left: 100%; width: .09em; background: #000; animation: come 0s 1.85s both, along .7s steps(var(--n)) 1.95s both, wink 1s 2.7s step-end infinite; }
+  .list { right: auto; width: 11.5em; padding: .9em .6em; background: #fff; box-shadow: 0 0 2em #2a201840; translate: -120%; } .list :is(b, i) { display: flex; align-items: center; gap: .5em; padding: .35em .6em; border-radius: .45em; font-style: normal; font-weight: 400; } .list i { margin-left: 1.3em; }
+  .list b::before { content: ''; width: 1.2em; height: .95em; border-radius: .15em .3em .2em .2em; background: #f0ad45; } .list i::before { content: ''; width: .75em; height: .95em; border: 1px solid #2a201870; border-radius: .12em; } .list i:nth-of-type(1) { background: #2a201812; }
+  .find .list { translate: 0; animation: list 2s .85s both; } @keyframes list { from, to { translate: -120%; } 20%, 80% { translate: 0; } } .find .list i:nth-of-type(2) { background: #ffd98a; animation: point 2s .85s both; } @keyframes point { from, 38% { background: #ffd98a00; } 48%, 58% { scale: 1; } 64% { scale: .94; } 70% { scale: 1; } }
+  .chat { background: #f3ebdc; } .chat span { position: absolute; border-radius: 1em; background: #fffdf9; } .chat span::before { content: ''; position: absolute; top: 0; width: 2.5em; height: 2.5em; border-radius: 50%; background: #cdbb9f; }
+  .chat span:first-child { top: 2.2em; right: 4.6em; width: 16.6em; padding: 2em 0 2em 7.7em; border-top-right-radius: .2em; background: #ffdf9e; font-weight: 600; } .chat span:first-child::before { left: calc(100% + .7em); background: #f0ad45; } .chat span:last-child { bottom: 2.6em; left: 4.6em; padding: .7em 1.2em; border-top-left-radius: .2em; } .chat span:last-child::before { right: calc(100% + .7em); }
+  .send .page { transform: translate(9.7em, 3.1em) scale(.2); border-radius: 1em; box-shadow: 0 0 3em #2a201850; animation: pack .8s .85s cubic-bezier(.6, 0, .1, 1) both; } @keyframes pack { from { transform: none; border-radius: 0; } } .send .chat span:last-child { animation: pop .5s 2.1s both; }
   .tags { display: flex; justify-content: center; gap: 1.5em; }
   .poem { width: fit-content; margin: 0 auto; padding: 1em 1.6em; border-radius: .4em; background: #fffdf9; box-shadow: 0 0 0 1px #2a201812, 0 .1em .3em #2a201814, 0 .7em 1.6em #2a20181f; font: [[min(2.4em, 11vw, 5.4vh)/1.6 KaiTi, STKaiti, 'Kaiti SC'|min(1.7em, 6vw, 4vh)/1.8 Georgia]], serif; text-align: left; }
   .say { max-width: 27em; margin: 0 auto; padding: .8em 1.2em; border-radius: 1em 1em 1em .3em; background: #2f251c; color: #fff8ea; text-align: left; text-wrap: wrap; cursor: pointer; overflow-wrap: anywhere; transition: background .2s; }
@@ -47,18 +60,19 @@
   @media screen {
     .deck { height: 100%; }
     .deck body { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: min(1.25em, 2.6vh); min-height: 100%; padding: 1.5em 1.2em 3.6em; }
-    .deck section, .deck .poem { display: none; }
+    .deck section, .deck .poem, .deck .film { display: none; }
     .deck section.on { display: contents; }
     .deck:is([data-step=edit], [data-step=agent]) .poem { display: block; order: 1; margin: .3em 0; }
+    .deck:is([data-step=hello], [data-step=bar]) .film { display: block; order: 1; flex: none; } .deck[data-step=bar] .film { width: 30em; height: 18.6em; margin-block: .4em; font-size: max(8px, min(1em, 3.1vh - 8px, 2.9vw)); } .deck[data-step=bar] .paper::before, .deck[data-step=bar] .paper::after { opacity: 0; }
     /* First there is no bar; then it comes in, and what each of its buttons is for hangs down from it. */
     .deck[data-step=hello] { padding-top: 0 !important; } .deck[data-step=hello] > html-notebook { translate: 0 -100%; visibility: hidden; }
     .deck[data-step=bar], .deck[data-step=bar] > html-notebook { transition: .8s cubic-bezier(.2, .8, .2, 1); } .deck[data-step=bar] > html-notebook { box-shadow: 0 3px 0 #f0ad45, 0 14px 34px #2a201824; }
-    .deck[data-step=bar] body { padding-top: 8em; }
+    .deck[data-step=bar] body { padding-top: 6.8em; }
     .tags.hung { display: contents; }
     .hung b { --drop: 1.7em; position: fixed; top: calc(var(--y) + var(--drop)); padding: .3em .8em; border-radius: .5em; background: #2f251c; color: #fff8ea; font-size: min(1em, 4.2vw); font-weight: 600; white-space: nowrap; transform-origin: var(--line) calc(-1 * var(--drop)); visibility: hidden; }
     .hung b::before { content: ''; position: absolute; left: var(--line); bottom: 100%; width: 2px; height: var(--drop); background: #2f251c; }
-    .hung b:nth-child(1) { left: 8px; --line: calc(var(--x) - 8px); } .hung b:nth-child(2) { right: calc(100% - var(--x) - 1.1em); --line: calc(100% - 1.1em); } .hung b:nth-child(3) { --drop: 5.4em; right: 8px; --line: calc(100% - 100vw + 8px + var(--x)); }
-    .hung b.out { visibility: visible; animation: drop .9s .75s both; }
+    .hung b:nth-child(1) { left: 8px; --line: calc(var(--x) - 8px); } .hung b:nth-child(2) { right: calc(100% - var(--x) - 1.1em); --line: calc(100% - 1.1em); } .hung b:nth-child(3) { --drop: 4.3em; right: 8px; --line: calc(100% - 100vw + 8px + var(--x)); }
+    .hung b.out { visibility: visible; animation: drop .9s .75s both; } .tags b, .hung b::before { transition: background-color .3s .75s, color .3s .75s; } .tags .now { background: #f0ad45; color: #2a2018; } .hung .now::before { background: #f0ad45; }
     .deck .say, .deck .folder { order: 2; margin: 0; } .deck .after { order: 3; visibility: hidden; } .deck.ready .after { visibility: visible; }
     .deck[data-step=agent]:not(.ready) .after, .ready[data-step=agent] :is(.how, .say) { display: none; }
     .deck .go { display: block; order: 4; min-height: 2.7em; padding: .45em 1.6em; border-radius: .7em; color: #9a8873; font-size: .85em; text-decoration: none; }
@@ -68,7 +82,7 @@
     .deck.ready .go:hover { translate: 0 2px; box-shadow: inset 0 1px 0 #ffffff70, 0 2px 0 #c98a2c; }
     /* Four are enough to begin with; what else there is waits for when it is wanted. */
     .deck.ready[data-step=menu] .go { background: none; box-shadow: 0 0 0 2px #f0ad45; } .deck.ready[data-step=menu] .go :is(b, u) { display: none; } .deck.ready[data-step=menu] .go u { display: inline; text-decoration: none; }
-    .deck[data-step=end] .go { display: none; } .deck[data-step=hello]:not(.ready) .go { visibility: hidden; animation: none; }
+    .deck[data-step=end] .go { display: none; } .deck:is([data-step=hello], [data-step=bar]):not(.ready) .go { visibility: hidden; animation: none; }
     .deck nav { position: fixed; inset: auto 0 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .3em; min-height: 3.4em; padding: 0 1em .5em; }
     .deck:is([data-step=hello], [data-step=bar], [data-step=edit]) nav, .deck.more nav a:nth-child(-n + 4), .deck:not(.more) nav a:nth-child(n + 5) { display: none; }
   }
@@ -83,7 +97,7 @@
   [data-editing] .poem.open p:first-child { animation: none; background-size: var(--gap) .08em, 0 0; }
   @keyframes blink { 50% { background-size: var(--gap) .08em, 0 0; } }
 
-  .deck .on > *, .deck .poem, .deck .go { animation: rise .6s cubic-bezier(.2, .8, .2, 1) both; }
+  .deck .on > *, .deck :is(.film, .poem, .go) { animation: rise .6s cubic-bezier(.2, .8, .2, 1) both; }
   .deck .on > .how { animation-delay: .12s; } .deck .poem, .deck .on > :is(.say, .folder) { animation-delay: .26s; } .deck .go { animation-delay: .5s; }
   .deck.ready .on[data-press] > :not(.after), .deck[data-editing] :is(section > *, .poem, .go) { animation: none; } .deck.ready .on > .after { animation-delay: .1s; } .deck.ready .after::before { animation: pop .5s .25s both; }
   @keyframes rise { from { opacity: 0; translate: 0 .9em; } }
@@ -113,11 +127,15 @@
 <section id="hello">
   <h1>[[欢迎使用 HTML Notebook。|Welcome to HTML Notebook.]]</h1>
   <p class="how">[[这一页就是个普通网页，<span>能当 Word 写</span>，<span>也能当 PPT 翻</span>。|This is an ordinary web page. <span>Write it like a document,</span> <span>turn it like slides.</span>]]</p>
-  <div class="film doc" aria-hidden="true">
-    <div class="paper"><b>[[第 12 周周报|Week 12]]</b><p>[[新首页这周上线了，旧的链接都还能用。|The new home page is live. Old links still work.]]</p><table><tr><td></td><td>[[上周|Last week]]</td><td>[[本周|This week]]</td></tr><tr><td>[[访问量|Visits]]</td><td>1200</td><td>1440</td></tr><tr><td>[[留言|Comments]]</td><td>35</td><td>52</td></tr></table><p>[[访问量比上周多了两成。|Visits are up by a fifth on last week.]]</p><p class="type" style="--n: [[16|40]]"><span>[[下周开始做手机版，月底就能试用。|Next week we start on the phone version.]]</span></p></div>
-    <div class="slides"><div class="slide"><b>[[新首页上线了|The new home page is live]]</b><span>[[第 12 周汇报|Week 12]]</span></div><div class="slide"><b>[[访问量多了两成|Visits are up]]</b><strong>+20%</strong><span>[[和上周比|on last week]]</span><p class="bars"><i></i><i></i><i></i><i></i><i></i></p></div><div class="slide"><b>[[下周：手机版|Next: the phone version]]</b><p class="plan"><span>[[先做首页|Home page]]</span><span>[[再做搜索|Search]]</span><span>[[月底试用|On trial]]</span></p></div></div>
-  </div>
 </section>
+
+<div class="film doc" aria-hidden="true">
+  <div class="paper"><b>[[第 12 周周报|Week 12]]</b><p>[[新首页这周上线了，旧的链接都还能用。|The new home page is live. Old links still work.]]</p><table><tr><td></td><td>[[上周|Last week]]</td><td>[[本周|This week]]</td></tr><tr><td>[[访问量|Visits]]</td><td>1200</td><td>1440</td></tr><tr><td>[[留言|Comments]]</td><td>35</td><td>52</td></tr></table><p>[[访问量比上周多了两成。|Visits are up by a fifth on last week.]]</p><p class="type" style="--n: [[16|40]]"><span>[[下周开始做手机版，月底就能试用。|Next week we start on the phone version.]]</span></p></div>
+  <div class="slides"><div class="slide"><b>[[新首页上线了|The new home page is live]]</b><span>[[第 12 周汇报|Week 12]]</span></div><div class="slide"><b>[[访问量多了两成|Visits are up]]</b><strong>+20%</strong><span>[[和上周比|on last week]]</span><p class="bars"><i></i><i></i><i></i><i></i><i></i></p></div><div class="slide"><b>[[下周：手机版|Next: the phone version]]</b><p class="plan"><span>[[先做首页|Home page]]</span><span>[[再做搜索|Search]]</span><span>[[月底试用|On trial]]</span></p></div></div>
+  <p class="chat"><span>[[手机版计划|Phone version]].html</span><span>[[收到，点开就能看。|Got it. One click and it opens.]]</span></p>
+  <div class="page"><b>[[手机版计划|Phone version]]</b><p>[[首页|Home page]]<span>[[这周做完|this week]]</span></p><p>[[搜索|Search]]<span>[[下周做完|next week]]</span></p><p>[[试用|On trial]]<span class="fix" style="--n: [[3|6]]"><s>[[月底|month's end]]</s><u>[[下周五|Friday]]</u></span></p></div>
+  <div class="list"><b>[[工作|Work]]</b><i>[[第 12 周周报|Week 12]]</i><i>[[手机版计划|Phone version]]</i><i>[[新首页|New home page]]</i><b>[[家里|Home]]</b><i>[[周末去哪|Weekend trip]]</i><i>[[红烧肉|Apple pie]]</i></div>
+</div>
 
 <section id="bar">
   <h2>[[<span>加上一条顶栏，</span><span>秒变你和 agent 共用的笔记本。</span>|<span>One bar on top turns it into</span> <span>a notebook you share with your agent.</span>]]</h2>
@@ -210,20 +228,25 @@
   // Being written in, the page is a copy inside itself.
   const copy = 'editing' in root.dataset, kept = 'html-notebook welcome', done = new Set(quietly(() => localStorage[kept])?.split(' '));
   const isOpen = (line) => line.textContent.trim() === line.dataset.open;
-  // Two steps are done when the page says so, the first when its film has been seen, the others when the person has pressed what they are about, if there is anything.
-  const isDone = ({ id, dataset }) => id === 'edit' ? !isOpen(poem.firstElementChild) : id === 'agent' ? poem.children.length > 1 || !!poem.querySelector('br') : done.has(id) || !dataset.press && id !== 'hello';
+  // Two steps are done when the page says so, the first two when their film has been seen, the others when the person has pressed what they are about, if there is anything.
+  const isDone = ({ id, dataset }) => id === 'edit' ? !isOpen(poem.firstElementChild) : id === 'agent' ? poem.children.length > 1 || !!poem.querySelector('br') : done.has(id) || !dataset.press && !films[id];
   // The step is in the address; without one it is the last that was done.
   const now = () => {
     const id = location.hash.slice(1) || copy && quietly(() => parent.document.documentElement.dataset.step), at = steps.findIndex((it) => it.id === id);
     return at < 0 ? Math.max(0, steps.findLastIndex((it) => it.dataset.press && isDone(it))) : at;
   };
-  // The film on the first page: what it shows, and for how long.
-  const film = document.querySelector('.film'), scenes = Object.entries({ doc: 4800, show: 1900, 'show two': 2200, 'show three': 2600 });
-  let since, reel;
-  const play = (at = 0) => { film.className = 'film ' + scenes[at][0]; if (at === 3) setTimeout(finish, 900, 'hello'); reel = setTimeout(play, scenes[at][1], (at + 1) % scenes.length); };
+  // The film on the first two pages: what it shows, and for how long. When it has been seen there, the way on appears.
+  const film = document.querySelector('.film'), films = { hello: { doc: 4800, show: 1900, 'show two': 2200, 'show three': 900, 'show three seen': 1700 }, bar: { open: 1100, find: 3500, write: 3500, send: 2700, 'send seen': 2300 } };
+  let reel, lead = () => {};
+  const play = (id, at = 0) => {
+    const scenes = Object.entries(films[id]), [name, time] = scenes[at];
+    film.className = 'film ' + name;
+    if (name.endsWith('seen')) finish(id); else lead();
+    reel = setTimeout(play, time, id, (at + 1) % scenes.length);
+  };
   const show = () => {
     const at = now(), step = steps[at], line = poem.firstElementChild;
-    if (root.dataset.step !== step.id) { since = Date.now(); clearTimeout(reel); if (!at && !copy) play(); }
+    if (root.dataset.step !== step.id) { clearTimeout(reel); if (films[step.id] && !copy) play(step.id); }
     for (const it of steps) it.classList.toggle('on', it === step);
     for (const it of links) { const to = document.querySelector(it.hash); it.classList.toggle('now', to === step); it.classList.toggle('was', isDone(to)); }
     root.dataset.step = step.id;
@@ -244,7 +267,6 @@
     finish(steps[now()].id);
   }
 
-  let lead = () => {};
   if (!copy) {
     const guide = Object.assign(document.createElement('div'), { className: 'guide off', popover: 'manual', ariaHidden: 'true', innerHTML: '<i class="ring"></i><i class="hand"></i>' }), [ring, hand] = guide.children;
     root.append(guide);
@@ -260,12 +282,12 @@
         const words = step.id === 'edit' && quietly(() => frame.contentDocument.querySelector('.poem p')), end = box(bar.querySelector('.done'));
         return !words || !end ? [] : isOpen(words) ? [gap(words, box(frame)), end] : [end, gap(words, box(frame))];
       }
-      // The bar has come in: the hand goes along its buttons, and each lets down what it is for.
+      // The bar has come in: as the film shows what each of its buttons is for, the hand goes there and lets down the word for it.
       tags[0].parentElement.classList.toggle('hung', !!bar);
-      if (step.id === 'bar' && bar) {
-        const stops = [...tags.map((it) => bar.querySelector(it.dataset.of)), go], turn = Math.floor((Date.now() - since - 900) / 1500);
-        tags.forEach((it, n) => { const { x, width } = box(stops[n]); it.style.cssText = `--x: ${x + width / 2}px; --y: ${bar.host.offsetHeight}px`; it.classList.toggle('out', n <= turn); });
-        if (turn < stops.length) return stops[turn] ? [box(stops[turn]), box(stops[turn - 1] ?? title), turn + 1] : [];
+      if (step.id === 'bar') {
+        const turn = ['find', 'write', 'send'].findIndex((it) => film.classList.contains(it)), stops = tags.map((it) => box(bar?.querySelector(it.dataset.of)));
+        tags.forEach((it, n) => { if (bar) it.style.cssText = `--x: ${stops[n].x + stops[n].width / 2}px; --y: ${bar.host.offsetHeight}px`; it.classList.toggle('out', n <= turn || isDone(step)); it.classList.toggle('now', n === turn); });
+        if (!isDone(step)) return stops[turn] ? [stops[turn], stops[turn - 1] ?? box(title), turn + 1] : [];
       }
       if (isDone(step)) return at < menu ? [box(go), box(step.querySelector('.after') ?? title)] : [];
       // It is the agent's turn: nothing to press.
