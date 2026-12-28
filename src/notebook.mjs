@@ -444,7 +444,7 @@ export function hookReply(root, agent, raw) {
   if (agent !== 'cursor' && asked.cursor_version && quietly(() => readFileSync(join(homedir(), '.cursor', 'hooks.json'), 'utf8').includes('hook cursor'), false)) return '';
   const name = String(asked.conversationId || asked.session_id || asked.conversation_id || agent).replace(/[^\p{L}\p{N}]/gu, '-').slice(-80);
   const worked = join(root, PROGRAM, 'worked', name), told = join(root, PROGRAM, 'told', name), touched = raw.includes(basename(root));
-  const now = () => [check(root), folderChanges(told, folderList(root), raw)].filter(Boolean).join('\n');
+  const now = () => { const says = [check(root), folderChanges(told, folderList(root), raw)].filter(Boolean).join('\n'); wake(root); return says; };
   let says = '';
   if (event === 'SessionStart') {
     snapshot(root);
@@ -472,10 +472,10 @@ const typeOf = (file) => TYPES[extname(file).slice(1).toLowerCase()] ?? 'applica
 
 /** Where the program in the background listens, and the key a page shows it; the same from the first time on. */
 const config = (root) => quietly(() => JSON.parse(readFileSync(join(root, PROGRAM, 'server.json'), 'utf8')), {});
-function setPort(root, port) {
-  const now = config(root);
-  if (now.key && now.port === (port ?? now.port)) return now;
-  return writeConfig(root, { ...now, port: port ?? PORT, key: now.key ?? randomBytes(32).toString('hex') });
+function setPort(root, to) {
+  const now = config(root), port = to || now.port || PORT;
+  if (now.key && now.port === port) return now;
+  return writeConfig(root, { ...now, port, key: now.key ?? randomBytes(32).toString('hex') });
 }
 function writeConfig(root, next) {
   mkdirSync(join(root, PROGRAM), { recursive: true });
@@ -488,26 +488,49 @@ const reg = (what, ...words) => execFileSync('reg.exe', [what, ...LOGIN, ...word
 const atHome = (root) => dirname(realpathSync(root)) === realpathSync(userInfo().homedir);
 /** An app such as DeepSeek Harness runs this as itself: started again, it would open its window. */
 const NODE = process.versions.electron ? 'node' : process.execPath;
+/** [what] of this program as a command of its own on Windows, without a window. */
+const command = (what) => `conhost.exe --headless "${NODE}" "${join(HERE, 'notebook.mjs')}" ${what}`;
 /** Has Windows start it too whenever the person logs in. Whoever takes it out there is not overruled. */
 function login(root) {
   // Only the pages in the person's home, whatever the surroundings call home: a copy to try something out is not started for ever.
   if (process.platform !== 'win32' || !atHome(root)) return;
-  const command = `conhost.exe --headless "${NODE}" "${join(root, PROGRAM, 'notebook.mjs')}" start`, now = config(root);
-  if (now.login === command) return;
+  const entry = command('start'), now = config(root);
+  if (now.login === entry) return;
   // This fails when it was taken out.
   if (now.login) reg('query');
-  reg('add', '/t', 'REG_SZ', '/d', command, '/f');
-  writeConfig(root, { ...now, login: command });
+  reg('add', '/t', 'REG_SZ', '/d', entry, '/f');
+  writeConfig(root, { ...now, login: entry });
 }
 /** Which program this is: another one takes its place. */
 const version = () => createHash('sha256').update(['notebook.mjs', 'nav.js', 'open.html', 'edit.js', 'katex/katex.cjs'].map((it) => readFileSync(join(HERE, it), 'utf8')).join('\0') + zh).digest('hex');
 
-/** Has the program run in the background, whoever asked first. */
-export function start(root) {
+/** What the program in the background, or whoever else listens there, answers to [what]. */
+async function ask(root, what) {
+  const { port, key } = config(root);
+  return (await fetch(`http://127.0.0.1:${port}/page?key=${key}&do=${what}`, { method: 'POST', signal: AbortSignal.timeout(2000) })).json();
+}
+
+/** Has the program run in the background, unless it does. */
+async function wake(root) {
+  const there = await ask(root, 'who').catch((problem) => problem);
+  // Not in the sandbox of an agent, where not even asking is possible: one that runs in there is of no use to the pages.
+  if (there?.version === quietly(version) || ['EPERM', 'EACCES', 'ENETUNREACH'].includes(there?.cause?.code)) return;
+  const how = { stdio: 'ignore', windowsHide: true, cwd: tmpdir() };
+  // On Windows an agent may end all its commands have started. What the system is asked to start does not belong to them.
+  if (process.platform === 'win32') try {
+    execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'exit (Invoke-CimMethod -ErrorAction Stop -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $env:RUN }).ReturnValue'],
+      { ...how, timeout: 5000, env: { ...process.env, RUN: command('serve') } });
+    return;
+  } catch { /* Not allowed here: then as elsewhere. */ }
+  quietly(() => spawn(NODE, [join(HERE, 'notebook.mjs'), 'serve'], { ...how, detached: true }).on('error', () => {}).unref());
+}
+
+/** Has it run from now on, whoever asked first. */
+export async function start(root) {
   // The bars say where it listens, and are of this version.
   quietly(() => writeBars(root, findPages(root)));
   quietly(() => login(root));
-  quietly(() => spawn(NODE, [join(HERE, 'notebook.mjs'), 'serve'], { detached: true, stdio: 'ignore', windowsHide: true, cwd: tmpdir(), env: { ...process.env, HTML_NOTEBOOK: root } }).on('error', () => {}).unref());
+  await wake(root);
 }
 
 /** [text] in pieces that are changed as one: a tag, or a sentence. Each on a line of its own, for git, with one between them, for it takes neighbours for one place. */
@@ -630,41 +653,44 @@ async function respond(root, server, request, reply) {
 
 /** Ends the program in the background, and that it starts with Windows. */
 async function stop(root) {
-  const { port, key, login } = config(root);
-  if (port) await fetch(`http://127.0.0.1:${port}/page?key=${key}&do=quit`, { method: 'POST', signal: AbortSignal.timeout(2000) }).catch(() => {});
-  if (login) quietly(() => reg('delete', '/f'));
+  await ask(root, 'quit').catch(() => {});
+  if (config(root).login) quietly(() => reg('delete', '/f'));
 }
 
-/** Listens until the computer is shut down, the program is gone, or another version takes its place. */
+/** Listens until the computer is shut down, the program is gone, or another one takes its place. */
 export async function serve(root) {
-  const { port, key } = setPort(root), mine = version();
+  const mine = version();
+  let { port } = setPort(root);
   const server = http.createServer((request, reply) => { respond(root, server, request, reply).catch(() => { if (!reply.headersSent) reply.writeHead(500); reply.end(); }); });
   server.version = mine;
   const listen = (at) => new Promise((done) => server.once('error', () => done(false)).listen(at, '127.0.0.1', () => { server.removeAllListeners('error'); done(server.address().port); }));
-  const ask = (what) => fetch(`http://127.0.0.1:${port}/page?key=${key}&do=${what}`, { method: 'POST', signal: AbortSignal.timeout(2000) }).then((it) => it.json()).catch(() => null);
   let at = await listen(port);
   for (let tries = 0; !at && tries < 20; tries++) {
-    const other = await ask('who');
+    const other = await ask(root, 'who').catch(() => null);
     // Whoever else has the port keeps it.
     if (other?.version === undefined && tries > 2) break;
     if (other?.version === mine) return;
-    if (other?.version) await ask('quit');
+    if (other?.version) await ask(root, 'quit').catch(() => {});
     await new Promise((done) => setTimeout(done, 200));
-    at = await listen(port);
+    // One started at the same time may have gone elsewhere already.
+    at = await listen(port = config(root).port ?? port);
   }
   at ||= await listen(0);
+  // Not where it may not listen at all.
+  if (!at) return;
   if (at !== port) { setPort(root, at); writeBars(root, findPages(root)); }
   setInterval(() => {
-    if (existsSync(join(HERE, 'notebook.mjs'))) return;
-    if (process.platform === 'win32' && quietly(() => atHome(root))) quietly(() => reg('delete', '/f'));
+    const gone = !existsSync(join(HERE, 'notebook.mjs'));
+    if (!gone && (config(root).port ?? at) === at) return;
+    if (gone && process.platform === 'win32' && quietly(() => atHome(root))) quietly(() => reg('delete', '/f'));
     process.exit();
   }, 60_000).unref();
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
-  const [what, agent] = process.argv.slice(2), root = process.env.HTML_NOTEBOOK ?? dirname(HERE);
+  const [what, agent] = process.argv.slice(2), root = dirname(HERE);
   if (what === 'serve') await serve(root);
-  else if (what === 'start') start(root);
+  else if (what === 'start') await start(root);
   else if (what === 'stop') await stop(root);
   else {
     let says;
@@ -672,5 +698,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
     // A hook that fails would stand in the way of the program's own work.
     catch (problem) { says = what === 'hook' ? agent === 'gemini' ? '{}' : '' : t('Could not check: ', '没能检查：') + problem.message; }
     process.stdout.write(says);
+    // Whoever checks has written a page, and someone is about to read it.
+    if (what !== 'hook') await wake(root);
   }
 }

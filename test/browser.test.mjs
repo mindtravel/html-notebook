@@ -28,7 +28,6 @@ async function running(pages, env = {}) {
   const file = name => path.join(root, name + '.html');
   const put = async (name, text) => { await fs.mkdir(path.dirname(file(name)), {recursive: true}); await fs.writeFile(file(name), '\uFEFF' + text + '\n<script src=".nav.js"></script>\n'); };
   for (const [name, text] of Object.entries(pages)) await put(name, text);
-  execFileSync(process.execPath, [path.join(program, 'notebook.mjs')]);
   let server;
   const serve = async () => {
     server = spawn(process.execPath, [path.join(program, 'notebook.mjs'), 'serve'], {stdio: 'inherit', env: {...process.env, ...env}});
@@ -36,8 +35,11 @@ async function running(pages, env = {}) {
     for (let i = 0; i < 200 && !await listens(); i++) await new Promise(done => setTimeout(done, 25));
   };
   await serve();
+  // Only now, or the check would start one itself.
+  const check = () => execFileSync(process.execPath, [path.join(program, 'notebook.mjs')]);
+  check();
   return {
-    check: () => execFileSync(process.execPath, [path.join(program, 'notebook.mjs')]), root, port, serve, file, put, address: name => pathToFileURL(file(name)).href, says: async name => (await fs.readFile(file(name), 'utf8')).replace('\uFEFF', '').replace('\n<script src=".nav.js"></script>\n', ''),
+    check, root, port, serve, file, put, address: name => pathToFileURL(file(name)).href, says: async name => (await fs.readFile(file(name), 'utf8')).replace('\uFEFF', '').replace('\n<script src=".nav.js"></script>\n', ''),
     stop: () => new Promise(done => { if (server.exitCode ?? server.signalCode) done(); else { server.once('exit', done); server.kill(); } }), async close() { await this.stop(); await fs.rm(place, {recursive: true, force: true}); },
   };
 }
@@ -303,6 +305,23 @@ $$\begin{cases} a &amp; x &lt; 0 \\ b & \text{否则} \end{cases}$$
     await page.goto(notebook.address('自己画'));
     await page.waitForTimeout(300);
     assert.equal(await count(), 0);
+
+    // Without the program the bar says why there are none, and leads on; as soon as it runs they are there.
+    await notebook.stop();
+    await page.goto(notebook.address('没有'));
+    await page.waitForTimeout(300);
+    assert.equal(await page.locator('output').textContent(), '');
+    await page.getByRole('button', {name: 'Contents'}).click();
+    await page.getByRole('link', {name: '公式'}).click();
+    await page.locator('output', {hasText: 'The formulas are not drawn yet. HTML Notebook is not running.'}).waitFor();
+    assert.equal(await count(), 0);
+    if (process.env.SHOTS) await page.screenshot({path: path.join(process.env.SHOTS, 'off.png')});
+    await page.getByRole('button', {name: 'Contents'}).click();
+    await page.getByRole('link', {name: '没有'}).waitFor();
+    await notebook.serve();
+    await page.waitForSelector('.katex', {timeout: 10_000});
+    assert.equal(await count(), 4);
+    assert.equal(await page.locator('output').textContent(), '');
 
     const {key, port} = JSON.parse(await fs.readFile(path.join(notebook.root, '.program/server.json'), 'utf8'));
     if (process.platform !== 'win32') {

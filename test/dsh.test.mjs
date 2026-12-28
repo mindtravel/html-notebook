@@ -20,11 +20,10 @@ function library(t) {
   fs.writeFileSync(path.join(root, '.program/server.json'), JSON.stringify({ port, key: 'k', language: 'en' }));
   const file = (name) => path.join(root, name);
   const it = {
-    root, file, port, begun: false,
+    root, file, port,
     put(name, says) { fs.mkdirSync(path.dirname(file(name)), { recursive: true }); fs.writeFileSync(file(name + '.html'), says); },
     async cleanup() {
-      if (!it.begun) return;
-      for (let i = 0; i < 30; i++) {
+      for (let i = 0; i < 40; i++) {
         if (await fetch(`http://127.0.0.1:${port}/page?key=k&do=quit`, { method: 'POST' }).then((r) => r.ok).catch(() => false)) return;
         await new Promise((done) => setTimeout(done, 50));
       }
@@ -57,7 +56,6 @@ test('injects the folder list, feeds back page errors, and restores context afte
   apply(ctx, { root: it.root });
   const { agent, inbox } = fakeAgent(ctx, 'dsh-session-a');
 
-  it.begun = true;
   await ctx.emit('agent/created', { agent, source: 'startup' });
   assert.equal(inbox.length, 1);
   assert.equal(inbox[0].role, 'user');
@@ -119,7 +117,6 @@ test('is taken by every DSH from the oldest it works in, later ones too', () => 
 for (const [dsh, named] of [['0.3', (file) => file], ['0.4', (file) => file.path]]) test(`its own pages are shown from the program, and by DSH ${dsh} itself where there is none`, async (t) => {
   const it = library(t), places = [], given = [], tabs = [];
   it.put('读书/书单', '<p>book list</p>\n');
-  it.begun = true;
   execFileSync(process.execPath, [it.file('.program/notebook.mjs'), 'start']);
   for (let i = 0; i < 100 && !await fetch(`http://127.0.0.1:${it.port}/edit.js`).catch(() => null); i++) await new Promise((done) => setTimeout(done, 30));
 

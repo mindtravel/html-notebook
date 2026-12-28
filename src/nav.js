@@ -93,9 +93,12 @@
   if (!document.querySelector('{others}')) while (words.nextNode()) if (!words.currentNode.parentElement.closest('script,style,{verbatim}')) formulas.push(...[...words.currentNode.data.matchAll({formula})].map((it) => [words.currentNode, it]));
   // From the last one on, so that the places of those before it stay.
   const parts = formulas.reverse().map(([text, it]) => { const part = text.splitText(it.index); part.splitText(it[0].length); return part; });
+  const undrawn = t('The formulas are not drawn yet. ', '公式还没排版：');
   const draw = async () => {
-    const { drawn, looks } = parts.length ? await ask('draw', JSON.stringify(parts.map((it) => it.data))) : {};
-    if (!drawn) return;
+    if (!parts.length) return;
+    const { drawn, looks, says: why = closed } = await ask('draw', JSON.stringify(parts.map((it) => it.data)));
+    if (!drawn) { says.value = undrawn + why; return; }
+    if (says.value.startsWith(undrawn)) says.value = '';
     document.head.append(Object.assign(document.createElement('style'), { textContent: looks }));
     parts.splice(0).forEach((it, at) => { if (drawn[at]) it.replaceWith(document.createRange().createContextualFragment(drawn[at])); });
   };
@@ -142,7 +145,7 @@
         location.href = address(now.to);
         if (held) setTimeout(() => lead(now.to + '.html'), 300);
       }
-    } catch { until = Date.now() + 30_000; await again(); } finally { asking = false; }
+    } catch { until = Date.now() + 5_000; await again(); } finally { asking = false; }
   }, 1500);
   // It was loaded again with something left to say.
   if (history.state) { says.value = history.state; history.replaceState(null, ''); }

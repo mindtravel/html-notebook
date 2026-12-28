@@ -1,12 +1,14 @@
 // The program kept with the pages, by itself, as the hooks run it.
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import { check } from '../src/notebook.mjs';
 
 process.env.HTML_NOTEBOOK_LANG = 'en';
 const from = fileURLToPath(new URL('../src/', import.meta.url));
@@ -18,20 +20,29 @@ function library(t) {
   const file = (name) => path.join(root, name), port = ports++;
   fs.writeFileSync(file('.program/server.json'), JSON.stringify({ port, key: 'k' }));
   const page = (what, name = '', body = '', key = 'k') => fetch(`http://127.0.0.1:${port}/page?${new URLSearchParams({ key, do: what, page: name })}`, { method: 'POST', body }).then((it) => it.json());
-  // A conversation that begins has the program run in the background.
-  t.after(async () => { for (let i = 0; i < 20; i++) if (await page('quit').catch(() => null)) return; else if (!it.begun) return; else await new Promise((done) => setTimeout(done, 50)); });
-  const run = (args, input = '') => execFileSync(process.execPath, [file('.program/notebook.mjs'), ...args], { input, encoding: 'utf8' });
+  // Whatever was run here had the program run in the background.
+  t.after(async () => { for (let i = 0; i < 40 && it.begun; i++) if (await page('quit').catch(() => null)) return; else await wait(50); });
+  const run = (args, input = '') => { it.begun = true; return execFileSync(process.execPath, [file('.program/notebook.mjs'), ...args], { input, encoding: 'utf8' }); };
   const it = {
     root, file, run, port, page,
     put(name, says) { fs.mkdirSync(path.dirname(file(name)), { recursive: true }); fs.writeFileSync(file(name + '.html'), says); },
     move(name, to) { fs.mkdirSync(path.dirname(file(to)), { recursive: true }); fs.renameSync(file(name + '.html'), file(to + '.html')); },
     says: (name) => fs.readFileSync(file(name + '.html'), 'utf8').replace('\uFEFF', '').replace('<script src=".nav.js"></script>\n', ''),
-    hook(agent, event, id = 'a', input = 'cat > ~/html-notebook/x.html') { it.begun ||= event === 'SessionStart'; const said = run(['hook', agent], JSON.stringify({ hook_event_name: event, conversationId: id, tool_input: input })); return said && JSON.parse(said); },
+    hook(agent, event, id = 'a', input = 'cat > ~/html-notebook/x.html') { const said = run(['hook', agent], JSON.stringify({ hook_event_name: event, conversationId: id, tool_input: input })); return said && JSON.parse(said); },
     git: (...words) => execFileSync('git', ['-C', root, '-c', 'core.autocrlf=false', '-c', 'user.name=a', '-c', 'user.email=a@localhost', ...words], { encoding: 'utf8' }),
     keep() { this.git('add', '-A'); this.git('commit', '-qm', '快照'); },
   };
   t.after(() => fs.promises.rm(path.dirname(root), { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   return it;
+}
+const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+/** Until [what] is true, or gives something; what it gave last. */
+async function until(what) { let now; for (let i = 0; i < 100 && !(now = await what()); i++) await wait(50); return now; }
+/** How many programs run in the background for [it]. */
+function programs(it) {
+  const mark = path.basename(path.dirname(it.root)).slice(-6);
+  const all = process.platform === 'win32' ? execFileSync('powershell.exe', ['-NoProfile', '-Command', `(Get-CimInstance Win32_Process -Filter "Name='node.exe'").CommandLine`]) : execFileSync('ps', ['-A', '-o', 'args=']);
+  return all.toString().split('\n').filter((line) => line.includes(mark) && line.trim().endsWith(' serve')).length;
 }
 const context = (said) => said.hookSpecificOutput.additionalContext;
 const FINE = 'No problems.';
@@ -169,6 +180,47 @@ test('whoever else has the port keeps it, and the bars say the other one', async
   assert.notEqual(port, it.port);
   for (let i = 0; i < 50 && !fs.readFileSync(it.file('.nav.js'), 'utf8').includes(`})(${port}, `); i++) await new Promise((done) => setTimeout(done, 30));
   assert.ok(fs.readFileSync(it.file('.nav.js'), 'utf8').includes(`})(${port}, `));
+});
+
+test('whoever has checked finds the program running, only once, and nothing is left when it ends', async (t) => {
+  const it = library(t), runs = () => it.page('who').catch(() => null), gone = () => programs(it) === 0;
+  it.put('一', '<p>一</p>');
+  it.begun = true;
+  // Two agents at the same time.
+  await Promise.all([1, 2].map(() => promisify(execFile)(process.execPath, [it.file('.program/notebook.mjs')])));
+  assert.ok(await until(runs));
+  assert.ok(await until(() => programs(it) === 1));
+  it.run([]);
+  assert.equal(programs(it), 1);
+  await it.page('quit');
+  assert.ok(await until(gone));
+  // It ended in the middle of a conversation: a tool that has nothing to do with the pages leaves it so, one that wrote a page does not.
+  it.hook('claude', 'PostToolUse', 'a', 'ls /elsewhere');
+  await wait(300);
+  assert.ok(gone());
+  it.hook('claude', 'PostToolUse');
+  assert.ok(await until(runs));
+  await it.page('quit');
+  assert.ok(await until(gone));
+});
+
+test('in the sandbox of an agent it checks, starts nothing and changes nothing', async (t) => {
+  const it = library(t), settings = () => fs.readFileSync(it.file('.program/server.json'), 'utf8'), before = settings();
+  it.put('一', '<p>一</p>');
+  const sealed = `import { Server } from 'node:net'; const no = () => Object.assign(Error('no'), { code: 'EPERM' });
+    globalThis.fetch = async () => { throw Object.assign(Error('no'), { cause: no() }); };
+    if (LISTEN) Server.prototype.listen = function () { setImmediate(() => this.emit('error', no())); return this; };`;
+  const run = (listen, ...what) => execFileSync(process.execPath, ['--import', 'data:text/javascript,' + encodeURIComponent(sealed.replace('LISTEN', listen)), it.file('.program/notebook.mjs'), ...what], { encoding: 'utf8', timeout: 20_000 });
+  assert.equal(run(false), FINE);
+  assert.equal(run(true), FINE);
+  assert.equal(run(true, 'serve'), '');
+  await wait(300);
+  assert.equal(programs(it), 0);
+  assert.equal(settings(), before);
+  // Version 0.3.0 left this behind there, and never ran again.
+  fs.writeFileSync(it.file('.program/server.json'), '{"port":false,"key":"k"}');
+  check(it.root);
+  assert.deepEqual(JSON.parse(settings()), { port: 8918, key: 'k' });
 });
 
 test('an app that runs it as itself is not what runs in the background', { skip: process.platform === 'win32' }, async (t) => {

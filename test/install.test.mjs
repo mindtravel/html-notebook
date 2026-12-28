@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { check } from '../src/notebook.mjs';
 
 const cli = fileURLToPath(new URL('../bin/html-notebook.mjs', import.meta.url));
 function home(t, ...folders) {
@@ -85,16 +86,14 @@ test('all of it is in the language it was installed in, until another is asked f
   assert.throws(() => it.run('install', 'fr'));
 });
 
-test('the welcome page can be written in at once', async (t) => {
+test('the welcome page can be written in at once', (t) => {
   const it = home(t);
   fs.unlinkSync(it.file('html-notebook/.program/server.json'));
-  // Only the check, which writes the bar: the port of a first time may be in use here by a notebook of this computer.
-  await fs.promises.cp(new URL('../src', import.meta.url), it.file('html-notebook/.program'), { recursive: true });
+  // Only the check, which writes the bar, and nothing in the background: the port of a first time may be in use here by a notebook of this computer.
   fs.writeFileSync(it.file('html-notebook/Welcome.html'), '<p>x</p>');
-  execFileSync(process.execPath, [it.file('html-notebook/.program/notebook.mjs')], { env: it.env });
+  check(it.file('html-notebook'));
   const { port, key } = it.json('html-notebook/.program/server.json');
   assert.ok(port && key && fs.readFileSync(it.file('html-notebook/.nav.js'), 'utf8').includes(`})(${port}, '${key}', `));
-  await fs.promises.rm(it.file('html-notebook/.program'), { recursive: true });
 });
 
 test('pages that are there already get no welcome', (t) => {
