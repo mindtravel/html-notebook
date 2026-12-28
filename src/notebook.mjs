@@ -626,11 +626,12 @@ function findPaths(texts) {
 
 /** What only shows itself when it is opened. All else might do something, so that is left to the person. */
 const harmless = (file) => /^(image|audio|video)/.test(typeOf(file)) || /\.(html?|pdf|docx?|xlsx?|pptx?|csv|txt|md|json|zip)$/i.test(file);
-/** Opens [path], a file or a folder, as a double click on it would, or has it selected in its folder. */
+/** Opens [path], a file or a folder, as a double click on it would, or has it selected in its folder. Windows puts what a program in the background opens behind all else, but not what PowerShell does. */
 export function show(path, select = false) {
-  const [program, ...words] = process.platform === 'win32' ? ['explorer.exe', (select ? '/select,' : '') + `"${path}"`]
+  const windows = process.platform === 'win32';
+  const [program, ...words] = windows ? ['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', 'Start-Process explorer.exe $env:SHOW']
     : process.platform === 'darwin' ? ['open', ...select ? ['-R'] : [], path] : ['xdg-open', select ? dirname(path) : path];
-  spawn(program, words, { stdio: 'ignore', detached: true, windowsVerbatimArguments: true }).on('error', () => {}).unref();
+  spawn(program, words, { env: { ...process.env, SHOW: (select ? '/select,' : '') + `"${path}"` }, stdio: 'ignore', detached: !windows, windowsHide: true }).on('error', () => {}).unref();
 }
 /** Opens what a link on a page names, seen from [root]; answers what the bar is to say. */
 function showLinked(root, address) {
