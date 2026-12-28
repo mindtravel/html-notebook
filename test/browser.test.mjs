@@ -560,15 +560,15 @@ test('the welcome page leads through the first steps, one at a time, and is a pa
     assert.equal(await page.getByRole('button', {name: 'Contents'}).isVisible(), false);
     assert.equal((await page.locator('.film').boundingBox()).height, 0);
     await page.mouse.click(100, 200);
-    await page.clock.runFor(11000);
+    await page.clock.runFor(6000);
     assert.equal(await page.getByText('Next', {exact: true}).isVisible(), false);
     await page.clock.runFor(1000);
     await pointed('Next');
     await page.mouse.click(100, 200);
     await shows('One bar on top');
-    for (const [button, words] of [['Contents', 'Find any page'], ['Edit', 'Change any word'], ['Copy', 'Send it on']]) { await page.clock.runFor(button === 'Contents' ? 1500 : 3500); await pointed(button); await page.getByText(words).waitFor(); }
+    for (const [button, words] of [['Contents', 'Find any page'], ['Edit', 'Change any word'], ['Copy', 'Send it on']]) { await page.clock.runFor(button === 'Contents' ? 3500 : 2400); await pointed(button); await page.getByText(words).waitFor(); }
     assert.equal(await page.getByText('Next', {exact: true}).isVisible(), false);
-    await page.clock.runFor(2700);
+    await page.clock.runFor(2000);
     await pointed('Next');
     await page.mouse.click(100, 500);
     // The gap is filled where the pointer is; the file has what was typed and nothing of what the script did.
