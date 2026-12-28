@@ -175,6 +175,10 @@ test('an open page follows its file', async () => {
   const pages = await running({'工作/甲/一': '<h1>一</h1><textarea></textarea>' + '<p>很长</p>'.repeat(80), '工作/二': '<p>二</p>'});
   try {
     const page = await browser.newPage({viewport: {width: 800, height: 600}});
+    // Written again before the page has looked at its file for the first time.
+    await page.goto(pages.address('工作/二'));
+    await pages.put('工作/二', '<p>二，又写了一次</p>');
+    await page.getByText('又写了一次').waitFor({timeout: 6000});
     await page.goto(pages.address('工作/甲/一'));
     const settled = () => page.waitForTimeout(2200);
     await settled();
@@ -579,6 +583,24 @@ test('the welcome page turns with a click, and is a page like any other', async 
     await still.goto(pages.address('Welcome'));
     assert.equal(await still.locator('h1, h2').filter({visible: true}).count(), 8);
     await still.context().close();
+  } finally { await pages.close(); }
+});
+
+test('Contents has the pages that were written since the page was opened', async () => {
+  const pages = await running({'项目/一': '<p>一</p>'});
+  try {
+    const page = await browser.newPage();
+    await page.goto(pages.address('项目/一'));
+    await pages.put('项目/二', '<p>二</p>');
+    await pages.put('新的', '<p>新的</p>');
+    pages.check();
+    await page.getByRole('button', {name: 'Contents', exact: true}).click();
+    await page.getByRole('link', {name: '新的', exact: true}).waitFor();
+    assert.deepEqual(await page.getByRole('link').allTextContents(), ['一', '二', '新的']);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', {name: '项目', exact: true}).click();
+    await page.getByRole('link', {name: '二', exact: true}).click();
+    await page.getByText('二', {exact: true}).and(page.locator('p')).waitFor();
   } finally { await pages.close(); }
 });
 

@@ -1,14 +1,12 @@
 // The bar at the top of every page: the folders the page lies in, each opening what is in it, and the page to write in and to give away.
 // notebook.mjs puts this file, the same everywhere, into each folder with pages, and into each page the line that loads it.
 ((port, key, packed) => {
-  // Loaded once more only to say where the program listens now.
+  // Loaded once more only to say where the program listens now, and which pages there are.
   const known = Symbol.for('html-notebook');
-  if (window[known]) return window[known](port, key);
+  if (window[known]) return window[known](port, key, packed);
   let program = '';
-  (window[known] = (port, now) => { program = 'http://127.0.0.1:' + port + '/'; key = now; })(port, key);
+  (window[known] = (port, now, pages) => { program = 'http://127.0.0.1:' + port + '/'; key = now; if (pages !== packed) { packed = pages; fill(); } })(port, key, packed);
   const t = (en, zh) => '{zh}' === 'true' ? zh : en;
-  // A page is its name, a folder a list of its name and what is in it. Packed, so that a search for a word finds only pages.
-  const all = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(packed), (it) => it.charCodeAt(0))));
   const [, root, rest] = location.href.match(/^(.*\/{name}\/)([^?#]*)/);
   const here = decodeURIComponent(rest).replace(/\.html$/, '');
   const steps = here.split('/');
@@ -18,12 +16,17 @@
     ? `<a href="${safe(address(at + it))}"${at + it === here ? ' autofocus' : ''}>${safe(it)}</a>`
     : `<details${here.startsWith(at + it[0] + '/') ? ' open' : ''}><summary>${safe(it[0])}</summary>${list(it, at + it[0] + '/')}</details>`).join('');
 
-  let folder = all;
-  const path = steps.slice(0, -1).map((name, at) => {
-    folder = folder?.find((it) => Array.isArray(it) && it[0] === name);
-    return [name, folder ? list(folder, steps.slice(0, at + 1).join('/') + '/') : ''];
-  });
-  const opens = (name, inside, at, icon = '') => `<button${icon} popovertarget="p${at}">${safe(name)}</button><div popover id="p${at}">${inside}</div>`;
+  // A page is its name, a folder a list of its name and what is in it. Packed, so that a search for a word finds only pages.
+  const fill = () => {
+    let folder = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(packed), (it) => it.charCodeAt(0))));
+    ['', ...steps.slice(0, -1)].forEach((name, at) => {
+      if (at) folder = folder?.find((it) => Array.isArray(it) && it[0] === name);
+      const into = host.shadowRoot.getElementById('p' + at);
+      into.innerHTML = folder ? list(folder, steps.slice(0, at).map((it) => it + '/').join('')) : '';
+      if (into.matches(':popover-open')) into.querySelector('[autofocus]')?.focus();
+    });
+  };
+  const opens = (name, at, icon = '') => `<button${icon} popovertarget="p${at}">${safe(name)}</button><div popover id="p${at}"></div>`;
   // Each icon is drawn in the colour of the words beside it.
   const icons = Object.entries({
     '.menu::before': 'd="M2.5 4.25h11M2.5 8h11M2.5 11.75h6.5"',
@@ -61,10 +64,14 @@
     @media (prefers-reduced-motion: no-preference) { :popover-open { animation: open .14s ease-out; } @keyframes open { from { opacity: 0; translate: 0 -6px; } } }
     @media print { :host { display: none; } }
     ${icons}
-  </style><nav>${opens(t('Contents', '目录'), list(all, ''), 0, ' class="menu"')}<span>${path.map(([name, inside], at) => `<span style="order: ${path.length - at}">${opens(name, inside, at + 1)}/</span>`).join('')}</span><b>${safe(steps.at(-1))}</b
+  </style><nav>${opens(t('Contents', '目录'), 0, ' class="menu"')}<span>${steps.slice(0, -1).map((name, at) => `<span style="order: ${steps.length - at}">${opens(name, at + 1)}/</span>`).join('')}</span><b>${safe(steps.at(-1))}</b
   ><output></output><button class="edit" title="${t('Write in this page', '在这一页上直接改字')}">${t('Edit', '编辑')}</button><button class="copy" title="${t('This page as one HTML file', '这个页面，作为一个 HTML 文件')}">${t('Copy', '复制')}</button></nav>`;
-  // What a button opens lies below it.
-  host.shadowRoot.addEventListener('beforetoggle', ({ target }) => target.style.setProperty('--at', target.previousElementSibling.getBoundingClientRect().left + 'px'), true);
+  fill();
+  // What a button opens lies below it, and holds what was written since this page was opened, too.
+  host.shadowRoot.addEventListener('beforetoggle', ({ target, newState }) => {
+    target.style.setProperty('--at', target.previousElementSibling.getBoundingClientRect().left + 'px');
+    if (newState === 'open') again();
+  }, true);
   // A page that says nothing of how it looks is given a plain page.
   const looks = document.querySelector('style, link[rel=stylesheet]') ? '' : `{looks}`;
   document.head.insertAdjacentHTML('beforeend', looks);
@@ -175,7 +182,8 @@
     asking = true;
     try {
       const now = await fetch(`${program}page?${new URLSearchParams({ key, do: 'look', page: here })}`, { method: 'POST', body: JSON.stringify(seen) }).then((it) => it.json());
-      if (!seen.at) { if (now.at) { seen = now; draw(); find(); } }
+      // Written between being loaded and being looked at for the first time, it is another one already.
+      if (!seen.at) { if (now.at) { seen = now.at > performance.timeOrigin && now.at < Date.now() ? { ...now, at: 'loaded' } : now; draw(); find(); } }
       else if ((now.to || now.at && now.at !== seen.at) && !busy()) {
         until = Infinity;
         if (!now.to) return location.reload();

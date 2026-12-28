@@ -6,8 +6,10 @@
 - A path that stands in the words of a page can be clicked too, as long as something is there. The file stays as it is.
 - An agent is told when it links to a file or a folder that is not there.
 - A new notebook begins with a page that takes you through it, a step with each click: have your agent write things down and bring in what you have, find it, edit it, carry on in any agent, put it on GitHub. It opens by itself after installing.
+- Contents always has the pages that were written since the page was opened.
 - `node ~/html-notebook/.program/notebook.mjs copy "name of the page"` gives an agent what Copy gives you: the page as one file.
 - A copied page no longer says where on your computer the files it links to are.
+- Fixed: a page that was written while its tab was in the background, or twice within a second or two, could go on showing what it said before.
 
 ## 0.3.1 (2026-12-28)
 
