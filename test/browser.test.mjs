@@ -535,6 +535,53 @@ test('a page opened as a file is written in on the same page', async () => {
 });
 
 /** Whatever way a page is written, only what is typed changes in it. */
+test('the welcome page turns with a click, and is a page like any other', async () => {
+  const text = (await fs.readFile(new URL('../locale/welcome.html', import.meta.url), 'utf8')).replace(/\[\[(.*?)\|(.*?)\]\]/g, '$2').trimEnd(), end = 'paste it into a chat.</p>';
+  const pages = await running({Welcome: text});
+  try {
+    const page = await browser.newPage({viewport: {width: 900, height: 600}}), failures = [];
+    page.on('pageerror', failure => failures.push(failure.message));
+    await page.addInitScript(() => { navigator.clipboard.writeText = async words => { window.taken = words; }; });
+    const shows = async (title, where = page) => { await where.getByRole('heading', {name: title}).waitFor(); await where.locator('h1, h2').filter({visible: true}).nth(1).waitFor({state: 'hidden'}); };
+    const press = name => page.getByRole('button', {name, exact: true}).click();
+    await page.goto(pages.address('Welcome'));
+    await shows('Welcome to HTML Notebook');
+    await page.mouse.click(650, 300);
+    await shows('Have it written down');
+    assert.equal(await page.evaluate(() => document.body.getBoundingClientRect().left), 0, 'nothing is pushed aside');
+    // A sentence for the agent is taken along, and the page stays.
+    await page.getByText('Put what we just talked about').click();
+    await page.waitForFunction(() => window.taken === 'Put what we just talked about on a page in my notebook.');
+    await shows('Have it written down');
+    await page.keyboard.press('ArrowRight');
+    await shows('Bring in what you have');
+    await page.keyboard.press('ArrowLeft');
+    await shows('Have it written down');
+    await page.getByRole('link', {name: 'Share', exact: true}).click();
+    await shows('Give others an address');
+    assert.equal(await page.getByRole('link', {name: 'Next'}).count(), 0, 'nothing comes after it');
+    await page.reload();
+    await shows('Give others an address');
+    // Written in, it stays where one is, and keeps what was typed and nothing of what its script did.
+    const inside = page.frameLocator('iframe');
+    await press('Edit');
+    await shows('Give others an address', inside);
+    await inside.getByText('For just one person').click();
+    await page.keyboard.press('End');
+    await page.keyboard.type(' Done.');
+    await press('Done');
+    await page.waitForFunction(() => !document.querySelector('html > iframe'));
+    await shows('Give others an address');
+    assert.equal(await pages.says('Welcome'), text.replace(end, end.replace('</p>', ' Done.</p>')));
+    assert.deepEqual(failures, []);
+    // Without its script, as on paper, all of it is there at once.
+    const still = await browser.newContext({javaScriptEnabled: false}).then(it => it.newPage());
+    await still.goto(pages.address('Welcome'));
+    assert.equal(await still.locator('h1, h2').filter({visible: true}).count(), 8);
+    await still.context().close();
+  } finally { await pages.close(); }
+});
+
 test('the cursor is seen in whatever words it stands', async () => {
   const text = `<style>body{background:#111;color:#eee}h1{background:linear-gradient(red,blue);background-clip:text;-webkit-background-clip:text;color:transparent}h2{color:#fff;-webkit-text-fill-color:transparent}i{caret-color:transparent}</style>
 <h1>渐变标题</h1><h2>镂空</h2><p>普通</p><p><i>藏起来</i></p><svg width="200" height="60"><rect width="200" height="60" fill="#222"/><text x="10" y="30" fill="#ff0">图里的字</text></svg>`;

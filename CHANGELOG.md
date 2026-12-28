@@ -5,7 +5,7 @@
 - A link to a file or a folder on your computer opens the original in the program you use for it, whatever browser or app shows the page. While the mouse is on the link, the bar says where it leads. Programs and scripts are not run, only selected in their folder.
 - A path that stands in the words of a page can be clicked too, as long as something is there. The file stays as it is.
 - An agent is told when it links to a file or a folder that is not there.
-- A new notebook begins with a page that takes you through it: have your agent write things down, read them and carry on, put them on GitHub. It opens by itself after installing.
+- A new notebook begins with a page that takes you through it, a step with each click: have your agent write things down and bring in what you have, find it, edit it, carry on in any agent, put it on GitHub. It opens by itself after installing.
 - `node ~/html-notebook/.program/notebook.mjs copy "name of the page"` gives an agent what Copy gives you: the page as one file.
 - A copied page no longer says where on your computer the files it links to are.
 

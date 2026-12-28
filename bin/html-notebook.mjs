@@ -124,7 +124,8 @@ async function install() {
   mkdirSync(PROGRAM, { recursive: true });
   await cp(join(HERE, 'src'), PROGRAM, { recursive: true });
   writeFileSync(join(PROGRAM, 'server.json'), JSON.stringify({ ...before, language: LANGUAGE }));
-  if (empty) copyFileSync(join(HERE, 'locale', `welcome.${LANGUAGE}.html`), FIRST);
+  // Both languages are in it: [[中文|English]].
+  if (empty) writeFileSync(FIRST, readFileSync(join(HERE, 'locale', 'welcome.html'), 'utf8').replace(/\[\[(.*?)\|(.*?)\]\]/g, (_, zh, en) => t(en, zh)));
   run();
   run('start');
   console.log(t('Your notebook: ', '你的笔记本：') + ROOT);

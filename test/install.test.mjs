@@ -96,7 +96,9 @@ test('the first page says how to begin, in the language of the notebook, and is 
   for (const [language, name, says] of [['zh', '欢迎', /<h1>欢迎[^]*整理[^]*「目录」[^]*GitHub/], ['en', 'Welcome', /<h1>Welcome[^]*Contents[^]*GitHub/]]) {
     fs.rmSync(it.file('html-notebook/欢迎.html'), { force: true });
     assert.ok(it.run('install', language).trim().endsWith(`/${encodeURIComponent(name)}.html`));
-    assert.match(fs.readFileSync(it.file(`html-notebook/${name}.html`), 'utf8'), says);
+    const text = fs.readFileSync(it.file(`html-notebook/${name}.html`), 'utf8');
+    assert.match(text, says);
+    assert.doesNotMatch(text, /\[\[|\]\]/, 'one language, not both');
     assert.match(it.run('check'), language === 'zh' ? /没有问题/ : /No problems/);
   }
   assert.ok(!fs.existsSync(path.join(bin, 'opened')));
