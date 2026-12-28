@@ -4,7 +4,7 @@
 
 <h1>HTML Notebook</h1>
 
-<p><b>An HTML notebook for you and your agent. Find it, edit it in place, share it across agents.</b></p>
+<p><b>One bar on top turns plain HTML pages into a notebook you share with your agent.</b><br>Find it, edit it in place, carry on in any agent. Your workflow stays as it is.</p>
 
 <p>
   <a href="#get-started">Get started</a> ·
@@ -24,7 +24,7 @@
 
 </div>
 
-**All it adds to your pages is one bar at the top**: Contents, Edit, Copy. They still open in the browser or IDE you already use.
+The bar has three things: Contents, Edit, Copy. Pages still open in the browser or IDE you already use.
 
 Every page is kept in a folder on your computer, `~/html-notebook`: no account, no cloud. Each one is an ordinary `.html` file that opens in any browser.
 
