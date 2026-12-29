@@ -730,11 +730,16 @@ document.addEventListener('keydown', event => { if (!event.target.isContentEdita
     await page.mouse.move(box.x + 25, box.y + 40, {steps: 4});
     await page.mouse.up();
     assert.ok((await picked()).length > 0, 'words are picked by drawing over them');
+    await page.mouse.move(box.x + 10, box.y + 40);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 60, box.y + 90, {steps: 4});
+    await page.mouse.up();
+    assert.equal(await words.textContent(), '第一页 hello', 'and stay where they are, dragged by mistake');
     await inside.getByText('链接').click();
     await inside.locator('img').click();
     await inside.locator('img[data-picked]').waitFor();
     assert.deepEqual(await heard(), [], 'the page hears nothing');
-    assert.deepEqual(await inside.locator('body').evaluate(() => stopped.filter(it => !['mousedown', 'click'].includes(it))), []);
+    assert.deepEqual(await inside.locator('body').evaluate(() => stopped.filter(it => !['mousedown', 'click', 'dragstart'].includes(it))), []);
     assert.equal(await inside.getByText('第二页').isVisible(), false);
 
     // The second slide is reached by using the page, and written in.
@@ -808,5 +813,60 @@ test('nothing but what was typed changes, however the page is written', async ()
     assert.equal(await pages.says('picture'), '<p>a</p>\n<p>b</p>');
     assert.equal(await type('whole', '+Enter', 'new'), written.whole.replace('HERE</p>', 'HERE</p><p class="q">new</p>'));
     assert.equal(await type('loose', '+Enter', 'new'), written.loose.replace('HERE\n', 'HERE\n<li>new</li>'));
+  } finally { await pages.close(); }
+});
+
+test('keys that write leave the boxes alone, keys that move leave the words alone', async () => {
+  const css = '<style>.card,td{border:1px solid;background:#eee}h2{border-bottom:1px solid}code{background:#eee}</style><p>top</p>';
+  const card = '<div class="card">card</div>', table = '<table><tr><td>cell</td></tr></table>', two = {'text/plain': 'x\ny', 'text/html': '<p>x</p><p>y</p>'};
+  const drawing = label => `<figure><svg width="90" height="40"><rect width="9" height="9"></rect><text y="30">${label}</text></svg></figure>`;
+  // The page, where the cursor is, what is pressed, and the page then.
+  const cases = {
+    'a heading and its line do not come twice': ['<h2>onetwo</h2>', ['onetwo', 3], ['Enter'], '<h2>one</h2><p>two</p>'],
+    'in a box the line breaks, an arrow leads out': [card, ['card', 4], ['Enter', 'ArrowLeft', 'ArrowRight', 'a', 'ArrowRight', 'b'], '<div class="card">card<br>a</div><p>b</p>'],
+    'a line nobody wrote in is gone': [card + '<h2>end</h2>', ['card', 4], ['ArrowRight', 'ArrowRight'], card + '<h2>end</h2>'],
+    'one opens between a table and a heading': [table + '<h2>end</h2>', ['cell', 4], ['ArrowRight', 'a'], table + '<p>a</p><h2>end</h2>'],
+    'none opens at words with a ground of their own': ['<p>a <code>code</code></p><p>end</p>', ['code', 4], ['ArrowRight', 'b'], '<p>a <code>code</code></p><p>bend</p>'],
+    'nothing is pulled into a box': [card + '<p>end</p>', ['end', 0], ['Backspace'], card + '<p>end</p>'],
+    'nor out of it': ['<p>line</p>' + card, ['line', 2], [...Array(4).fill('Shift+ArrowRight'), 'Delete'], '<p>li</p><div class="card">ard</div>'],
+    'a label in a drawing is written anew': [drawing('ab'), ['ab', 2], ['Backspace', 'Backspace', 'Control+b', 'c'], drawing('c')],
+    'and its shapes stay': ['<p>line</p>' + drawing('ab'), ['line', 2], [...Array(4).fill('Shift+ArrowRight'), 'Delete'], '<p>li</p>' + drawing('b')],
+    'what is pasted leaves them alone too': ['<h2>onetwo</h2>' + card, ['onetwo', 3], [two, ['card', 2], two], '<h2>one</h2><p>x</p><p>ytwo</p><div class="card">cax<br>yrd</div>'],
+    'a line break in code is seen': ['<pre>one\ntwo</pre>', ['one\ntwo', 4], ['Backspace', 'Space'], '<pre>one two</pre>'],
+    'an item of a list keeps its order': ['<ul><li><p>onetwo</p><ul><li>below</li></ul></li></ul>', ['onetwo', 3], ['Enter'], '<ul><li><p>one</p><p>two</p><ul><li>below</li></ul></li></ul>'],
+  };
+  const pages = await running(Object.fromEntries(Object.entries(cases).map(([name, [html]]) => [name, css + html])));
+  try {
+    const page = await browser.newPage({viewport: {width: 800, height: 600}}), inside = page.frameLocator('iframe').locator('body');
+    for (const [name, [html, where, keys, then]] of Object.entries(cases)) {
+      await page.goto(pages.address(name));
+      await page.getByRole('button', {name: 'Edit', exact: true}).click();
+      await page.locator('output', {hasText: 'Editing'}).waitFor();
+      const seen = () => inside.evaluate(it => it.innerHTML), before = await seen();
+      const press = async key => {
+        if (typeof key === 'string') return page.keyboard.press(key);
+        await inside.evaluate((body, key) => {
+          const doc = body.ownerDocument, chosen = doc.getSelection();
+          if (Array.isArray(key)) {
+            const walker = doc.createTreeWalker(body, 4);
+            while (walker.nextNode()) if (walker.currentNode.data === key[0]) return chosen.collapse(walker.currentNode, key[1]);
+          }
+          const clipboardData = new DataTransfer();
+          for (const [type, text] of Object.entries(key)) clipboardData.setData(type, text);
+          chosen.anchorNode.parentElement.dispatchEvent(new ClipboardEvent('paste', {clipboardData, bubbles: true, cancelable: true}));
+        }, key);
+      };
+      for (const key of [where, ...keys]) await press(key);
+      const after = await seen();
+      for (let i = 0; i < 9; i++) await press('Control+z');
+      assert.equal(await seen(), before, name + ', taken back');
+      for (let i = 0; i < 9; i++) await press('Control+y');
+      if (html !== then) assert.equal(await seen(), after, name + ', and forth');
+      const loaded = html === then ? null : page.waitForEvent('load');
+      await page.keyboard.press('Escape');
+      await loaded;
+      await page.waitForFunction(() => !document.querySelector('html > iframe'));
+      assert.equal(await pages.says(name), css + then, name);
+    }
   } finally { await pages.close(); }
 });

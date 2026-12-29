@@ -8,6 +8,9 @@
 - A new notebook begins with a page that takes you through it. It starts as an ordinary web page; then the bar comes in and says what it is for. From there it is one thing at a time, with a pointer that shows where: fill a gap in a line, have your agent write the next one, have it write your first page, find that in Contents. What else there is, up to a backup and an address on GitHub, waits until you want it. The page opens by itself after installing.
 - Contents always has the pages that were written since the page was opened.
 - Every page has its bar, also one that you put into the folder yourself: with the next conversation, or as soon as you open Contents on any page.
+- Writing in a page changes its words and lines, never its boxes. Enter in a heading no longer makes a second one with the same line under it, a card does not come twice, and no words get into a card or out of it. Left and Right at the edge of a card, a table or a list open a line beside it, and so does a click there; when nothing is written in it, it is gone again. What is pasted or picked with the mouse keeps to the same, and nothing is dragged away by mistake.
+- A drawing stays whole when its labels are written in. Taking out the last letter of a label, or making it bold, used to break the drawing in the file.
+- Undo and Redo, while a page is written in, go back to the page as it was opened, to the letter, and forth again.
 - Links follow a page however it was moved: by you or by an agent, hundreds at once, or written anew in the same moment. A check that was ended before it was done is finished by the next one. Until now some of these links led nowhere, and nobody said so.
 - When a page is gone that others still link to, the agent is told which these are, and in which line.
 - A copy of a page is a page of its own; its links are left as they are.
