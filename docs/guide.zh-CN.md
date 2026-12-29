@@ -51,7 +51,7 @@
 node ~/html-notebook/.program/notebook.mjs copy 页面名
 ```
 
-想要一个谁都能打开的网址，把「欢迎」页「给网址」那一步的话发给 agent，它会放到 GitHub Pages 上。那里的内容是公开的。
+想要一个谁都能打开的网址，让 agent 把页面放到 GitHub Pages 上。那里的内容是公开的。
 
 ## 文件都是你的
 

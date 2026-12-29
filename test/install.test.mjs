@@ -93,7 +93,7 @@ test('the first page says how to begin, in the language of the notebook, and is 
   fs.writeFileSync(path.join(bin, 'xdg-open'), `#!/bin/sh\necho "$1" > '${bin}/opened'\n`, { mode: 0o755 });
   it.env.PATH = bin + path.delimiter + it.env.PATH;
   delete it.env.HTML_NOTEBOOK_LANG;
-  for (const [language, name, says] of [['zh', '欢迎', /<h1>欢迎[^]*整理[^]*「目录」[^]*GitHub/], ['en', 'Welcome', /<h1>Welcome[^]*Contents[^]*GitHub/]]) {
+  for (const [language, name, says] of [['zh', '欢迎', /<h1>HTML 笔记本[^]*整理[^]*目录栏/], ['en', 'Welcome', /<h1>HTML Notebook[^]*Bring in[^]*The bar at the top/]]) {
     fs.rmSync(it.file('html-notebook/欢迎.html'), { force: true });
     assert.ok(it.run('install', language).trim().endsWith(`/${encodeURIComponent(name)}.html`));
     const text = fs.readFileSync(it.file(`html-notebook/${name}.html`), 'utf8');

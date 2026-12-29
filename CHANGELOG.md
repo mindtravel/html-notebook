@@ -5,7 +5,7 @@
 - A link to a file or a folder on your computer opens the original in the program you use for it, whatever browser or app shows the page. While the mouse is on the link, the bar says where it leads. Programs and scripts are not run, only selected in their folder.
 - A path that stands in the words of a page can be clicked too, as long as something is there. The file stays as it is.
 - An agent is told when it links to a file or a folder that is not there.
-- A new notebook begins with a page that takes you through it. It starts as an ordinary web page; then the bar comes in and says what it is for. From there it is one thing at a time, with a pointer that shows where: fill a gap in a line, have your agent write the next one, have it write your first page, find that in Contents. What else there is, up to a backup and an address on GitHub, waits until you want it. The page opens by itself after installing.
+- The first page of a new notebook opens by itself after installing.
 - Contents always has the pages that were written since the page was opened.
 - Every page has its bar, also one that you put into the folder yourself: with the next conversation, or as soon as you open Contents on any page.
 - Writing in a page is two things now: changing words, and adding or taking out lines. Enter gives one more line that is the very same as the one the cursor is in, a heading, too: the dot, the box to tick, the size, but none of the words. Backspace in an empty line takes it out, and at the beginning of a line joins it to the one above. In a card or a cell of a table the new line is in the same box. What you type looks like the letter before it, and only behind a link it is plain.
