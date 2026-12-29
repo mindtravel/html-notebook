@@ -53,7 +53,7 @@
     output { max-width: 60%; padding: 4px 6px; color: var(--soft); font-size: 12px; line-height: 15px; text-align: right; white-space: normal; overflow-wrap: anywhere; }
     .done, .done:hover { background: #161616; color: #fff; }
     div { inset: 44px auto auto clamp(8px, var(--at), 100% - 328px); margin: 0; box-sizing: border-box; width: min(320px, 100% - 16px); max-height: min(75vh, 100% - 56px); padding: 6px; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--faint) transparent;
-      border: 1px solid var(--faint); border-radius: 12px; background: #fff; color: #161616; box-shadow: 0 12px 36px #0003, 0 2px 6px #0001; white-space: normal; }
+      border: 1px solid var(--faint); border-radius: 12px; background: #fff; color: #161616; box-shadow: 0 12px 36px #0003, 0 2px 6px #0001; white-space: normal; } div:empty { display: none; }
     a, summary { display: flex; gap: 6px; padding: 5px 8px; border-radius: 7px; color: inherit; text-decoration: none; overflow-wrap: anywhere; cursor: pointer; } a { padding-left: 28px; }
     summary::-webkit-details-marker { display: none; } summary::before, a::after, summary::after { margin-top: 2px; order: -1; }
     summary::before { width: 14px; order: -2; opacity: .5; } details[open] > summary::before { rotate: 90deg; } summary::after { background: #e0982e; } a::after { opacity: .45; }
@@ -87,7 +87,8 @@
     document.head.append(bar);
   });
   const reach = (what) => what().catch(() => again().then(what));
-  const ask = (what, body) => reach(() => fetch(`${program}page?${new URLSearchParams({ key, do: what, page: here })}`, { method: 'POST', body }).then((it) => it.json())).catch(() => ({ says: closed }));
+  const question = (what) => `${program}page?${new URLSearchParams({ key, do: what, page: here })}`;
+  const ask = (what, body) => reach(() => fetch(question(what), { method: 'POST', body }).then((it) => it.json())).catch(() => ({ says: closed }));
   // A formula is LaTeX in the file, where an agent and the person can change it. The program draws it.
   const formulas = [], words = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   if (!document.querySelector('{others}')) while (words.nextNode()) if (!words.currentNode.parentElement.closest('script,style,{verbatim}')) formulas.push(...[...words.currentNode.data.matchAll({formula})].map((it) => [words.currentNode, it]));
@@ -106,6 +107,21 @@
   copy.onclick = async () => { says.value = '…'; says.value = (await ask('copy')).says; };
   // One press at a time: the page is made ready for writing only once.
   button.onclick = () => { button.disabled = true; reach(() => import(program + 'edit.js')).then((it) => it.edit({ button, says, ask, t }), () => { says.value = closed; }).finally(() => { button.disabled = false; }); };
+  // What a link leads to may have been moved since this page was opened. The program knows where it is now: the browser waits for that, and then does with the link what it always does.
+  // It would wait for ever for a program that hangs: one that has not answered since a second is not asked, nor one that was not there just now.
+  let asked = 0, until = 0;
+  for (const kind of ['click', 'auxclick', 'contextmenu']) addEventListener(kind, (event) => {
+    const link = event.composedPath()[0].closest?.('a[href]'), to = `${link?.href ?? ''}`.replace(/^[a-z]:[\\/]/i, 'file:///$&'), { search, hash } = link ?? {};
+    if (Date.now() < until || asked && Date.now() > asked + 1_000 || to.split('#')[0] === location.href.split('#')[0] || !['file:', location.origin + '/'].some((it) => to.startsWith(it))) return;
+    try {
+      const request = new XMLHttpRequest();
+      request.open('POST', question('follow'), false);
+      request.send(to.startsWith(root) ? '../'.repeat(steps.length - 1) + to.slice(root.length) : link.getAttribute('href'));
+      const answer = JSON.parse(request.responseText);
+      if (answer.to) link.href = new URL(answer.to, root) + search + hash;
+      if (answer.to === null && kind !== 'contextmenu') { event.preventDefault(); says.value = answer.says; }
+    } catch { /* The program does not run: then as it was written. */ }
+  }, true);
   // Orca's browser leads from a file no further than the folder of the first one its tab had. The program has Orca take the tab there, by way
   // of the entry in the root, and from then on it goes everywhere. The mark tells it which tab this is.
   const lead = async (to) => {
@@ -173,12 +189,12 @@
   // What is on the screen is the file: written anew it is loaded again, moved it is followed. Not while the person is doing something with it.
   const busy = () => button.className !== 'edit' || button.disabled || host.shadowRoot.querySelector(':popover-open') || !getSelection().isCollapsed
     || document.activeElement?.matches('input, textarea, select, iframe, [contenteditable]') || [...document.querySelectorAll('audio, video')].some((it) => !it.paused);
-  let seen = {}, asking = false, until = 0;
+  let seen = {};
   setInterval(async () => {
-    if (document.hidden || asking || Date.now() < until) return;
-    asking = true;
+    if (document.hidden || asked || Date.now() < until) return;
+    asked = Date.now();
     try {
-      const now = await fetch(`${program}page?${new URLSearchParams({ key, do: 'look', page: here })}`, { method: 'POST', body: JSON.stringify(seen) }).then((it) => it.json());
+      const now = await fetch(question('look'), { method: 'POST', body: JSON.stringify(seen) }).then((it) => it.json());
       // Written between being loaded and being looked at for the first time, it is another one already.
       if (!seen.at) { if (now.at) { seen = now.at > performance.timeOrigin && now.at < Date.now() ? { ...now, at: 'loaded' } : now; draw(); find(); } }
       else if ((now.to || now.at && now.at !== seen.at) && !busy()) {
@@ -187,7 +203,7 @@
         location.href = address(now.to);
         if (held) setTimeout(() => lead(now.to + '.html'), 300);
       }
-    } catch { until = Date.now() + 5_000; await again(); } finally { asking = false; }
+    } catch { until = Date.now() + 5_000; await again(); } finally { asked = 0; }
   }, 1500);
   // It was loaded again with something left to say.
   if (history.state) { says.value = history.state; history.replaceState(null, ''); }

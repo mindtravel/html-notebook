@@ -18,8 +18,9 @@
 - Undo and Redo, while a page is written in, go back to the page as it was opened, to the letter, and forth again.
 - Pages can share their looks. A page names one in the folder `Templates` and has the looks of that page, also when they change and when it is copied. With a template called `Default`, pages without a style are given it. Without one, nothing is added to any page.
 - A page without a style is shown as the browser shows it. Until now the bar gave it a font, a width and lines in its tables.
-- Links follow a page however it was moved: by you or by an agent, hundreds at once, or written anew in the same moment. A check that was ended before it was done is finished by the next one. Until now some of these links led nowhere, and nobody said so.
-- When a page is gone that others still link to, the agent is told which these are, and in which line.
+- Links follow what they lead to, a page, a file or a folder, however it was moved: by you or by an agent, hundreds at once, into `Trash`, or written anew in the same moment. So do the links on a page that is moved itself. On Windows that goes for files and folders outside of the notebook, too. Neither you nor the agent has to do anything about it, and nothing is added to the pages. Until now some of these links led nowhere.
+- What was moved a moment ago, or since the page was opened, is found when you click the link. When it is nowhere any more, the bar says so.
+- A check that was ended before it was done is finished by the next one.
 - A copy of a page is a page of its own; its links are left as they are.
 - A check takes a tenth of a second in a notebook of 600 pages, where it took one and a half, and moving 350 pages takes one and a half seconds instead of minutes.
 - `node ~/html-notebook/.program/notebook.mjs copy "name of the page"` gives an agent what Copy gives you: the page as one file.

@@ -17,7 +17,7 @@ Travel/Lisbon.html:20  map.png is not beside the page
 Just fix this file.
 ```
 
-When pages are moved or renamed, the links between them are corrected.
+When a page, a file or a folder is moved or renamed, the links to it follow, and so do the links on a page that is moved itself. On Windows that goes for files outside of the notebook, too.
 
 ## What you can change in a page yourself
 

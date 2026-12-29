@@ -1,5 +1,5 @@
 // HTML Notebook: every page is an HTML file in one folder. This says what is wrong with a page as a compiler would, keeps the bar of
-// folders at the top of each, puts the looks of a template beside the pages that name it, and has links follow pages that were moved.
+// folders at the top of each, puts the looks of a template beside the pages that name it, and has links follow whatever was moved.
 // The hooks of every agent on this computer run the one copy in `.program` of that folder. It needs Node and git and nothing else; what
 // a page said before is what git has of it.
 // In the background (`start`) it does for a page in the browser what only a program can: write its file, put it on the clipboard, open
@@ -11,7 +11,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameS
 import http from 'node:http';
 import { createRequire } from 'node:module';
 import { homedir, tmpdir, userInfo } from 'node:os';
-import { basename, dirname, extname, join, posix, resolve, sep } from 'node:path';
+import { basename, dirname, extname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const HERE = dirname(realpathSync(fileURLToPath(import.meta.url)));
@@ -252,7 +252,7 @@ function flaws(directory, source, links = []) {
   if (!found.length && !/<(?:html|body)\b/i.test(source)) found.push(...problems(`<html><body>\n${source}\n</body></html>`).slice(0, 1).map((it) => ({ ...it, line: 0 })));
   return marked(source, found);
 }
-const report = (place, found, end) => found.map((it) => `${place}.html${it.line ? ':' + it.line : ''}  ${it.says}`).join('\n') + (end ? '\n' + end : '');
+const report = (path, found, end) => found.map((it) => `${path}${it.line ? ':' + it.line : ''}  ${it.says}`).join('\n') + (end ? '\n' + end : '');
 
 // ---- the files ----
 
@@ -271,11 +271,11 @@ function replace(file, words, then = () => {}) {
   writeFileSync(next, words);
   try { const said = then(next); renameSync(next, file); return said; } finally { remove(next); }
 }
-/** Which file it is, when it was written and how long it is. A file keeps its number wherever it is moved. Except on Windows, another may get that later, so when it was made belongs to it; where that is not
- * said, as in WSL, there is none. Windows itself gives a file that takes the name of another one the time that one was made. */
+/** Which file or folder it is, when it was written and how long it is. It keeps its number wherever it is moved on its drive. Except on Windows, another may get that later, so when it was made belongs to it; where
+ * that is not said, as in WSL, there is none. Windows itself gives a file that takes the name of another one the time that one was made. */
 function stateOf(file) {
-  const it = statSync(file, { bigint: true }), id = process.platform === 'win32' ? it.ino : it.birthtimeNs && `${it.ino} ${it.birthtimeNs}`;
-  return { id: id ? `${id}` : '', at: `${it.mtimeNs}`, size: `${it.size}` };
+  const it = statSync(file, { bigint: true });
+  return { id: process.platform === 'win32' ? `${it.dev} ${it.ino}` : it.birthtimeNs ? `${it.ino} ${it.birthtimeNs}` : '', at: `${it.mtimeNs}`, size: `${it.size}` };
 }
 /** Writes a page with the bar's line at its end, and says its state. When it was written stays, for nobody wrote it anew. */
 function write(file, words) {
@@ -284,31 +284,33 @@ function write(file, words) {
   return replace(file, '\uFEFF' + words + LINE + '\n', (next) => { utimesSync(next, atime, mtime); return stateOf(next); });
 }
 
+/** The pages by their paths, those thrown away among them; the folders that have a bar, the looks that lie there, and what else there is. */
 function findPages(root) {
-  const pages = new Map(), bars = new Set(), looks = [];
+  const pages = new Map(), bars = new Set(), looks = [], others = [];
   const into = (folder) => {
     for (const it of readdirSync(join(root, folder), { withFileTypes: true })) {
       const path = folder ? folder + '/' + it.name : it.name;
-      if (it.isDirectory()) { if (!it.name.startsWith('.') && !it.name.endsWith(FILES) && !inTrash(path)) into(path); }
-      else if (it.name === BAR) bars.add(folder);
+      if (it.name === BAR) bars.add(folder);
       else if (LOOK.test(it.name)) looks.push(path);
-      else if (it.name.endsWith('.html') && !it.name.startsWith('.')) pages.set(path.slice(0, -5), join(root, path));
+      else if (it.name.startsWith('.')) continue;
+      else if (it.name.endsWith('.html') && !it.isDirectory()) pages.set(path, join(root, path));
+      else { others.push(path); if (it.isDirectory() && !it.name.endsWith(FILES)) into(path); }
     }
   };
   into('');
-  return { pages: new Map([...pages].sort(([a], [b]) => a < b ? -1 : 1)), bars, looks };
+  return { pages: new Map([...pages].sort(([a], [b]) => a < b ? -1 : 1)), bars, looks, others };
 }
 
 /** Puts the bar of folders into [root] and beside every page, the same everywhere: a browser may let a page have only what lies in its own folder. */
 function writeBars(root, { pages, bars }) {
-  const names = [...pages.keys()];
+  const names = [...pages.keys()].filter((it) => !inTrash(it)).map((it) => it.slice(0, -5));
   // A folder is a list of its name and what is in it, a page its name.
   const nested = (folder, all) => [folder, ...[...group(all.filter((it) => it.includes('/')), (it) => it.split('/')[0])].map(([name, some]) => nested(name, some.map((it) => it.slice(name.length + 1)))), ...all.filter((it) => !it.includes('/'))];
   const host = setPort(root);
   const code = '\uFEFF' + readFileSync(join(HERE, 'nav.js'), 'utf8').replaceAll('{name}', () => basename(root).replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')).replaceAll('{port}', host.port).replaceAll('{key}', host.key).replaceAll('{zh}', zh)
     .replaceAll('{formula}', () => FORMULA).replaceAll('{verbatim}', VERBATIM.join()).replaceAll('{others}', OTHERS.map((it) => `script[src*=${it} i]`).join())
     .replaceAll('{pages}', Buffer.from(JSON.stringify(nested('', names))).toString('base64'));
-  const folders = new Set(names.filter((it) => it.includes('/')).map((it) => it.slice(0, it.lastIndexOf('/'))));
+  const folders = new Set([...pages.keys()].filter((it) => it.includes('/')).map((it) => posix.dirname(it)));
   for (const it of bars) if (it && !folders.has(it)) quietly(() => { unlinkSync(join(root, it, BAR)); tidy(root, join(root, it)); });
   const entry = readFileSync(join(HERE, 'open.html'), 'utf8');
   if (quietly(() => readFileSync(join(root, ENTRY), 'utf8'), '') !== entry) quietly(() => replace(join(root, ENTRY), entry));
@@ -327,7 +329,7 @@ function tidy(root, folder) {
 /** The file beside a page that has the looks of the template it names: a browser may let a page have only what lies in its own folder. */
 const lookOf = (name) => `.${name}.css`, LOOK = /^\.([^/\\]+)\.css$/;
 /** Its first line, by which it is known to be made here. */
-const madeFrom = (place) => `/* ${t('Made from', '来自')} ${place}.html${t('. Change it there.', '，要改就改那一页')} */\n`, MADE = /^\uFEFF?\/\*[^\n]*(?:Templates|模板)\/[^\n]*\.html[^\n]*\*\/\n/;
+const madeFrom = (path) => `/* ${t('Made from', '来自')} ${path}${t('. Change it there.', '，要改就改那一页')} */\n`, MADE = /^\uFEFF?\/\*[^\n]*(?:Templates|模板)\/[^\n]*\.html[^\n]*\*\/\n/;
 /** What can only stand before that in a page. */
 const START = /^(?:\s*(?:<!--[^]*?-->|<[!?][^>]*>|<(?:html|head)\b(?:"[^"]*"|'[^']*'|[^'">])*>))*/i;
 
@@ -337,9 +339,9 @@ function templatesOf({ all }) {
   return styles.length ? styles.flatMap((it) => LOOK.exec(relativePath(it.attributes.href ?? ''))?.[1] ?? []) : null;
 }
 /** The looks of each template: what is in the style of a page in the folder of templates, with the pictures that names. */
-const readTemplates = (pages) => new Map([...pages].filter(([place]) => TEMPLATES.includes(posix.dirname(place))).flatMap(([place, file]) => {
+const readTemplates = (pages) => new Map([...pages].filter(([path]) => TEMPLATES.includes(posix.dirname(path))).flatMap(([path, file]) => {
   const css = quietly(() => parse(read(file)).all.filter((it) => it.name === 'style').map((it) => it.inside.join('').trim()).join('\n'));
-  return css ? [[posix.basename(place), '\uFEFF' + madeFrom(place) + withPictures(dirname(file), css) + '\n']] : [];
+  return css ? [[posix.basename(path, '.html'), '\uFEFF' + madeFrom(path) + withPictures(dirname(file), css) + '\n']] : [];
 }));
 /** [source] with the looks of the template [name], unless it says by itself how it looks. Without a doctype a browser lays it out as it did in 1998, but not while it is written in. */
 const withLooks = (source, name) => !name || templatesOf(parse(source)) ? source
@@ -374,7 +376,7 @@ function snapshot(root) {
   });
 }
 
-// ---- what is remembered of the pages ----
+// ---- what is remembered ----
 
 /** Every three words of a page that follow one another, as numbers; three signs of Chinese, which has no spaces to tell words by. */
 function phrases(source) {
@@ -392,17 +394,17 @@ function gist(directory, source) {
   return { text: hash(source), some: [...Uint32Array.from(phrases(source)).sort().slice(0, 40)], looks: templatesOf(page), links, had: flaws(directory, source, links).map(({ kind, on }) => ({ kind, on })) };
 }
 
-const MEMORY = 'pages.json';
-/** What the last check knew of each page, by its place: its state, its gist, and `since` when it is known. Without `at` it has to be written, or read again. One that is not right has in `known` what it was before
- * that. One that came from elsewhere has in `from` where it was, and in `meant` where its links led there, until they lead there again. One that is `gone` is kept for a week, and as long as anything links to it;
- * `to` is where it went.
+const MEMORY = 'places.json';
+/** What the last check knew, by its place, the path from the root. Of a page: its state, its gist, and `since` when it is known. Without `at` it has to be written, or read again. One that is not right has in `known` what
+ * it was before that. One that was moved has in `from` where it was, the last place first, and in `old` the links it had at the earliest of these, until its links are put right. Of all else that links lead to: its state.
+ * What is `gone` is kept for a week, and as long as anything links to it; `to` is where it is now.
  * The first check goes by the last snapshot; null when there is none. */
 function recall(root) {
   const kept = quietly(() => JSON.parse(readFileSync(join(root, PROGRAM, MEMORY), 'utf8')));
   if (kept) return new Map(Object.entries(kept));
   if (!existsSync(join(root, '.git'))) return null;
   return quietly(() => {
-    const rows = git(root, ['ls-tree', '-r', '-z', 'HEAD']).toString().split('\0').map((it) => /^\d+ blob (\w+)\t(.*)\.html$/s.exec(it)).filter((it) => it && !inTrash(it[2]) && !it[2].includes(FILES + '/') && !/(^|\/)\./.test(it[2]));
+    const rows = git(root, ['ls-tree', '-r', '-z', 'HEAD']).toString().split('\0').map((it) => /^\d+ blob (\w+)\t(.*\.html)$/s.exec(it)).filter((it) => it && !it[2].includes(FILES + '/') && !/(^|\/)\./.test(it[2]));
     const all = git(root, ['cat-file', '--batch'], rows.map((it) => it[1] + '\n').join('')), was = new Map();
     let at = 0;
     for (const [, , place] of rows) {
@@ -414,12 +416,14 @@ function recall(root) {
   }, null);
 }
 
+/** Whether it is still in the state in which it was [seen]. */
+const unchanged = (seen, state) => !!seen && !!state && seen.at === state.at && seen.size === state.size && (seen.id === state.id || !state.id);
 /** Each of the [pages] as it is [now]; only one that is not in the state it [was] is read. */
 function takeStock(pages, was, states, time) {
   const now = new Map();
   for (const [place, file] of pages) {
     const seen = was?.get(place), state = states.get(place);
-    if (state && !(seen && !seen.gone && seen.looks !== undefined && seen.at === state.at && seen.size === state.size && (seen.id === state.id || !state.id))) quietly(() => {
+    if (state && !(unchanged(seen, state) && !seen.gone && seen.looks !== undefined)) quietly(() => {
       const bytes = readFileSync(file), source = withoutBar(bytes), text = hash(source);
       if (!source.trim()) return;
       // Where one was gone, only the same one is known again.
@@ -434,97 +438,175 @@ function takeStock(pages, was, states, time) {
 
 // ---- links follow what was moved ----
 
+// A link writes a place, but means what is there. The system gives each file and folder a number that stays with it wherever it is moved. Which one was at which place is remembered of every page, and of all else that
+// links lead to. So whatever was moved, what a link leads to, the page it stands on or a folder around either, one rule puts it right: it leads from where the page is now to where the other is now. Where
+// something new has taken the place, the link stays with the place. Nobody is told, and a page has nothing in it but plain addresses.
+
+/** The place that [address] names on the page at [place]: its path from the root, or a whole one on another drive; null for the web. */
+const named = (root, place, address) => { const path = onThisComputer(dirname(join(root, place)), address); return path && (relative(root, path).split(sep).join('/') || '.'); };
+/** The way from the page at [place] to what is at [to], written as [address] was. */
+function addressOf(root, place, to, address) {
+  const file = resolve(root, to), way = relative(dirname(join(root, place)), file), [, slash, rest = ''] = /^[^?#]*?([\\/]?)([?#].*)?$/s.exec(address.trim());
+  const path = isLocal(address) || isAbsolute(way) ? 'file://' + file.replace(DRIVE, '/$&') : way || '.';
+  return path.split(sep).join('/').replaceAll('%', '%25').replaceAll(' ', '%20').replaceAll('#', '%23').replaceAll('?', '%3F') + (slash && '/') + rest;
+}
+
+const outside = (place) => /^(\.\.(\/|$)|\/|[a-z]:)/i.test(place), drives = new Map();
+/** What a program of Windows itself answers. */
+const askWindows = (name, words) => { const folder = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32'); return execFileSync(join(folder, name), words, { cwd: folder, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true, windowsVerbatimArguments: true, timeout: 8000 }).toString(); };
+/** Whether it can be told what is at [place]. Outside of the notebook that is of use only on Windows, which finds a file by its number, and on its own drives: one on another computer would have everybody wait. */
+function near(place) {
+  if (!outside(place)) return true;
+  if (process.platform !== 'win32' || place.startsWith('/')) return false;
+  const drive = place.slice(0, 2);
+  if (drive !== '..' && !drives.has(drive)) drives.set(drive, quietly(() => !!askWindows('mountvol.exe', [drive, '/L']), false));
+  return drive === '..' || drives.get(drive);
+}
+const stateAt = (root, place) => quietly(() => stateOf(resolve(root, place)), null);
+/** Where Windows has [some] things now that were on this [drive], by their numbers. What was deleted is nowhere, also when it is in Windows' own bin. */
+function askNumbers(root, drive, some) {
+  const all = [];
+  for (let at = 0; at < some.length; at += 300) {
+    const numbers = some.slice(at, at + 300).map((it) => '0x' + BigInt(it.id.split(' ')[1]).toString(16).padStart(16, '0')).join(' ');
+    // It is asked for one at a time, answers in the letters of its own language unless told otherwise, and fails for one that was deleted.
+    const said = quietly(() => askWindows('cmd.exe', ['/d', '/c', `"chcp 65001>nul & (for %i in (${numbers}) do @fsutil file queryFileNameById ${drive}\\ %i) & exit 0"`]), '');
+    all.push(...[...said.matchAll(/\\\\\?\\([^\r\n]+)/g)].map((it) => it[1]).filter((it) => !/^.:\\\$Recycle\.Bin\\/i.test(it)));
+  }
+  return all.map((path) => relative(root, path).split(sep).join('/')).map((place) => [place, stateAt(root, place)]).filter(([, it]) => it);
+}
+
 const sameFile = (a, b) => a.id && a.id === b.id;
-/** Where [address] leads from the page at [place], seen from the root; null when it is not one of its own folder's. */
-const leadsTo = (place, address) => { const name = relativePath(address); return name && posix.normalize(posix.join(posix.dirname(place), name)); };
-const best = (list, score) => list.map((it) => [it, score(it)]).reduce((a, b) => b[1] > a[1] ? b : a, [null, 0]);
+/** The one of [list] with the highest score, if any has one. */
+const best = (list, score) => list.map((it) => [it, score(it)]).reduce((a, b) => b[1] > a[1] ? b : a, [undefined, 0])[0];
 /** How much of what a page said, [some] of its phrases, is among [all] of another. */
 const share = ({ some = [] }, all) => some.filter((one) => all.has(one)).length / some.length;
-/** Where each of the pages [lost] is [now]: the same file, or one that says the same; or the one new since yesterday that says most of what it said, unless it was thrown away. */
-function findMoved(root, pages, lost, now) {
-  const found = new Map(), all = [...now].filter(([, it]) => !it.gone), young = (it) => Date.now() - it.since < DAY;
-  const ending = (a, b) => { let same = 0; while (same < a.length && a.at(-1 - same) === b.at(-1 - same)) same++; return same; };
+/** Whether the page [here] is the one that was there, maybe with something written in it. */
+const samePage = (here, it) => here.text === it.text || sameFile(here, it) || share(it, new Set(here.some)) > 0.3;
+const ending = (a, b) => { let same = 0; while (same < a.length && a.at(-1 - same) === b.at(-1 - same)) same++; return same; };
+
+/** Brings what [was] known up to date with the pages there are [now] and all the [others]: where each thing is that is not where it was, and of each page that came from elsewhere, from where. */
+function trace(root, others, was, now, time) {
+  const pages = [...now], numbers = new Map(pages.map(([place, it]) => [it.id, place])), lost = [], found = new Map(), said = new Map();
+  for (const [place, it] of was) {
+    const page = now.get(place), here = page || it.text ? null : near(place) ? stateAt(root, place) : it;
+    if (here) now.set(place, { ...here, id: here.id || it.id });
+    // A page may be gone though there is one in its place, which is new here then.
+    else if (!page || it.text && !it.gone && (it.id && numbers.has(it.id) ? numbers.get(it.id) !== place : !samePage(page, it))) { lost.push([place, it]); if (page) page.since = time; }
+  }
+  /** How like the page [one] now at [other] is to [it] that was at [place]: it says the same, or most of it; nothing when it is another one. */
+  const like = ([place, it], [other, one]) => {
+    if (it.text !== one.text && !said.has(other)) said.set(other, phrases(quietly(() => read(join(root, other)), '')));
+    const much = it.text === one.text ? 5 : share(it, said.get(other));
+    return much > 0.5 ? much + Math.min(ending(place, other), 50) / 100 : 0;
+  };
+  /** Has each of those not [found] yet that are [meant] be the one of [all] with the highest score. */
+  const search = (meant, all, score) => {
+    const left = lost.filter(([place, it]) => !it.to && !found.has(place) && meant(it, now.has(place))), there = left.length ? all(left) : [];
+    for (const one of left) { const to = best(there, (other) => score(one, other)); if (to) found.set(one[0], to[0]); }
+  };
+  const same = ([, it], [, one]) => sameFile(it, one) ? 1 : 0;
+  // What was found nowhere once is deleted, unless a page is written again.
+  const fresh = (it, taken) => !taken && (it.text ? !it.gone : it.at);
+  let files; const elsewhere = () => files ??= others.map((place) => [place, stateAt(root, place)]).filter(([, one]) => one);
+  // By its number: among the pages, among all else in the notebook, and on Windows wherever it is.
+  search(() => true, () => pages, same);
+  search(fresh, elsewhere, same);
+  if (process.platform === 'win32') search((it, taken) => it.id && fresh(it, taken), (left) => {
+    // Of the pages, those that any link leads to.
+    const linked = new Set(left.some(([, it]) => it.text) ? [...was].flatMap(([place, it]) => (it.links ?? []).map((address) => named(root, place, address))) : []);
+    return [...group(left.filter(([place, it]) => !it.text || linked.has(place)), ([place]) => DRIVE.test(place) ? place.slice(0, 2) : resolve(root).slice(0, 2))].flatMap(([drive, some]) => askNumbers(root, drive, some.map(([, it]) => it)));
+  }, same);
+  // Copied there and removed here, or written anew and moved at once, it has another number.
+  search((it, taken) => !it.text && fresh(it, taken), elsewhere, ([place, it], [other, one]) => Math.abs(one.at - it.at) < 1e6 && one.size === it.size && basename(place) === basename(other) ? 1 : 0);
+  search((it) => it.text, (left) => {
+    // A page may have been written elsewhere first, and taken away here only later that day.
+    const taken = new Set(found.values()), since = left.some(([place, it]) => !it.gone && !now.has(place)) ? time - DAY : time;
+    return pages.filter(([place, it]) => it.since >= since && !taken.has(place));
+  }, (one, other) => { const much = like(one, other); return much && much + (other[1].since === time ? 5 : 0); });
   for (const [place, it] of lost) {
-    const [to] = best(all.filter(([, one]) => sameFile(one, it) || one.text === it.text), ([other, one]) => (sameFile(one, it) ? 1e6 : 0) + (young(one) ? 1e3 : 1) + ending(place, other));
-    if (to) found.set(place, to[0]);
+    const gone = it.gone ?? time, to = found.get(place);
+    // Where the system has numbers, a file that is not found is deleted.
+    if (!now.has(place)) now.set(place, to ? { gone, to } : it.to || it.text || !stateOf(root).id ? { ...it, gone } : { gone });
   }
-  const left = lost.filter(([place]) => !found.has(place)), taken = new Set(found.values());
-  const fresh = left.length ? all.filter(([place, it]) => young(it) && !taken.has(place)).map(([place]) => [place, phrases(read(pages.get(place)))]) : [];
-  const thrown = fresh.length ? TRASH.flatMap((it) => quietly(() => [...findPages(join(root, it)).pages.values()], [])).map((file) => ({ file, ...stateOf(file) })) : [];
-  for (const [place, it] of fresh.length ? left : []) {
-    if (thrown.some((one) => sameFile(one, it) || one.size === it.size && hash(read(one.file)) === it.text)) continue;
-    const [to, much] = best(fresh, ([, all]) => share(it, all));
-    if (much > 0.5) found.set(place, to[0]);
+
+  /** Whether what was at [old] is not there any more, but may be what is at [place]. */
+  const moved = ([old, it], place) => { const here = now.get(old); return found.has(old) ? found.get(old) === place : !here?.text || !!here.gone || !samePage(here, it); };
+  const known = [...was].filter(([, it]) => it.text);
+  for (const [place, it] of pages) {
+    const before = was.get(place) ?? {};
+    if (sameFile(before, it)) continue;
+    const from = known.find(([, one]) => sameFile(one, it)) ?? (before.text === it.text ? null : best(known, (one) => {
+      if (one[0] === place) return samePage(it, one[1]) ? 8 : 0;
+      const much = like(one, [place, it]);
+      return much && much + (!moved(one, place) ? 0 : one[1].gone ? 4 : 5);
+    }));
+    if (!from || from[0] === place) continue;
+    const [old, one] = from;
+    it.from = [old, ...one.from ?? []];
+    // A copy is a page of its own: only what leads nowhere from here is read as it was there.
+    if (!moved(from, place)) { it.old = []; continue; }
+    it.old = one.old ?? one.links;
+    it.known = one.known ?? { links: one.links, had: one.had };
+    it.since = Math.min(it.since, one.since);
+    found.set(old, place);
   }
-  return found;
+  for (const [place, it] of lost) if (found.has(it.to) && now.get(place).gone) now.set(place, { ...it, to: found.get(it.to) });
 }
 
-/** Notes of each page that is gone where it went, and of each that came from elsewhere where its links led there. A copy is a page of its own, and its links are read from where it lies. */
-function trace(root, pages, was, now, time) {
-  const moved = findMoved(root, pages, [...was].filter(([place, it]) => (it.gone || !pages.has(place)) && !it.to), now);
-  for (const [place, it] of was) if (!pages.has(place)) now.set(place, moved.has(place) ? { gone: time, to: moved.get(place) } : it.to ? { ...it, to: moved.get(it.to) ?? it.to } : { gone: time, ...it });
-  // What was written there is not any more; another page may be there now.
-  const left = [...was].filter(([place, it]) => it.text && !(pages.has(place) && now.get(place)?.text === it.text));
-  for (const [place, it] of left.length ? now : []) {
-    if (it.gone) continue;
-    const fresh = it.since === time, sure = ([old, one]) => (sameFile(it, one) ? 2 : 0) + (moved.get(old) === place ? 1 : 0);
-    // Where the system does not say which file it is, one that is new and says what another place said was there. The surest comes last: what it says counts.
-    const all = left.filter((from) => from[0] !== place && (sure(from) || from[1].text === it.text && (!pages.has(from[0]) || fresh && !(it.id && from[1].id)))).sort((a, b) => sure(a) - sure(b));
-    for (const [old, one] of all) {
-      if (fresh || sameFile(it, one) || it.text === one.text && was.get(place).text !== it.text) {
-        const meant = new Map(one.meant);
-        it.known = one.known ?? { links: one.links, had: one.had };
-        it.meant = [...it.meant ?? [], ...one.links.map((address) => [address, meant.get(address) ?? leadsTo(old, address)])];
-      // It was a copy until the one it is of was taken away: only those that lead nowhere are meant from there.
-      } else if (time - it.since > DAY) continue;
-      it.from = [...it.from ?? [], ...one.from ?? [], old];
-      if (moved.get(old) === place) it.since = Math.min(it.since, one.since);
-    }
-  }
-  // Those that came together lead to each other as before.
-  for (const [place, it] of now) if (it.meant) it.meant = it.meant.filter(([address, path]) => path && !now.get(leadsTo(place, address)?.slice(0, -5))?.from?.includes(path.slice(0, -5)));
-}
+/** What is [known] of [place], where a link may have written it in other letters, small or capital. */
+const known = (all, place) => all.get(place) ?? [...all].find(([one]) => one.toLowerCase() === place.toLowerCase())?.[1];
 
-/** Has every link lead to where the page it is meant for is [now], and puts in the bar's line where it lacks, and that of the template [usual] where nothing says how the page looks. Answers which pages were [corrected], and which that are gone still have links to them, on which pages. */
-function relink(root, pages, now, remember, usual) {
-  const gone = new Map([...now].filter(([place, it]) => it.gone && !pages.has(place)).map(([place]) => [`${place}.html`.toLowerCase(), place])), missing = new Map(), corrected = [], work = [];
-  const follow = (path) => { const to = path && now.get(gone.get(path.toLowerCase()))?.to; return to ? to + '.html' : path; };
-  const there = (path) => path && !path.startsWith('..') && existsSync(join(root, path)), leads = (path) => path && (there(path) || gone.has(path.toLowerCase()));
+/** Has every link lead to where what it means is [now], and puts in the bar's line where it lacks, and that of the template [usual] where nothing says how the page looks. */
+function relink(root, pages, was, now, remember, usual, time) {
+  const linked = new Set(), work = [];
+  const there = (place) => { const it = now.get(place); return it ? !it.gone : !near(place) || existsSync(resolve(root, place)); };
+  /** Where what was at [place] is now, or was last; nothing for what nobody knows. */
+  const where = (place) => { if (!place || there(place)) return place; const it = known(now, place); return it && (it.to ?? place); };
+  /** Whether what was at [before] came along to [place], whatever is there now. */
+  const cameAlong = (before, place) => now.get(place)?.from?.includes(before) || was.has(before) && sameFile(was.get(before), now.get(place) ?? stateAt(root, place) ?? {});
   for (const [place, it] of now) {
-    if (it.gone || it.at && !it.from && !gone.size) continue;
-    const next = new Map(), { from = [] } = it, all = new Map(it.meant);
-    // Unless whoever moved it has seen to its links: then one leads from here to where another did from there.
-    const seenTo = [...all].some(([address, path]) => path !== leadsTo(place, address) && it.links.some((one) => !all.has(one) && follow(leadsTo(place, one)) === follow(path)));
+    if (!pages.has(place) || !it.links) continue;
+    const { from = [], old = [] } = it, next = new Map();
+    /** Where [address] leads now, read as on the page when it is [at] that place. */
+    const read = (address, at = place) => {
+      const here = named(root, place, address), there = named(root, at, address);
+      return at !== place && cameAlong(there, here) ? here : where(there) ?? there;
+    };
+    const led = old.map((address) => read(address, from.at(-1))), leads = old.length ? it.links.map((address) => read(address)) : [];
+    // Whoever moved it may have seen to its links: then more of what they led to is led to from here than is written as it was.
+    const seenTo = led.filter((to) => leads.includes(to)).length > old.filter((address) => it.links.includes(address)).length;
     for (const address of it.links) {
-      const here = leadsTo(place, address), path = here && [seenTo ? null : all.get(address), here, ...from.map((old) => leadsTo(old, address))].map(follow).find(leads);
-      if (!path) continue;
-      if (!there(path)) { const lost = gone.get(path.toLowerCase()); missing.set(lost, (missing.get(lost) ?? new Set()).add(place)); }
-      if (path !== here) next.set(address, (posix.relative(posix.dirname(place), path) || '.').replaceAll('%', '%25').replaceAll(' ', '%20').replaceAll('#', '%23').replaceAll('?', '%3F') + address.trim().slice(address.trim().split('#')[0].split('?')[0].length));
+      // What it had there is read as it was there. What was written since is read from here, or else from there, if that leads to anything.
+      const to = !from.length ? read(address) : old.includes(address) && !seenTo ? read(address, from.at(-1))
+        : [place, ...from].map((at) => read(address, at)).find((to) => led.includes(to) || existsSync(resolve(root, to))) ?? read(address);
+      linked.add(to);
+      if (to !== named(root, place, address)) next.set(address, addressOf(root, place, to, address));
     }
-    if (next.size || !it.at) work.push([place, it, next]); else { delete it.from; delete it.meant; }
+    if (it.known?.links) it.known.links = it.known.links.map((address) => next.get(address) ?? address);
+    work.push([place, it, next]);
   }
-  // A page that is written becomes another file, so what is known of it comes first.
-  if (work.length) remember();
+  for (const it of now.values()) if (it.to) linked.add(it.to);
+  for (const [place, it] of now) if (!pages.has(place) && !linked.has(place) && near(place) && !(time - it.gone < KEPT)) now.delete(place);
+  for (const place of linked) if (!now.has(place) && near(place)) { const it = stateAt(root, place); if (it) now.set(place, it); }
+  // A page that is written becomes another file, so what is known comes first.
+  if (work.some(([, it, next]) => next.size || !it.at)) remember();
   for (const [place, it, next] of work) try {
-    const file = pages.get(place), source = read(file), words = withLooks(rewrite(source, ({ link, address }) => link && next.get(address) || null), usual);
-    if (hash(source) !== it.text) throw Error('Written meanwhile');
-    const state = write(file, words);
-    Object.assign(it, gist(dirname(file), words), state);
-    delete it.from; delete it.meant;
-    if (next.size) corrected.push(place);
+    if (next.size || !it.at) {
+      const file = pages.get(place), source = read(file), words = withLooks(rewrite(source, ({ link, address }) => link && next.get(address) || null), usual);
+      if (hash(source) !== it.text) throw Error('Written meanwhile');
+      const state = write(file, words);
+      Object.assign(it, gist(dirname(file), words), state);
+    }
+    delete it.from; delete it.old;
   } catch { it.at = ''; }
-  return { corrected, missing: new Map([...missing].map(([lost, places]) => [lost, [...places].map((place) => {
-    const source = quietly(() => read(pages.get(place)), ''), link = references(parse(source)).find((one) => one.link && leadsTo(place, one.address)?.toLowerCase() === `${lost}.html`.toLowerCase());
-    return `${place}.html` + (link ? ':' + lineOf(source, link.it.at) : '');
-  })])) };
 }
 
 // ---- what is said ----
 
-/** What is wrong with what was written since the last check, or with [every] page; one that was found wrong is looked at until it is right. After that every page has its bar and the looks of the templates it names, and a link that led
- * to a page leads to where it is now, or this says that it is gone. Whatever ends this midway, the next one goes on from there. A [quiet] one, that nobody waits for, does nothing while any page is being written. */
+/** What is wrong with what was written since the last check, or with [every] page; one that was found wrong is looked at until it is right. After that every page has its bar and the looks of the templates it names,
+ * and each link leads to where what it means is now. Whatever ends this midway, the next one goes on from there. A [quiet] one, that nobody waits for, does nothing while any page is being written. */
 export function check(root, every = false, quiet = false) {
-  const { pages, bars, looks } = findPages(root), time = Date.now(), memory = join(root, PROGRAM, MEMORY), says = [];
+  const { pages, bars, looks, others } = findPages(root), time = Date.now(), memory = join(root, PROGRAM, MEMORY), says = [];
   writeBars(root, { pages, bars });
   const states = new Map([...pages].map(([place, file]) => [place, quietly(() => stateOf(file))]));
   if (quiet && [...states.values()].some((it) => Math.abs(time - it?.at / 1e6) < 2000)) return '';
@@ -533,19 +615,28 @@ export function check(root, every = false, quiet = false) {
   if (usual) for (const it of now.values()) if (!it.gone && it.looks === null) Object.assign(it, { looks: [usual], at: '' });
   writeLooks(root, now, templates, looks);
   const remember = () => { const words = JSON.stringify(Object.fromEntries(now)); if (quietly(() => readFileSync(memory, 'utf8')) !== words) quietly(() => replace(memory, words)); };
-  trace(root, pages, was ?? new Map(), now, time);
-  const { corrected, missing } = relink(root, pages, now, remember, usual), some = (list) => list.slice(0, 5).join(t(', ', '、')) + (list.length > 5 ? t(' and more', ' 等') : '');
-  if (corrected.length) says.push(t(`Pages were moved; the links in ${corrected.length} page(s) now lead there: `, `有页面搬了家，${corrected.length} 个页面里的链接已跟着改好：`) + some(corrected.map((it) => it + '.html')) + t('.', '。'));
-  if (missing.size) says.push(...[...missing].slice(0, 5).map(([lost, places]) => t(`${lost}.html is gone, and these still link to it: `, `${lost}.html 不在了，这些页面还链着它：`) + some(places)), t('Correct these links, or take them out.', '把这些链接改对，或者去掉。'));
-  for (const [place, it] of now) if (!it.gone && (every || it.known)) quietly(() => {
+  trace(root, others, was ?? new Map(), now, time);
+  relink(root, pages, was ?? new Map(), now, remember, usual, time);
+  for (const [place, it] of now) if (pages.has(place) && (every || it.known)) quietly(() => {
+    // What was thrown away need not be right.
+    if (inTrash(place)) { delete it.known; return; }
     const directory = dirname(pages.get(place)), source = read(pages.get(place)), found = it.known ? added(flaws(directory, source, it.known.links), it.known.had ?? []) : [];
     if (!found.length) delete it.known;
     const all = every ? byLine(flaws(directory, source)) : found;
     if (all.length) says.push(report(place, all, t('Just fix this file.', '把这个文件改好就行。')));
   });
-  for (const [place, it] of now) if (time - it.gone > KEPT && !missing.has(place)) now.delete(place);
   remember();
   return says.join('\n');
+}
+/** Where what was at [place] is now; null when it is nowhere. It may have been moved this moment: unless it is where the last check saw it, it is looked for. A [quiet] look does not search again for what that did not find. */
+function whereIs(root, place, quiet = false) {
+  if (!near(place) || existsSync(resolve(root, place))) return place;
+  for (let looked = false; ; looked = true) {
+    const all = recall(root) ?? new Map(), it = known(all, place);
+    if (it?.to && unchanged(all.get(it.to), stateAt(root, it.to))) return it.to;
+    if (looked || quiet && it?.gone && !it.to) return null;
+    check(root, false, quiet);
+  }
 }
 
 /** Where [root] is, as short as a shell takes it. */
@@ -781,15 +872,20 @@ async function moveTab(root, { to, mark }) {
   } catch { return t('Orca keeps this tab in its folder; open the page in a new tab', '这个标签页跳不过去，请新开一个标签页'); }
 }
 
-/** How the page at [place] is now: when it was written, and which file it is; or where that file [id] is since it was moved. One still being written is as it was [at]. */
-function fileState(root, place, { at, id }) {
-  const file = fileIn(root, place + '.html'), state = (it) => { const now = statSync(it, { bigint: true }); return { at: String(now.mtimeNs / 1_000_000n), id: String(now.ino) }; };
+/** How the page at [place] is now: when it was written, or where it is since it was moved. One still being written is as it was [at]. */
+function fileState(root, place, { at }) {
+  const file = fileIn(root, place + '.html');
+  if (!file) { const to = whereIs(root, place + '.html', true); return to?.endsWith('.html') && !outside(to) ? { to: to.slice(0, -5) } : {}; }
+  const now = `${statSync(file, { bigint: true }).mtimeNs / 1_000_000n}`;
   // Without the bar it could not look again: that is put in when the one who wrote it is done.
-  const finished = (it) => readFileSync(it, 'utf8').includes(LINE) && existsSync(join(dirname(it), BAR));
-  if (file) { const now = state(file); return at && now.at !== at && (Date.now() - now.at < 500 || !finished(file)) ? { at, id } : now; }
-  const pages = [...findPages(root).pages], alike = pages.filter(([name]) => basename(name) === basename(place));
-  const [to, there] = pages.find(([, it]) => quietly(() => state(it).id === id, false)) ?? (alike.length === 1 ? alike[0] : []);
-  return to && finished(there) ? { to } : {};
+  const finished = () => readFileSync(file, 'utf8').includes(LINE) && existsSync(join(dirname(file), BAR));
+  return { at: at && now !== at && (Date.now() - now < 500 || !finished()) ? at : now };
+}
+/** Where a link on the page at [place] that says [address] leads now, when that is not where the browser would go. */
+function follow(root, place, address) {
+  const path = named(root, place, address), to = path && whereIs(root, path);
+  if (path && !to) return { to: null, says: t(`${path} is not there`, `${path} 不存在`) };
+  return !to || to === path && !outside(to) ? {} : { to: outside(to) ? pathToFileURL(resolve(root, to)).href : to.split('/').map(encodeURIComponent).join('/') };
 }
 
 const GONE = t('This page is gone; reload and try again', '这个页面不在了，刷新后再试'), STALE = t('This page is out of date; reload and try again', '这一页是旧的，刷新后再试');
@@ -798,12 +894,13 @@ async function handle(root, what, place, sent) {
   if (place.split('/').some((it) => it.startsWith('.'))) return { says: GONE };
   if (what === 'look') return fileState(root, place, JSON.parse(sent));
   if (what === 'go') return { says: await moveTab(root, JSON.parse(sent)) };
+  if (what === 'follow') return follow(root, place, sent);
   if (what === 'show') return { says: showLinked(root, sent) };
   if (what === 'find') return { found: findPaths(JSON.parse(sent)) };
   if (what === 'tidy') { check(root, false, true); return {}; }
   // One that is wrong stays as it is written.
   if (what === 'draw') return { drawn: JSON.parse(sent).map((it) => quietly(() => typeset(it), null)), looks: formulaLooks() };
-  const file = fileIn(root, place + '.html');
+  const file = fileIn(root, whereIs(root, place + '.html') ?? '');
   if (!file) return { says: GONE };
   if (what === 'copy') return { says: await toClipboard(copyOf(file)) };
   const now = read(file);

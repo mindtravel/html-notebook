@@ -167,6 +167,10 @@ console.log(said[0] === 'tab' ? fs.readFileSync(${JSON.stringify(path.join(bin, 
     await page.locator('#p0 summary').filter({hasText: '乙'}).click();
     await page.locator('#p0 a').filter({hasText: '二 1#'}).click();
     assert.deepEqual(await led(4), ['goto', '--page', 'this', '--url', to, '--json']);
+    await page.keyboard.press('Escape');
+    await fs.rename(pages.file('工作/乙/二 1#'), pages.file('工作/三'));
+    await page.getByText('去二').click();
+    assert.equal((await led(6))[4], to.replace(/#.*/, '#' + ['工作', '三.html'].map(encodeURIComponent).join('/')), 'where it is now');
   } finally { await pages.close(); await fs.rm(bin, {recursive: true, force: true}); }
 });
 
@@ -207,12 +211,71 @@ test('an open page follows its file', async () => {
     pages.check();
     await page.waitForURL(pages.address('读书/别名'), {timeout: 6000});
     await settled();
-    // Thrown away it stays on the screen.
+    // Also when it is thrown away, and nobody checks. Deleted it stays on the screen.
     await fs.mkdir(path.dirname(pages.file('Trash/别名')), {recursive: true});
     await fs.rename(pages.file('读书/别名'), pages.file('Trash/别名'));
+    await page.waitForURL(pages.address('Trash/别名'), {timeout: 8000});
     await settled();
-    assert.equal(page.url(), pages.address('读书/别名'));
+    await fs.rm(pages.file('Trash/别名'));
+    await settled();
+    assert.equal(page.url(), pages.address('Trash/别名'));
     assert.equal(await page.getByText('又新的').isVisible(), true);
+  } finally { await pages.close(); }
+});
+
+/** The bar asks the program where a link leads now, and the browser does with it what it always does. */
+test('a link leads to what was moved since the page was opened', async () => {
+  const long = '<p>很长</p>'.repeat(80), pages = await running({'工作/一': '<h1>一</h1><p><a href="二.html?a=1#x">二</a> <a href="三.html">三</a> <a href="四.html">四</a></p>', '工作/二': `<h1>二</h1>${long}<h2 id="x">下面</h2>${long}`, '工作/三': '<h1>三</h1>', '工作/四': '<h1>四</h1>'});
+  const move = async (name, to) => { await fs.mkdir(path.dirname(pages.file(to)), {recursive: true}); await fs.rename(pages.file(name), pages.file(to)); };
+  const served = name => `http://127.0.0.1:${pages.port}/k1/html-notebook/${name.split('/').map(encodeURIComponent).join('/')}.html`;
+  try {
+    for (const address of [pages.address, served]) {
+      const page = await browser.newPage(), link = name => page.getByRole('link', {name, exact: true});
+      await page.goto(address('工作/一'));
+      await move('工作/二', '别处/二 #2');
+      await link('二').click();
+      await page.waitForURL(address('别处/二 #2') + '?a=1#x');
+      assert.ok(await page.evaluate(() => scrollY) > 500, 'and there to the same place');
+      // Both of them, while the page is on the screen, and into a new tab.
+      await page.goto(address('工作/一'));
+      await move('工作/三', '别处/三');
+      await move('工作/一', '一');
+      let [beside] = await Promise.all([page.context().waitForEvent('page'), link('三').click({modifiers: ['ControlOrMeta']})]);
+      await beside.waitForURL(address('别处/三'));
+      await beside.close();
+      await move('别处/三', 'Trash/三');
+      [beside] = await Promise.all([page.context().waitForEvent('page'), link('三').click({button: 'middle'})]);
+      await beside.waitForURL(address('Trash/三'));
+      // What was thrown away has its bar. The folder it lies in is not in Contents.
+      await beside.getByRole('button', {name: 'Contents', exact: true}).waitFor();
+      await beside.getByRole('button', {name: 'Trash', exact: true}).click();
+      assert.equal(await beside.locator('#p1').isVisible(), false, 'no empty box');
+      await beside.close();
+      // What is nowhere is said to be so, and the page stays.
+      await page.goto(address('一'));
+      await fs.rm(pages.file('工作/四'));
+      await link('四').click();
+      await page.locator('output', {hasText: '工作/四.html is not there'}).waitFor();
+      assert.equal(page.url(), address('一'));
+      assert.equal(await pages.says('一'), '<h1>一</h1><p><a href="别处/二%20%232.html?a=1#x">二</a> <a href="Trash/三.html">三</a> <a href="工作/四.html">四</a></p>');
+      await page.close();
+      await move('一', '工作/一'); await move('别处/二 #2', '工作/二'); await move('Trash/三', '工作/三'); await pages.put('工作/四', '<h1>四</h1>');
+      pages.check();
+    }
+    // Without the program a link leads where it says, and so it does with one that never answers.
+    const page = await browser.newPage(), third = page.getByRole('link', {name: '三', exact: true});
+    await page.goto(pages.address('工作/一'));
+    await pages.stop();
+    await third.click();
+    await page.waitForURL(pages.address('工作/三'));
+    const deaf = http.createServer(() => {});
+    await new Promise(done => deaf.listen(pages.port, '127.0.0.1', done));
+    try {
+      await page.goto(pages.address('工作/一'));
+      await page.waitForTimeout(3000);
+      await third.click();
+      await page.waitForURL(pages.address('工作/三'), {timeout: 3000});
+    } finally { deaf.close(); deaf.closeAllConnections(); }
   } finally { await pages.close(); }
 });
 
