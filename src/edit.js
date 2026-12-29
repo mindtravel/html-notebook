@@ -63,7 +63,9 @@ function read(source) {
     if (made) return made + (node.localName === 'br' ? '' : `${inner(node)}</${node.localName}>`);
     return at === undefined || at === null ? inner(node) : pieces[at].text + (pieces[at].raw ? '' : inner(node));
   }
-  return { tree, raw: (node) => pieces[node.getAttribute('data-at')]?.raw, write: () => source.slice(0, from) + inner(tree) + source.slice(to),
+  /** The tag of [node] in the file, unless the browser has made something else of it. */
+  const tag = (node) => { const { text } = pieces[node.getAttribute('data-at')] ?? {}; return text?.match(/[^<\/\s>]+/)[0].toLowerCase() === node.localName.toLowerCase() ? text : undefined; };
+  return { tree, tag, raw: (node) => pieces[node.getAttribute('data-at')]?.raw, write: () => source.slice(0, from) + inner(tree) + source.slice(to),
     html: source.slice(0, from) + (body ? '' : '<body>') + marked.replace(RegExp(`<!--${MARK}\\d+-->`, 'g'), '').replaceAll(MARK, '&') };
 }
 const words = (tree) => decode(tree.textContent).replace(/\s+/g, '');
@@ -130,11 +132,12 @@ function pairs(doc, file, passing) {
     if (node.nodeType === 3) return [made.createTextNode(text(node))];
     if (node.nodeType !== 1) return [made.createComment(node.data)];
     if (twin.has(node)) { sync(node); return [twin.get(node)]; }
-    const copied = node.hasAttribute('data-at'), name = copied ? node.localName : SAME[node.localName] ?? node.localName, inside = [...node.childNodes].flatMap(take);
-    if (!WORDS.has(name)) return inside;
+    const own = file.tag(node), name = own ? node.localName : SAME[node.localName] ?? node.localName, inside = [...node.childNodes].flatMap(take);
+    if (!own && !WORDS.has(name)) return inside;
     const el = made.createElement(name);
-    // A paragraph split in two is the same one twice; only one may keep the name.
-    el.dataset.made = `<${name}${[...node.attributes].filter((it) => !/^(id|data-(at|through|picked)|contenteditable)$/.test(it.name) && (copied || it.name !== 'style')).map((it) => ` ${it.name}="${it.value.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"`).join('')}>`;
+    // What is split in two is there twice, both as the file has it; only one may keep the name.
+    el.dataset.made = own?.replace(/\sid\s*=\s*("[^"]*"|'[^']*'|[^\s"'>]+)/i, '')
+      ?? `<${name}${[...node.attributes].filter((it) => !/^(id|style|contenteditable|data-(at|through|picked))$/.test(it.name)).map((it) => ` ${it.name}="${it.value.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"`).join('')}>`;
     el.append(...inside);
     return [el];
   }
@@ -427,7 +430,7 @@ function lines(win) {
 /** Makes [win], in which [file] is drawn, writable; [changed] is called when the person has typed. Returns what takes it all over into the file, and what lets the page itself be used or, again, be written in. */
 function writable(win, file, changed) {
   const doc = win.document, chosen = doc.getSelection();
-  doc.head.insertAdjacentHTML('beforeend', '<style>[contenteditable]{outline:0!important}span[style]:not([data-at]){all:unset!important}[data-picked]{outline:2px solid #4b8bf5!important;outline-offset:2px}'
+  doc.head.insertAdjacentHTML('beforeend', '<style>[contenteditable]{outline:0!important}:is(span[style],font):not([data-at]){all:unset!important}[data-picked]{outline:2px solid #4b8bf5!important;outline-offset:2px}'
     + '[data-editing] body,[data-editing] body *{-webkit-user-select:text!important;user-select:text!important;cursor:auto!important;caret-color:var(--caret,auto)!important}[data-editing] [data-through]{pointer-events:none!important}</style>');
   doc.body.contentEditable = 'true';
   doc.body.spellcheck = false;
@@ -464,8 +467,8 @@ function writable(win, file, changed) {
     else if (/^(delete|insertText$|insertLineBreak$)/.test(kind) && line.across()) { step.act(() => line.erase()); if (kind.startsWith('delete')) event.preventDefault(); else step.begin(kind); }
   });
   on('input', () => {
-    // A label has words only: a line break or a bold word would end the drawing where the file is read.
-    for (const it of doc.querySelectorAll('text :is(br,b,i,u)')) it.replaceWith(...it.childNodes);
+    // A line break in a drawing, or something bold, would end it where the file is read.
+    for (const it of doc.querySelectorAll('svg :is(br,b,i,u):not([data-at],foreignObject *)')) it.replaceWith(...it.childNodes);
     if (label?.isConnected && !label.textContent) line.hold(label);
     step.end();
   });

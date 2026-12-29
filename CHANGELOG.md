@@ -9,7 +9,8 @@
 - Contents always has the pages that were written since the page was opened.
 - Every page has its bar, also one that you put into the folder yourself: with the next conversation, or as soon as you open Contents on any page.
 - Writing in a page changes its words and lines, never its boxes. Enter in a heading no longer makes a second one with the same line under it, a card does not come twice, and no words get into a card or out of it. Left and Right at the edge of a card, a table or a list open a line beside it, and so does a click there; when nothing is written in it, it is gone again. What is pasted or picked with the mouse keeps to the same, and nothing is dragged away by mistake.
-- A drawing stays whole when its labels are written in. Taking out the last letter of a label, or making it bold, used to break the drawing in the file.
+- Fixed: where Enter was pressed within bold words, or bold was taken from some of them, the other part could lose it in the file, though not on the screen.
+- A drawing stays whole when its labels are written in. Taking out the last letter of a label, making it bold, or making bold what is around the drawing used to break it in the file.
 - Undo and Redo, while a page is written in, go back to the page as it was opened, to the letter, and forth again.
 - Pages can share their looks. A page names one in the folder `Templates` and has the looks of that page, also when they change and when it is copied. With a template called `Default`, pages without a style are given it. Without one, nothing is added to any page.
 - A page without a style is shown as the browser shows it. Until now the bar gave it a font, a width and lines in its tables.

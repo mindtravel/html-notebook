@@ -848,6 +848,9 @@ test('keys that write leave the boxes alone, keys that move leave the words alon
   // The page, where the cursor is, what is pressed, and the page then.
   const cases = {
     'a heading and its line do not come twice': ['<h2>onetwo</h2>', ['onetwo', 3], ['Enter'], '<h2>one</h2><p>two</p>'],
+    'both halves of a line are as it was': ['<p id="a" class="b"><b title="&amp;">onetwo</b></p>', ['onetwo', 3], ['Enter'], '<p id="a" class="b"><b title="&amp;">one</b></p><p class="b"><b title="&amp;">two</b></p>'],
+    'and what is left beside words that are not bold any more': ['<p><b>one</b></p>', ['one', 1], ['Shift+ArrowRight', 'Control+b'], '<p><b>o</b>n<b>e</b></p>'],
+    'nothing of the browser comes along when two lines become one': ['<p>one</p><p><b>two</b></p>', ['two', 0], ['Backspace'], '<p>one<b>two</b></p>'],
     'in a box the line breaks, an arrow leads out': [card, ['card', 4], ['Enter', 'ArrowLeft', 'ArrowRight', 'a', 'ArrowRight', 'b'], '<div class="card">card<br>a</div><p>b</p>'],
     'a line nobody wrote in is gone': [card + '<h2>end</h2>', ['card', 4], ['ArrowRight', 'ArrowRight'], card + '<h2>end</h2>'],
     'one opens between a table and a heading': [table + '<h2>end</h2>', ['cell', 4], ['ArrowRight', 'a'], table + '<p>a</p><h2>end</h2>'],
@@ -856,6 +859,7 @@ test('keys that write leave the boxes alone, keys that move leave the words alon
     'nor out of it': ['<p>line</p>' + card, ['line', 2], [...Array(4).fill('Shift+ArrowRight'), 'Delete'], '<p>li</p><div class="card">ard</div>'],
     'a label in a drawing is written anew': [drawing('ab'), ['ab', 2], ['Backspace', 'Backspace', 'Control+b', 'c'], drawing('c')],
     'and its shapes stay': ['<p>line</p>' + drawing('ab'), ['line', 2], [...Array(4).fill('Shift+ArrowRight'), 'Delete'], '<p>li</p>' + drawing('b')],
+    'and no bold gets into it from around': ['<p>one</p>' + drawing('ab') + '<p>two</p>', ['one', 0], ['Control+Shift+End', 'Control+b'], '<p><strong>one</strong></p>' + drawing('ab') + '<p><strong>two</strong></p>'],
     'what is pasted leaves them alone too': ['<h2>onetwo</h2>' + card, ['onetwo', 3], [two, ['card', 2], two], '<h2>one</h2><p>x</p><p>ytwo</p><div class="card">cax<br>yrd</div>'],
     'a line break in code is seen': ['<pre>one\ntwo</pre>', ['one\ntwo', 4], ['Backspace', 'Space'], '<pre>one two</pre>'],
     'an item of a list keeps its order': ['<ul><li><p>onetwo</p><ul><li>below</li></ul></li></ul>', ['onetwo', 3], ['Enter'], '<ul><li><p>one</p><p>two</p><ul><li>below</li></ul></li></ul>'],
