@@ -1,6 +1,7 @@
 // HTML Notebook: every page is an HTML file in one folder. This says what is wrong with a page as a compiler would, keeps the bar of
-// folders at the top of each, and has links follow pages that were moved. The hooks of every agent on this computer run the one copy in
-// `.program` of that folder. It needs Node and git and nothing else; what a page said before is what git has of it.
+// folders at the top of each, puts the looks of a template beside the pages that name it, and has links follow pages that were moved.
+// The hooks of every agent on this computer run the one copy in `.program` of that folder. It needs Node and git and nothing else; what
+// a page said before is what git has of it.
 // In the background (`start`) it does for a page in the browser what only a program can: write its file, put it on the clipboard, open
 // the file or folder a link names, say when it was written elsewhere. A page's address is that of its file. `.open.html#<page>` leads to one in Orca, whose browser lets a
 // file lead only to those in its own folder and below.
@@ -14,7 +15,7 @@ import { basename, dirname, extname, join, posix, resolve, sep } from 'node:path
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const HERE = dirname(realpathSync(fileURLToPath(import.meta.url)));
-const PROGRAM = '.program', TRASH = ['Trash', '回收站'], FILES = '.files', BAR = '.nav.js', ENTRY = '.open.html', LINE = `<script src="${BAR}"></script>`;
+const PROGRAM = '.program', TRASH = ['Trash', '回收站'], TEMPLATES = ['Templates', '模板'], DEFAULTS = ['Default', '默认'], FILES = '.files', BAR = '.nav.js', ENTRY = '.open.html', LINE = `<script src="${BAR}"></script>`;
 const DAY = 24 * 60 * 60_000, KEPT = 7 * DAY, EVERY = 30 * 60_000;
 /** Said in the language it was installed in. */
 let language = process.env.HTML_NOTEBOOK_LANG;
@@ -210,14 +211,14 @@ const references = (page) => page.all.filter((it) => ['img', 'audio', 'video', '
   return { it, link, named, address: it.attributes[named] ?? '' };
 });
 
-/** [source] with other addresses where [next] has one for what names a file. */
+/** [source] with another address where [next] has one for what names a file, or with what it has in the place of the whole tag. */
 function rewrite(source, next) {
   let from = 0;
   const parts = [];
   for (const one of references(parse(source))) {
-    const { it, named } = one, address = next(one);
-    if (address === null) continue;
-    parts.push(source.slice(from, it.at), it.tag.replace(new RegExp(`(\\s${named}\\s*=\\s*)("[^"]*"|'[^']*'|[^\\s"'>]+)`, 'i'), (all, start) => `${start}"${address.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"`));
+    const { it, named } = one, other = next(one);
+    if (other === null) continue;
+    parts.push(source.slice(from, it.at), other.startsWith('<') ? other : it.tag.replace(new RegExp(`(\\s${named}\\s*=\\s*)("[^"]*"|'[^']*'|[^\\s"'>]+)`, 'i'), (all, start) => `${start}"${other.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"`));
     from = it.at + it.tag.length;
   }
   return parts.join('') + source.slice(from);
@@ -246,9 +247,9 @@ function flaws(directory, source, links = []) {
       if (to && !/\.html?$/i.test(to) && !links.includes(address) && !existsSync(to)) wrong(t(`the link leads to ${name ?? to}, which is not there`, `链接的 ${name ?? to} 不存在`));
     } else if (name && !fileIn(directory, name)) wrong(t(`${name} is not beside the page`, `${name} 不在页面旁边`));
   }
-  if (!found.length && !/<[a-z]/i.test(source)) found.push({ kind: 'text', line: 0, says: t('a page is written in HTML, like <h2>Title</h2><p>Words</p>', '内容要写成 HTML，比如 <h2>标题</h2><p>文字</p>') });
+  if (!found.length && !/<(?!link\b)[a-z]/i.test(source)) found.push({ kind: 'text', line: 0, says: t('a page is written in HTML, like <h2>Title</h2><p>Words</p>', '内容要写成 HTML，比如 <h2>标题</h2><p>文字</p>') });
   // A page that breaks off within a tag shows it only when something comes after.
-  if (!found.length && !/<(?:html|body|!doctype)\b/i.test(source)) found.push(...problems(`<html><body>\n${source}\n</body></html>`).slice(0, 1).map((it) => ({ ...it, line: 0 })));
+  if (!found.length && !/<(?:html|body)\b/i.test(source)) found.push(...problems(`<html><body>\n${source}\n</body></html>`).slice(0, 1).map((it) => ({ ...it, line: 0 })));
   return marked(source, found);
 }
 const report = (place, found, end) => found.map((it) => `${place}.html${it.line ? ':' + it.line : ''}  ${it.says}`).join('\n') + (end ? '\n' + end : '');
@@ -282,25 +283,19 @@ function write(file, words) {
 }
 
 function findPages(root) {
-  const pages = new Map(), bars = new Set();
+  const pages = new Map(), bars = new Set(), looks = [];
   const into = (folder) => {
     for (const it of readdirSync(join(root, folder), { withFileTypes: true })) {
       const path = folder ? folder + '/' + it.name : it.name;
       if (it.isDirectory()) { if (!it.name.startsWith('.') && !it.name.endsWith(FILES) && !inTrash(path)) into(path); }
       else if (it.name === BAR) bars.add(folder);
+      else if (LOOK.test(it.name)) looks.push(path);
       else if (it.name.endsWith('.html') && !it.name.startsWith('.')) pages.set(path.slice(0, -5), join(root, path));
     }
   };
   into('');
-  return { pages: new Map([...pages].sort(([a], [b]) => a < b ? -1 : 1)), bars };
+  return { pages: new Map([...pages].sort(([a], [b]) => a < b ? -1 : 1)), bars, looks };
 }
-
-/** For a page that says nothing of how it looks. */
-const LOOKS = `<style>
-    body { font: 16px/1.75 system-ui, sans-serif; max-width: 48rem; margin: 0 auto; padding: 1.5rem; overflow-wrap: anywhere; }
-    h1, h2, h3, h4 { line-height: 1.35; margin: 1.6em 0 .6em; } img, video { max-width: 100%; }
-    table { border-collapse: collapse; } th, td { border: 1px solid #8886; padding: .35em .7em; text-align: left; vertical-align: top; } th { background: #8882; }
-    pre { overflow: auto; background: #8881; padding: .8em 1em; } blockquote { margin: 1em 0; padding-left: 1em; border-left: 3px solid #8886; }</style>`;
 
 /** Puts the bar of folders into [root] and beside every page, the same everywhere: a browser may let a page have only what lies in its own folder. */
 function writeBars(root, { pages, bars }) {
@@ -308,7 +303,7 @@ function writeBars(root, { pages, bars }) {
   // A folder is a list of its name and what is in it, a page its name.
   const nested = (folder, all) => [folder, ...[...group(all.filter((it) => it.includes('/')), (it) => it.split('/')[0])].map(([name, some]) => nested(name, some.map((it) => it.slice(name.length + 1)))), ...all.filter((it) => !it.includes('/'))];
   const host = setPort(root);
-  const code = '\uFEFF' + readFileSync(join(HERE, 'nav.js'), 'utf8').replaceAll('{name}', () => basename(root).replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')).replaceAll('{port}', host.port).replaceAll('{key}', host.key).replaceAll('{zh}', zh).replaceAll('{looks}', () => LOOKS)
+  const code = '\uFEFF' + readFileSync(join(HERE, 'nav.js'), 'utf8').replaceAll('{name}', () => basename(root).replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')).replaceAll('{port}', host.port).replaceAll('{key}', host.key).replaceAll('{zh}', zh)
     .replaceAll('{formula}', () => FORMULA).replaceAll('{verbatim}', VERBATIM.join()).replaceAll('{others}', OTHERS.map((it) => `script[src*=${it} i]`).join())
     .replaceAll('{pages}', Buffer.from(JSON.stringify(nested('', names))).toString('base64'));
   const folders = new Set(names.filter((it) => it.includes('/')).map((it) => it.slice(0, it.lastIndexOf('/'))));
@@ -323,6 +318,41 @@ function writeBars(root, { pages, bars }) {
 /** Removes [folder] and those above it, as far as nothing is in them but a bar. */
 function tidy(root, folder) {
   for (; folder !== root && !TRASH.some((it) => folder === join(root, it)) && readdirSync(folder).every((it) => it === BAR); folder = dirname(folder)) { remove(join(folder, BAR)); rmdirSync(folder); }
+}
+
+// ---- looks that pages share ----
+
+/** The file beside a page that has the looks of the template it names: a browser may let a page have only what lies in its own folder. */
+const lookOf = (name) => `.${name}.css`, LOOK = /^\.([^/\\]+)\.css$/;
+/** Its first line, by which it is known to be made here. */
+const madeFrom = (place) => `/* ${t('Made from', '来自')} ${place}.html${t('. Change it there.', '，要改就改那一页')} */\n`, MADE = /^\uFEFF?\/\*[^\n]*(?:Templates|模板)\/[^\n]*\.html[^\n]*\*\/\n/;
+/** What can only stand before that in a page. */
+const START = /^(?:\s*(?:<!--[^]*?-->|<[!?][^>]*>|<(?:html|head)\b(?:"[^"]*"|'[^']*'|[^'">])*>))*/i;
+
+/** The templates [page] has its looks from; null when nothing at all says how it looks. */
+function templatesOf({ all }) {
+  const styles = all.filter((it) => it.name === 'style' || it.name === 'link' && /\bstylesheet\b/i.test(it.attributes.rel));
+  return styles.length ? styles.flatMap((it) => LOOK.exec(relativePath(it.attributes.href ?? ''))?.[1] ?? []) : null;
+}
+/** The looks of each template: what is in the style of a page in the folder of templates, with the pictures that names. */
+const readTemplates = (pages) => new Map([...pages].filter(([place]) => TEMPLATES.includes(posix.dirname(place))).flatMap(([place, file]) => {
+  const css = quietly(() => parse(read(file)).all.filter((it) => it.name === 'style').map((it) => it.inside.join('').trim()).join('\n'));
+  return css ? [[posix.basename(place), '\uFEFF' + madeFrom(place) + withPictures(dirname(file), css) + '\n']] : [];
+}));
+/** [source] with the looks of the template [name], unless it says by itself how it looks. Without a doctype a browser lays it out as it did in 1998, but not while it is written in. */
+const withLooks = (source, name) => !name || templatesOf(parse(source)) ? source
+  : source.replace(START, (start) => `${/<!doctype/i.test(start) ? '' : '<!doctype html>'}${start && start + '\n'}<link rel="stylesheet" href="${lookOf(name)}">${start ? '' : '\n'}`);
+
+/** Puts the looks of the [templates] beside each page that names them, and takes them away where none does. Those of a template that is gone stay as they were, also with a page that is moved. */
+function writeLooks(root, now, templates, looks) {
+  const there = new Map(looks.map((path) => [path, quietly(() => readFileSync(join(root, path), 'utf8'), '')]));
+  const named = new Map([...now].flatMap(([place, it]) => it.gone ? [] : (it.looks ?? []).map((name) => [posix.join(posix.dirname(place), lookOf(name)), name])));
+  for (const [path, name] of named) {
+    const css = templates.get(name) ?? [...there].find(([other, said]) => posix.basename(other) === lookOf(name) && MADE.test(said))?.[1];
+    // A file of this name that was not made here is somebody's own.
+    if (css && there.get(path) !== css && (!there.has(path) || MADE.test(there.get(path)))) quietly(() => replace(join(root, path), css));
+  }
+  for (const [path, said] of there) if (!named.has(path) && MADE.test(said)) quietly(() => { remove(join(root, path)); tidy(root, dirname(join(root, path))); });
 }
 
 // ---- what was there before ----
@@ -354,10 +384,10 @@ function phrases(source) {
   }
   return all;
 }
-/** What is kept of a page in [directory] that says [source]: a mark of that, some of its phrases, its links to what is on this computer, and what is wrong with it. */
+/** What is kept of a page in [directory] that says [source]: a mark of that, some of its phrases, the templates it has its looks from, its links to what is on this computer, and what is wrong with it. */
 function gist(directory, source) {
-  const links = [...new Set(references(parse(source)).filter(({ link, address }) => link && (relativePath(address) || isLocal(address))).map((it) => it.address))];
-  return { text: hash(source), some: [...Uint32Array.from(phrases(source)).sort().slice(0, 40)], links, had: flaws(directory, source, links).map(({ kind, on }) => ({ kind, on })) };
+  const page = parse(source), links = [...new Set(references(page).filter(({ link, address }) => link && (relativePath(address) || isLocal(address))).map((it) => it.address))];
+  return { text: hash(source), some: [...Uint32Array.from(phrases(source)).sort().slice(0, 40)], looks: templatesOf(page), links, had: flaws(directory, source, links).map(({ kind, on }) => ({ kind, on })) };
 }
 
 const MEMORY = 'pages.json';
@@ -387,12 +417,12 @@ function takeStock(pages, was, states, time) {
   const now = new Map();
   for (const [place, file] of pages) {
     const seen = was?.get(place), state = states.get(place);
-    if (state && !(seen && !seen.gone && seen.at === state.at && seen.size === state.size && (seen.id === state.id || !state.id))) quietly(() => {
+    if (state && !(seen && !seen.gone && seen.looks !== undefined && seen.at === state.at && seen.size === state.size && (seen.id === state.id || !state.id))) quietly(() => {
       const bytes = readFileSync(file), source = withoutBar(bytes), text = hash(source);
       if (!source.trim()) return;
       // Where one was gone, only the same one is known again.
       const { gone, to, ...before } = seen?.gone && seen.text !== text ? {} : seen ?? {}, { links, had } = before;
-      now.set(place, { ...before, ...before.text === text ? {} : { ...gist(dirname(file), source), known: before.known ?? { links, had } }, ...state, since: before.since ?? (was ? time : 0) });
+      now.set(place, { ...before, ...before.text === text ? { looks: templatesOf(parse(source)) } : { ...gist(dirname(file), source), known: before.known ?? { links, had } }, ...state, since: before.since ?? (was ? time : 0) });
       if (decodeBytes(bytes) !== source + LINE + '\n') now.get(place).at = '';
     });
     if (!now.has(place) && seen) now.set(place, { ...seen });
@@ -453,8 +483,8 @@ function trace(root, pages, was, now, time) {
   for (const [place, it] of now) if (it.meant) it.meant = it.meant.filter(([address, path]) => path && !now.get(leadsTo(place, address)?.slice(0, -5))?.from?.includes(path.slice(0, -5)));
 }
 
-/** Has every link lead to where the page it is meant for is [now], and puts in the bar's line where it lacks. Answers which pages were [corrected], and which that are gone still have links to them, on which pages. */
-function relink(root, pages, now, remember) {
+/** Has every link lead to where the page it is meant for is [now], and puts in the bar's line where it lacks, and that of the template [usual] where nothing says how the page looks. Answers which pages were [corrected], and which that are gone still have links to them, on which pages. */
+function relink(root, pages, now, remember, usual) {
   const gone = new Map([...now].filter(([place, it]) => it.gone && !pages.has(place)).map(([place]) => [`${place}.html`.toLowerCase(), place])), missing = new Map(), corrected = [], work = [];
   const follow = (path) => { const to = path && now.get(gone.get(path.toLowerCase()))?.to; return to ? to + '.html' : path; };
   const there = (path) => path && !path.startsWith('..') && existsSync(join(root, path)), leads = (path) => path && (there(path) || gone.has(path.toLowerCase()));
@@ -474,7 +504,7 @@ function relink(root, pages, now, remember) {
   // A page that is written becomes another file, so what is known of it comes first.
   if (work.length) remember();
   for (const [place, it, next] of work) try {
-    const file = pages.get(place), source = read(file), words = rewrite(source, ({ link, address }) => link && next.get(address) || null);
+    const file = pages.get(place), source = read(file), words = withLooks(rewrite(source, ({ link, address }) => link && next.get(address) || null), usual);
     if (hash(source) !== it.text) throw Error('Written meanwhile');
     const state = write(file, words);
     Object.assign(it, gist(dirname(file), words), state);
@@ -489,17 +519,20 @@ function relink(root, pages, now, remember) {
 
 // ---- what is said ----
 
-/** What is wrong with what was written since the last check, or with [every] page; one that was found wrong is looked at until it is right. After that every page has its bar, and a link that led to a page leads
- * to where it is now, or this says that it is gone. Whatever ends this midway, the next one goes on from there. A [quiet] one, that nobody waits for, does nothing while any page is being written. */
+/** What is wrong with what was written since the last check, or with [every] page; one that was found wrong is looked at until it is right. After that every page has its bar and the looks of the templates it names, and a link that led
+ * to a page leads to where it is now, or this says that it is gone. Whatever ends this midway, the next one goes on from there. A [quiet] one, that nobody waits for, does nothing while any page is being written. */
 export function check(root, every = false, quiet = false) {
-  const { pages, bars } = findPages(root), time = Date.now(), memory = join(root, PROGRAM, MEMORY), says = [];
+  const { pages, bars, looks } = findPages(root), time = Date.now(), memory = join(root, PROGRAM, MEMORY), says = [];
   writeBars(root, { pages, bars });
   const states = new Map([...pages].map(([place, file]) => [place, quietly(() => stateOf(file))]));
   if (quiet && [...states.values()].some((it) => Math.abs(time - it?.at / 1e6) < 2000)) return '';
-  const was = recall(root), now = takeStock(pages, was, states, time);
+  const was = recall(root), now = takeStock(pages, was, states, time), templates = readTemplates(pages), usual = DEFAULTS.find((it) => templates.has(it));
+  // Nothing is given to a page that does not ask for it, unless the person has a template for just these.
+  if (usual) for (const it of now.values()) if (!it.gone && it.looks === null) Object.assign(it, { looks: [usual], at: '' });
+  writeLooks(root, now, templates, looks);
   const remember = () => { const words = JSON.stringify(Object.fromEntries(now)); if (quietly(() => readFileSync(memory, 'utf8')) !== words) quietly(() => replace(memory, words)); };
   trace(root, pages, was ?? new Map(), now, time);
-  const { corrected, missing } = relink(root, pages, now, remember), some = (list) => list.slice(0, 5).join(t(', ', '、')) + (list.length > 5 ? t(' and more', ' 等') : '');
+  const { corrected, missing } = relink(root, pages, now, remember, usual), some = (list) => list.slice(0, 5).join(t(', ', '、')) + (list.length > 5 ? t(' and more', ' 等') : '');
   if (corrected.length) says.push(t(`Pages were moved; the links in ${corrected.length} page(s) now lead there: `, `有页面搬了家，${corrected.length} 个页面里的链接已跟着改好：`) + some(corrected.map((it) => it + '.html')) + t('.', '。'));
   if (missing.size) says.push(...[...missing].slice(0, 5).map(([lost, places]) => t(`${lost}.html is gone, and these still link to it: `, `${lost}.html 不在了，这些页面还链着它：`) + some(places)), t('Correct these links, or take them out.', '把这些链接改对，或者去掉。'));
   for (const [place, it] of now) if (!it.gone && (every || it.known)) quietly(() => {
@@ -661,16 +694,21 @@ function merge(before, mine, theirs) {
   } finally { files.forEach(remove); }
 }
 
-/** The page to be read anywhere: without the bar, with its looks, its formulas drawn and the files it shows in it. What it only links to stays out, and where that lies on this computer is nobody's business. */
+/** The file [address] names, seen from [directory], as an address that holds all of it; null where there is none. */
+function packed(directory, address) {
+  const name = relativePath(address), file = name && fileIn(directory, name);
+  return file ? `data:${typeOf(file)};base64,` + readFileSync(file).toString('base64') : null;
+}
+/** [text], of a page or a style in [directory], with the pictures that stand behind something in it, and those a video shows before it plays. */
+const withPictures = (directory, text) => text.replace(/(\burl\(\s*(?:["']|&quot;)?|\sposter\s*=\s*["']?)([^"'()<>&]+)/gi, (all, start, address) => { const it = packed(directory, decode(address)); return it ? start + it : all; });
+/** The page to be read anywhere: without the bar, with the looks of its templates, its formulas drawn and the files it shows in it. What it only links to stays out, and where that lies on this computer is nobody's business. */
 function standalone(file) {
-  const packed = (address) => {
-    const name = relativePath(address), shown = name && fileIn(dirname(file), name);
-    return shown ? `data:${typeOf(shown)};base64,` + readFileSync(shown).toString('base64') : null;
-  };
-  // Pictures behind something, and those a video shows before it plays.
-  const page = read(file), bare = !parse(page).all.some((it) => it.name === 'style' || it.name === 'link' && /stylesheet/i.test(it.attributes.rel));
-  const source = drawn(page).replace(/(\burl\(\s*(?:["']|&quot;)?|\sposter\s*=\s*["']?)([^"'()<>&]+)/gi, (all, start, address) => { const it = packed(decode(address)); return it ? start + it : all; });
-  return '\uFEFF' + rewrite(source, ({ link, address }) => !link ? packed(address) : isLocal(address) ? '#' : null) + (bare ? LOOKS : '');
+  const directory = dirname(file), source = withPictures(directory, drawn(read(file)));
+  return '\uFEFF' + rewrite(source, ({ it, link, address }) => {
+    if (link) return isLocal(address) ? '#' : null;
+    const css = it.name === 'link' && LOOK.test(relativePath(address)) && quietly(() => read(join(directory, relativePath(address))), '');
+    return css && MADE.test(css) ? `<style>\n${css.replace(MADE, '')}</style>` : packed(directory, address);
+  });
 }
 /** That page as a file, called as the one it is made of. */
 function copyOf(file) {
@@ -805,7 +843,7 @@ async function respond(root, server, request, reply) {
   const own = `/${key}/${encodeURIComponent(basename(root))}/`;
   if (request.method === 'GET' && url.pathname.startsWith(own)) {
     const name = quietly(() => decodeURIComponent(url.pathname.slice(own.length)), ''), hidden = name.split(/[/\\]/).filter((it) => it.startsWith('.'));
-    const file = hidden.every((it) => it === BAR) && fileIn(root, name);
+    const file = hidden.every((it) => it === BAR || LOOK.test(it)) && fileIn(root, name);
     if (file) return say(200, readFileSync(file), typeOf(file));
   }
   say(404, '{}');

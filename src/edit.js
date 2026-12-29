@@ -551,8 +551,8 @@ function writable(win, file, changed) {
 
 let view = null;
 
-/** Turns writing on, and off again. [ask] asks the program for this page, [says] is what the bar says, [looks] what the bar gave a page without any of its own. */
-export async function edit({ button, says, ask, looks, t: say }) {
+/** Turns writing on, and off again. [ask] asks the program for this page, [says] is what the bar says. */
+export async function edit({ button, says, ask, t: say }) {
   t = say;
   if (view) return finish(button, says);
   const { source, says: problem } = await ask('open');
@@ -563,7 +563,7 @@ export async function edit({ button, says, ask, looks, t: say }) {
   says.value = '';
   const frame = document.createElement('iframe'), above = button.getRootNode().host.offsetHeight;
   frame.style.cssText = `position:fixed;inset:${above}px 0 0;width:100%;height:calc(100% - ${above}px);border:0;background:Canvas;z-index:2147483646`;
-  frame.srcdoc = '<!doctype html>' + FIRST + looks + file.html;
+  frame.srcdoc = '<!doctype html>' + FIRST + file.html;
   await new Promise((done) => { frame.onload = done; document.documentElement.append(frame); });
   const win = frame.contentWindow, clicked = getSelection().rangeCount ? getSelection().getRangeAt(0).getBoundingClientRect() : null;
   win.scrollTo(0, scrollY);

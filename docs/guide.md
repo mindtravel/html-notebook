@@ -25,6 +25,18 @@ While you write in a page, clicks, right clicks, the wheel and the keys are your
 
 Scripts of a page can tell that it is being written in by `data-editing` on `<html>`.
 
+## The same looks for several pages
+
+A page looks the way it says; one that says nothing looks the way the browser shows it. To give many pages the same looks, make a folder `Templates` in the notebook and put a page in it, say `Templates/Report.html`, with the looks in its `<style>`. A page that is to have them says
+
+```html
+<link rel="stylesheet" href=".Report.css">
+```
+
+You need not make that file: the next check makes it from the template and puts it beside the page. When you change the template, the pages that name it change along. A copied page has the looks in it.
+
+Call a template `Default`, and every page without a style is given that line. A page that is to be left out can have a `<style>` of its own. Without such a template nothing is added to any page.
+
 ## Opening the original
 
 A link on a page may lead to any file or folder on this computer. While the mouse is on it, the bar says where that is. A click opens the file in the program you use for it, and a folder in its own window. A path that stands in the words, like `D:\Films\cut.mp4`, can be clicked as well, as long as something is there.

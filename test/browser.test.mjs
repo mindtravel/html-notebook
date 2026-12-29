@@ -305,7 +305,32 @@ test('a file or a folder is opened where it lies', {skip: process.platform !== '
   } finally { await pages.close(); await fs.rm(bin, {recursive: true, force: true}); }
 });
 
-/** the bar has the program put the page on the clipboard as a file, with the looks only the bar gave it. */
+/** a page looks as it says, or as the browser shows it: the bar gives it nothing. One that names a template has its looks, while it is written in too. */
+test('a page has its own looks, or those of the template it names', async () => {
+  const pages = await running({'工作/普通': '<h1>一</h1>', '工作/引用': '<link rel="stylesheet" href=".笔记.css"><h1>二</h1>', '模板/笔记': '<style>h1{color:rgb(1, 2, 3);font-size:41px}body{max-width:500px}</style><h1>样子</h1>'});
+  try {
+    const page = await browser.newPage(), looks = it => it.locator('h1').evaluate(el => [getComputedStyle(el).color, getComputedStyle(el).fontSize, getComputedStyle(document.body).maxWidth, document.querySelectorAll('style').length]);
+    await page.goto(pages.address('工作/普通'));
+    assert.deepEqual(await looks(page), ['rgb(0, 0, 0)', '32px', 'none', 0]);
+    await page.goto(pages.address('工作/引用'));
+    assert.deepEqual(await looks(page), ['rgb(1, 2, 3)', '41px', '500px', 0]);
+    await page.getByRole('button', {name: 'Edit', exact: true}).click();
+    await page.locator('output', {hasText: 'Editing'}).waitFor();
+    assert.deepEqual((await looks(page.frameLocator('iframe'))).slice(0, 3), ['rgb(1, 2, 3)', '41px', '500px']);
+    await page.frameLocator('iframe').locator('h1').click();
+    await page.keyboard.press('End');
+    await page.keyboard.type('三');
+    const loaded = page.waitForEvent('load');
+    await page.keyboard.press('Escape');
+    await loaded;
+    assert.equal(await pages.says('工作/引用'), '<link rel="stylesheet" href=".笔记.css"><h1>二三</h1>');
+    // The template itself is seen as what it is.
+    await page.goto(pages.address('模板/笔记'));
+    assert.deepEqual(await looks(page), ['rgb(1, 2, 3)', '41px', '500px', 1]);
+  } finally { await pages.close(); }
+});
+
+/** the bar has the program put the page on the clipboard as a file. */
 test('a page opened as a file is copied from its bar', async () => {
   const pages = await running({'工作/统计': '<style>p{color:red}</style><p>一</p>', '工作/摘要': '<p>二</p>'});
   try {
@@ -317,7 +342,7 @@ test('a page opened as a file is copied from its bar', async () => {
     assert.equal(await fs.readFile((await says.textContent()).replace('Saved as ', ''), 'utf8'), '\uFEFF<style>p{color:red}</style><p>一</p>\n');
     await copy('工作/摘要');
     await says.waitFor();
-    assert.match(await fs.readFile((await says.textContent()).replace('Saved as ', ''), 'utf8'), /^\uFEFF<p>二<\/p>\n<style>[^]*<\/style>$/);
+    assert.match(await fs.readFile((await says.textContent()).replace('Saved as ', ''), 'utf8'), /^\uFEFF<p>二<\/p>\n$/);
     await pages.stop();
     await copy('工作/统计');
     await page.locator('output', {hasText: 'is not running'}).waitFor();

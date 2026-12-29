@@ -274,6 +274,105 @@ test('every page has its bar, also one that was put there by hand', async (t) =>
   assert.ok(barred('下载的/三'));
 });
 
+/** the looks of the template [name] beside the page [place], without the line that says where they are from. */
+const looks = (it, place, name = '默认') => { const file = it.file(path.posix.join(path.posix.dirname(place), `.${name}.css`)); return fs.existsSync(file) ? fs.readFileSync(file, 'utf8').replace(/^\uFEFF\/\* Made from (Templates|模板)\/[^/]*\.html\. Change it there\. \*\/\n/, '') : null; };
+
+test('a page has the looks of a template only where it names it', (t) => {
+  const it = library(t), plain = '<h1>甲</h1>', whole = '<!doctype html>\n<html lang="zh">\n<head>\n  <meta charset="utf-8">\n</head>\n<body><p>乙</p></body>\n</html>\n';
+  it.put('甲', plain);
+  it.put('工作/乙', whole);
+  it.put('工作/丙', '<link rel="stylesheet" href=".笔记.css">\n<h1>丙</h1>\n');
+  assert.equal(it.run([]), '工作/丙.html:1  .笔记.css is not beside the page\nJust fix this file.');
+  it.put('模板/笔记', '<style>\nh1{color:red;background:url("图.png")}\n</style>\n<h1>笔记</h1>\n<style>p{margin:0}</style>\n');
+  fs.writeFileSync(it.file('模板/图.png'), Buffer.from([1, 2, 3]));
+  assert.equal(it.run([]), FINE);
+  assert.equal(looks(it, '工作/丙', '笔记'), 'h1{color:red;background:url("data:image/png;base64,AQID")}\np{margin:0}\n');
+  // Nobody else is given anything.
+  assert.deepEqual([it.says('甲').trim(), it.says('工作/乙')], [plain, whole]);
+  assert.deepEqual(fs.readdirSync(it.root, { recursive: true }).filter((name) => name.endsWith('.css') && !name.startsWith('.program')), [path.join('工作', '.笔记.css')]);
+
+  // What is written there shows on every page that names it, and the pages stay as they are.
+  const before = fs.statSync(it.file('工作/丙.html'));
+  it.put('模板/笔记', '<style>h1{color:blue}</style>\n<h1>笔记</h1>\n');
+  assert.equal(it.run([]), FINE);
+  assert.equal(looks(it, '工作/丙', '笔记'), 'h1{color:blue}\n');
+  assert.deepEqual([fs.statSync(it.file('工作/丙.html')).ino, fs.statSync(it.file('工作/丙.html')).mtimeMs], [before.ino, before.mtimeMs]);
+
+  // It goes with the page, and is not left behind.
+  it.move('工作/丙', '学习/新/丙');
+  assert.equal(it.run([]), FINE);
+  assert.deepEqual([looks(it, '学习/新/丙', '笔记'), looks(it, '工作/乙', '笔记')], ['h1{color:blue}\n', null]);
+  it.move('学习/新/丙', '丙');
+  assert.equal(it.run([]), FINE);
+  assert.deepEqual([looks(it, '丙', '笔记'), fs.existsSync(it.file('学习'))], ['h1{color:blue}\n', false]);
+
+  // A copy has it in itself.
+  assert.equal(fs.readFileSync(it.run(['copy', '丙']).trim(), 'utf8'), '\uFEFF<style>\nh1{color:blue}\n</style>\n<h1>丙</h1>\n');
+
+  // Whoever takes the template away does not take the looks of the pages away.
+  fs.unlinkSync(it.file('模板/笔记.html'));
+  it.move('丙', '学习/丙');
+  assert.equal(it.run([]), FINE);
+  assert.equal(looks(it, '学习/丙', '笔记'), 'h1{color:blue}\n');
+  // A file that was not made here is left alone.
+  fs.writeFileSync(it.file('工作/.自己的.css'), 'p{color:red}');
+  it.put('模板/自己的', '<style>p{color:blue}</style>');
+  it.put('工作/丁', '<link rel=stylesheet href="./.%E8%87%AA%E5%B7%B1%E7%9A%84.css"><p>丁</p>');
+  assert.equal(it.run([]), FINE);
+  fs.unlinkSync(it.file('工作/丁.html'));
+  it.run([]);
+  assert.equal(looks(it, '工作/丁', '自己的'), 'p{color:red}');
+});
+
+test('with a template called Default, a page that says nothing of its looks has those', (t) => {
+  for (const [folder, name] of [['Templates', 'Default'], ['模板', '默认']]) {
+    const it = library(t), line = `<link rel="stylesheet" href=".${name}.css">`;
+    const pages = {
+      '甲': ['<h1>甲</h1>\n', `<!doctype html>${line}\n<h1>甲</h1>\n`],
+      '工作/整页': ['<!doctype html>\n<html lang="zh">\n<head>\n  <meta charset="utf-8">\n</head>\n<body><p>乙</p></body>\n</html>\n', `<!doctype html>\n<html lang="zh">\n<head>\n${line}\n  <meta charset="utf-8">\n</head>\n<body><p>乙</p></body>\n</html>\n`],
+      '工作/没有头': ['<!-- <head> --><!DOCTYPE html><html data-a="1>0"><body><p>丙</p></body></html>\n', `<!-- <head> --><!DOCTYPE html><html data-a="1>0">\n${line}<body><p>丙</p></body></html>\n`],
+      '工作/没写类型': ['<html>\n<p>丙</p></html>\n', `<!doctype html><html>\n${line}\n<p>丙</p></html>\n`],
+      '工作/自己的': ['<style></style><p>丁</p>\n'], '工作/图': ['<svg><style>path{fill:red}</style><path d="M0 0"/></svg>\n'], '工作/别处的': ['<link href="https://a.b/c.css" rel="stylesheet"><p>戊</p>\n'],
+    };
+    for (const [place, [says]] of Object.entries(pages)) it.put(place, says);
+    it.hook('claude', 'SessionStart');
+    it.put(`${folder}/${name}`, '<style>h1{color:red}</style>\n<h1>样子</h1>\n');
+    // What an earlier version remembers of the pages does not say how they look.
+    const memory = it.file('.program/pages.json'), known = JSON.parse(fs.readFileSync(memory, 'utf8'));
+    for (const one of Object.values(known)) delete one.looks;
+    fs.writeFileSync(memory, JSON.stringify(known));
+    const { mtimeMs } = fs.statSync(it.file('甲.html'));
+    // Ended midway, it is finished by the next one.
+    for (const many of [0, 2, 4]) endedAfter(many, it);
+    assert.equal(it.run([]), FINE);
+    const right = () => { for (const [place, [says, dressed = says]] of Object.entries(pages)) assert.equal(it.says(place), dressed); };
+    right();
+    assert.equal(fs.statSync(it.file('甲.html')).mtimeMs, mtimeMs);
+    assert.deepEqual([looks(it, '甲', name), looks(it, '工作/整页', name), looks(it, `${folder}/${name}`, name)], ['h1{color:red}\n', 'h1{color:red}\n', null]);
+    // Also one that comes later, and one that was made before and is written anew.
+    pages['学习/新的'] = ['<p>己</p>\n', `<!doctype html>${line}\n<p>己</p>\n`];
+    it.put('学习/新的', '<p>己</p>\n');
+    it.put('甲', '<h1>甲</h1>\n');
+    assert.equal(context(it.hook('claude', 'PostToolUse')), 'The folders have changed. new: ' + (folder === 'Templates' ? 'Templates, 学习' : '学习, 模板'));
+    right();
+    // What it is given does not hide what is wrong with it.
+    it.put('学习/字', '只有字');
+    it.put('学习/断了', '<p>一</p>\n<div class="x"');
+    assert.match(it.run([]), /^学习\/字\.html  a page is written in HTML[^\n]*\nJust fix this file\.\n学习\/断了\.html  [^\n]+\nJust fix this file\.$/);
+    for (const one of ['字', '断了']) fs.unlinkSync(it.file(`学习/${one}.html`));
+    it.run([]);
+    const times = Object.keys(pages).map((place) => fs.statSync(it.file(place + '.html')).ino);
+    it.run([]);
+    assert.deepEqual(Object.keys(pages).map((place) => fs.statSync(it.file(place + '.html')).ino), times);
+    // Without the template nothing is given to new ones.
+    fs.unlinkSync(it.file(`${folder}/${name}.html`));
+    it.put('学习/再来', '<p>庚</p>\n');
+    it.run([]);
+    assert.equal(it.says('学习/再来'), '<p>庚</p>\n');
+    right();
+  }
+});
+
 test('the program in the background shows the pages, and writes and copies them for whoever has the key', async (t) => {
   const it = library(t);
   it.put('工作/周报', '<p>甲</p>\n<p>乙。丙。</p>\n<img src="图.png">\n');
@@ -298,7 +397,7 @@ test('the program in the background shows the pages, and writes and copies them 
   assert.match((await save(more, more + '<div>')).says, /never closed/);
   assert.equal((await save(more, '')).says, 'Nothing was received');
   const copied = (await it.page('copy', '工作/周报')).says;
-  if (process.platform !== 'win32') assert.match(fs.readFileSync(copied.replace('Saved as ', ''), 'utf8'), /src="data:image\/png;base64,AQID"[^]*<style>[^<]*<\/style>$/);
+  if (process.platform !== 'win32') assert.equal(fs.readFileSync(copied.replace('Saved as ', ''), 'utf8'), '\uFEFF' + both.source.replace('甲改', '甲再改').replace('图.png', 'data:image/png;base64,AQID'));
 
   it.put('工作/封面', `<style>h1{background:url("图 1.png")}</style><h1 style="background:url('图%201.png')">一</h1><video poster="图 1.png"></video><i style="background:url(图%201.png)"></i><a href="图 1.png">附件</a><p>url(没有.png) url(https://a.b/c.png)</p>`);
   fs.writeFileSync(it.file('工作/图 1.png'), Buffer.from([1, 2, 3]));
@@ -314,9 +413,10 @@ test('the program in the background shows the pages, and writes and copies them 
   for (const hidden of ['/html-notebook/工作/周报.html', '/.program/server.json', '/server.json', '/notebook.mjs', '/x/html-notebook/工作/周报.html']) assert.equal(await get(hidden), 404, hidden);
   // An app that opens no files gets them with the key, and what is hidden not even so.
   const own = `/${JSON.parse(fs.readFileSync(it.file('.program/server.json'), 'utf8')).key}/html-notebook/`;
-  for (const shown of ['工作/周报.html', '工作/图.png', '工作/.nav.js']) assert.equal(await get(own + shown), 200, shown);
+  for (const name of ['工作/.默认.css', '.program/.x.css']) fs.writeFileSync(it.file(name), '');
+  for (const shown of ['工作/周报.html', '工作/图.png', '工作/.nav.js', '工作/.默认.css']) assert.equal(await get(own + shown), 200, shown);
   assert.equal(await get(own + '工作/周报.html', 'example.com'), 403);
-  for (const hidden of ['.program/server.json', '.program\\server.json', '.program/.nav.js', '../x.html', '工作', '%', '.open.html']) assert.equal(await get(own + hidden), 404, hidden);
+  for (const hidden of ['.program/server.json', '.program\\server.json', '.program/.nav.js', '.program/.x.css', '../x.html', '工作', '%', '.open.html']) assert.equal(await get(own + hidden), 404, hidden);
   assert.equal(fs.readFileSync(it.file('.open.html'), 'utf8'), fs.readFileSync(path.join(from, 'open.html'), 'utf8'));
 
   // Asked again it is there already; another version takes its place.
