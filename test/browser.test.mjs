@@ -123,14 +123,14 @@ test('the bar looks the same on every page and fits every window', async () => {
     await button('华东').click();
     assert.equal(await left(page.locator('#p3')), await left(button('华东')), 'what a button opens lies below it');
     await page.keyboard.press('Escape');
-    // The folders nearest to the page stay, and its name is whole as long as it can be.
-    const seen = async () => page.evaluate(() => { const bar = document.querySelector('html-notebook').shadowRoot, line = bar.querySelector('span').getBoundingClientRect(); return [...bar.querySelectorAll('span span')].filter(it => it.getBoundingClientRect().top < line.bottom).map(it => it.querySelector('button').textContent).concat(bar.querySelector('b').scrollWidth > bar.querySelector('b').clientWidth ? 'cut' : 'whole'); });
+    // The folders nearest to the page stay, with three dots for the others, and its name is whole as long as it can be.
+    const seen = async () => page.evaluate(() => { const bar = document.querySelector('html-notebook').shadowRoot, line = bar.querySelector('span').getBoundingClientRect(); return [...bar.querySelectorAll('span span')].filter(it => it.getBoundingClientRect().left >= line.left - 1).map(it => it.querySelector('button').textContent).concat(bar.querySelector('b').scrollWidth > bar.querySelector('b').clientWidth ? 'cut' : 'whole'); });
     assert.deepEqual(await seen(), ['工作', '客户', '华东', '上海', 'whole']);
     await page.setViewportSize({width: 460, height: 600});
     const some = await seen();
     assert.ok(some.length > 1 && some.length < 5 && some.at(-2) === '上海' && some.at(-1) === 'whole', some.join());
     await page.setViewportSize({width: 300, height: 600});
-    assert.deepEqual(await seen(), ['cut']);
+    assert.deepEqual(await seen(), ['上海', 'cut']);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 300);
   } finally { await pages.close(); }
 });
@@ -519,29 +519,20 @@ test('a page opened as a file is written in on the same page', async () => {
     await says('yours were kept');
     assert.equal(await pages.says('工作/周报'), '<p>别处改的WZ</p>');
 
-    // What was bold can be made plain.
+    // Bold is an agent's to make: the page stays as it is, and the bar says so.
     await page.goto(pages.address('工作/粗细'));
     await press('Edit'); await says('Editing');
     const body = inside.locator('body');
-    await body.evaluate(it => it.ownerDocument.getSelection().selectAllChildren(it.querySelector('p b')));
+    await inside.getByText('粗的').dblclick();
     await page.keyboard.press('Control+b');
-    await says('Saved');
-    assert.equal(await pages.says('工作/粗细'), '<p>前粗的后</p><h2>题</h2><p>段</p>');
-    // The buttons above what is chosen do the same.
-    await body.evaluate(it => it.ownerDocument.getSelection().selectAllChildren(it.querySelector('p')));
-    await inside.getByRole('button', {name: 'I', exact: true}).click();
-    await says('Saved');
-    await page.waitForTimeout(1000);
-    assert.equal(await pages.says('工作/粗细'), '<p><em>前粗的后</em></p><h2>题</h2><p>段</p>');
-    await inside.getByRole('button', {name: 'I', exact: true}).click();
-    await page.waitForTimeout(1000);
-    assert.equal(await pages.says('工作/粗细'), '<p>前粗的后</p><h2>题</h2><p>段</p>');
+    await says('leave it a comment');
     // Words that a heading takes in look like the heading at once: the page keeps no other looks.
-    await body.evaluate(it => it.ownerDocument.getSelection().collapse(it.querySelector('h2').firstChild, 1));
+    await inside.getByText('题').click();
+    await page.keyboard.press('End');
     await page.keyboard.press('Delete');
     assert.equal(await body.evaluate(it => new Set([...it.querySelectorAll('h2, h2 *')].map(one => getComputedStyle(one).font)).size), 1);
     await read();
-    assert.equal(await pages.says('工作/粗细'), '<p>前粗的后</p><h2>题段</h2>');
+    assert.equal(await pages.says('工作/粗细'), '<p>前<b class="x">粗的</b>后</p><h2>题段</h2>');
 
     // A page with a script: only what it says itself can be written in, wherever the script has put it.
     const counted = await pages.says('工作/统计');
@@ -685,24 +676,23 @@ test('the cursor is seen in whatever words it stands', async () => {
     await page.getByRole('button', {name: 'Edit', exact: true}).click();
     await page.locator('output', {hasText: 'Editing'}).waitFor();
     const blue = 'rgb(75, 139, 245)';
-    for (const [words, colour] of [['渐变标题', blue], ['镂空', blue], ['普通', 'rgb(238, 238, 238)'], ['藏起来', 'rgb(238, 238, 238)'], ['图里的字', 'rgb(255, 255, 0)']]) {
+    for (const [words, colour] of [['渐变标题', blue], ['镂空', blue], ['普通', 'rgb(238, 238, 238)'], ['藏起来', 'rgb(238, 238, 238)']]) {
       await inside.getByText(words).click();
       await page.waitForTimeout(100);
       assert.deepEqual(await inside.getByText(words).evaluate(it => [getSelection().type, getSelection().anchorNode.data, getComputedStyle(it).caretColor, document.hasFocus()]), ['Caret', words, colour, true], words);
     }
-    // Words in a drawing are written in too; a new line there would be none.
-    await page.keyboard.press('Enter');
-    await page.keyboard.press('End');
+    // A drawing is pale, words and all, and a click on it says whose it is.
+    assert.equal(await inside.locator('svg').evaluate(it => getComputedStyle(it).opacity), '0.35');
+    await inside.getByText('图里的字').click();
+    await page.locator('output', {hasText: 'leave it a comment'}).waitFor();
     await page.keyboard.type('x');
-    await page.locator('output', {hasText: 'Saved'}).waitFor();
-    const now = await pages.says('光标');
-    assert.equal(now.replace(/>[图里的字x]{5}</, '>图里的字<'), text);
-    await inside.locator('rect').click({position: {x: 150, y: 50}});
-    await inside.locator('svg[data-picked]').waitFor();
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('html > iframe'));
+    assert.equal(await pages.says('光标'), text);
   } finally { await pages.close(); }
 });
 
-test('while a page is written in the mouse is the person\'s, until the page itself is used', async () => {
+test('in the words the mouse and the keys are the person\'s, all else of a page works', async () => {
   // Slides that a click turns, and a right click turns back; they listen in every way a page can.
   const slides = `<style>section{display:none;user-select:none}section.on{display:block;height:300px}</style>
 <section class="on"><p>第一页 hello</p><img src="a.png" width="40" height="40"><a href="https://localhost:1/">链接</a></section>
@@ -718,7 +708,7 @@ document.addEventListener('click', () => turn(1));
 document.addEventListener('contextmenu', () => turn(-1));
 document.addEventListener('keydown', event => { if (!event.target.isContentEditable && event.key === 'ArrowRight') turn(1); });
 </script>`;
-  const pages = await running({'幻灯片': slides, '没有脚本': '<p>字</p>'});
+  const pages = await running({'幻灯片': slides});
   await fs.writeFile(path.join(pages.root, 'a.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'));
   try {
     const page = await browser.newPage({viewport: {width: 800, height: 600}}), inside = page.frameLocator('html > iframe'), says = text => page.locator('output', {hasText: text}).waitFor();
@@ -741,13 +731,9 @@ document.addEventListener('keydown', event => { if (!event.target.isContentEdita
     await page.keyboard.press('Backspace');
     assert.equal(await inside.locator('body').evaluate(() => getSelection().anchorNode.parentElement.closest('p')?.textContent), '第一页 hello', 'the cursor is in the words');
     await words.click({button: 'right'});
-    await inside.getByRole('button', {name: '按钮'}).click();
-    await page.mouse.wheel(0, 50);
     const box = await words.evaluate(it => { const range = document.createRange(); range.setStart(it.firstChild, 5); range.setEnd(it.firstChild, 7); const {left, top, height} = range.getBoundingClientRect(); return {x: left, y: top + height / 2}; });
     await page.mouse.dblclick(box.x, box.y + 40);
     assert.equal(await picked(), 'hello', 'a word is picked');
-    await inside.locator('html > div').getByRole('button', {name: 'B'}).click();
-    assert.equal(await inside.locator('section b').textContent(), 'hello', 'the buttons above it work');
     await words.click({position: {x: 300, y: 5}});
     assert.equal(await picked(), '');
     await page.mouse.move(box.x, box.y + 40);
@@ -761,36 +747,25 @@ document.addEventListener('keydown', event => { if (!event.target.isContentEdita
     await page.mouse.up();
     assert.equal(await words.textContent(), '第一页 hello', 'and stay where they are, dragged by mistake');
     await inside.getByText('链接').click();
-    await inside.locator('img').click();
-    await inside.locator('img[data-picked]').waitFor();
     assert.deepEqual(await heard(), [], 'the page hears nothing');
-    assert.deepEqual(await inside.locator('body').evaluate(() => stopped.filter(it => !['mousedown', 'click', 'dragstart'].includes(it))), []);
+    assert.deepEqual(await inside.locator('body').evaluate(() => stopped.filter(it => !['mousedown', 'click', 'dragstart', 'beforeinput'].includes(it))), []);
     assert.equal(await inside.getByText('第二页').isVisible(), false);
 
-    // The second slide is reached by using the page, and written in.
-    const press = name => page.getByRole('button', {name, exact: true}).click();
-    await press('Use page');
-    assert.equal(await inside.locator('html').getAttribute('data-editing'), null);
-    await page.mouse.click(300, 60);
+    // Beside the words a click turns the page, there and back, and its button works. The second slide is written in.
+    await inside.getByRole('button', {name: '按钮'}).click();
+    assert.ok((await heard()).includes('button'));
     assert.equal(await inside.getByText('第二页').isVisible(), true);
-    await page.mouse.click(300, 60, {button: 'right'});
+    await page.mouse.click(300, 300, {button: 'right'});
     assert.equal(await words.isVisible(), true, 'and back');
-    await page.keyboard.type('x');
     await page.keyboard.press('ArrowRight');
     assert.equal(await inside.getByText('第二页').isVisible(), true, 'and by the keys');
-    await press('Write on');
     await heard();
     await inside.getByText('第二页').click();
     await page.keyboard.press('End');
     await page.keyboard.type('改了');
     await says('Saved');
     assert.deepEqual(await heard(), []);
-    assert.equal(await pages.says('幻灯片'), slides.replace('hello', '<strong>hello</strong>').replace('第二页', '第二页改了'), 'what the page did is not kept');
-
-    await page.goto(pages.address('没有脚本'));
-    await page.getByRole('button', {name: 'Edit', exact: true}).click();
-    await says('Editing');
-    assert.equal(await page.getByRole('button', {name: 'Use page'}).count(), 0, 'a page that does nothing needs no such button');
+    assert.equal(await pages.says('幻灯片'), slides.replace('第二页', '第二页改了'), 'what the page did is not kept');
   } finally { await pages.close(); }
 });
 
@@ -801,7 +776,7 @@ test('nothing but what was typed changes, however the page is written', async ()
     loose: '<title>T</title><style>p{color:red}</style>\n<ul>\n<li>one\n<li>HERE\n</ul>\n<table>\n<tr><td>1<td>2\n</table>\n<p>a<div>b</div>',
     lines: '<div>\n  <p>\n    HERE\n    and <b>more</b>\n  </p>\n  <!-- kept --><script>1 && 2</script>\n</div>',
   };
-  const pages = await running({...written, picture: '<p>a<img width="50" height="50" src="data:image/svg+xml,<svg xmlns=\'http://www.w3.org/2000/svg\'/>"></p>\n<p>b</p>'});
+  const picture = '<p>a<img width="50" height="50" src="data:image/svg+xml,<svg xmlns=\'http://www.w3.org/2000/svg\'/>"></p>\n<p>b</p>', pages = await running({...written, picture});
   try {
     const page = await browser.newPage({viewport: {width: 800, height: 600}}), inside = page.frameLocator('iframe');
     // What was written is loaded again, and only then may the next page be asked for.
@@ -825,44 +800,45 @@ test('nothing but what was typed changes, however the page is written', async ()
       assert.equal(await type(name, ' & <i> x'), text.replace('HERE', 'HERE &amp; &lt;i&gt; x'), name);
       await pages.put(name, text);
     }
-    // A picture is picked by a click: a letter leaves it alone, Delete takes it out.
+    // A picture is no word: no key takes it out, also when it is picked with the words around it.
     await page.goto(pages.address('picture'));
     await page.getByRole('button', {name: 'Edit', exact: true}).click();
     await page.locator('output', {hasText: 'Editing'}).waitFor();
-    await inside.locator('img').click();
-    await inside.locator('img[data-picked]').waitFor();
-    await page.keyboard.type('x');
-    assert.equal(await inside.locator('img').count(), 1);
+    await inside.locator('p').first().click();
+    await page.keyboard.press('Control+a');
     await page.keyboard.press('Delete');
+    await page.keyboard.press('Backspace');
     await leave(true);
-    assert.equal(await pages.says('picture'), '<p>a</p>\n<p>b</p>');
+    assert.equal(await pages.says('picture'), picture.replace('<p>a', '<p>'));
     assert.equal(await type('whole', '+Enter', 'new'), written.whole.replace('HERE</p>', 'HERE</p><p class="q">new</p>'));
     assert.equal(await type('loose', '+Enter', 'new'), written.loose.replace('HERE\n', 'HERE\n<li>new</li>'));
   } finally { await pages.close(); }
 });
 
-test('keys that write leave the boxes alone, keys that move leave the words alone', async () => {
-  const css = '<style>.card,td{border:1px solid;background:#eee}h2{border-bottom:1px solid}code{background:#eee}</style><p>top</p>';
-  const card = '<div class="card">card</div>', table = '<table><tr><td>cell</td></tr></table>', two = {'text/plain': 'x\ny', 'text/html': '<p>x</p><p>y</p>'};
-  const drawing = label => `<figure><svg width="90" height="40"><rect width="9" height="9"></rect><text y="30">${label}</text></svg></figure>`;
+test('one more line is the very same as the one above it, and a box stays one box', async () => {
+  const css = '<style>.card,td{border:1px solid;background:#eee}h2{border-bottom:1px solid}code{background:#eee}.dot{display:inline-block;width:8px;height:8px;background:red}</style><p>top</p>';
+  const card = '<div class="card">card</div>', table = '<table><tr><td>cell</td><td></td></tr></table>', two = {'text/plain': 'x\ny', 'text/html': '<p>x</p><p>y</p>'}, list = '<ul><li>one<ul><li>below</li></ul></li></ul>';
   // The page, where the cursor is, what is pressed, and the page then.
   const cases = {
-    'a heading and its line do not come twice': ['<h2>onetwo</h2>', ['onetwo', 3], ['Enter'], '<h2>one</h2><p>two</p>'],
+    'a heading is a line like any other': ['<h2 id="a">onetwo</h2>', ['onetwo', 3], ['Enter'], '<h2 id="a">one</h2><h2>two</h2>'],
     'both halves of a line are as it was': ['<p id="a" class="b"><b title="&amp;">onetwo</b></p>', ['onetwo', 3], ['Enter'], '<p id="a" class="b"><b title="&amp;">one</b></p><p class="b"><b title="&amp;">two</b></p>'],
-    'and what is left beside words that are not bold any more': ['<p><b>one</b></p>', ['one', 1], ['Shift+ArrowRight', 'Control+b'], '<p><b>o</b>n<b>e</b></p>'],
+    'and one again': ['<p>a <b>o<code>net</code>wo</b></p>', ['net', 1], ['Enter', 'Backspace'], '<p>a <b>o<code>net</code>wo</b></p>'],
+    'so many Enters, so many lines': ['<ul><li>one</li></ul><p>end</p>', ['one', 3], ['Enter', 'Enter', 'Enter', 'a'], '<ul><li>one</li><li><br></li><li><br></li><li>a</li></ul><p>end</p>'],
+    'so many Backspaces, and they are gone': [list, ['below', 5], ['Enter', 'Enter', 'Backspace', 'Backspace', 'a'], list.replace('below', 'belowa')],
+    'the dot and the size come along, no words and no link': ['<p><i class="dot"></i><big>see <a href="x">here</a></big></p>', ['here', 4], ['Enter', 'a'], '<p><i class="dot"></i><big>see <a href="x">here</a></big></p><p><i class="dot"></i><big>a</big></p>'],
+    'a new box to tick is not ticked': ['<ul><li><label><input type="checkbox" checked> one</label></li></ul>', [' one', 4], ['Enter', 'a'], '<ul><li><label><input type="checkbox" checked> one</label></li><li><label><input type="checkbox">a</label></li></ul>'],
+    'above a line, too, and the words stay under the cursor': ['<p>one</p>', ['one', 0], ['Enter', 'a'], '<p><br></p><p>aone</p>'],
+    'what is below an item is below the last one': [list, ['one', 3], ['Enter', 'a'], '<ul><li>one</li><li>a<ul><li>below</li></ul></li></ul>'],
+    'and stays below when its line goes up': ['<ul><li>zero</li>' + list.slice(4), ['one', 0], ['Backspace'], '<ul><li>zeroone<ul><li>below</li></ul></li></ul>'],
     'nothing of the browser comes along when two lines become one': ['<p>one</p><p><b>two</b></p>', ['two', 0], ['Backspace'], '<p>one<b>two</b></p>'],
-    'in a box the line breaks, an arrow leads out': [card, ['card', 4], ['Enter', 'ArrowLeft', 'ArrowRight', 'a', 'ArrowRight', 'b'], '<div class="card">card<br>a</div><p>b</p>'],
-    'a line nobody wrote in is gone': [card + '<h2>end</h2>', ['card', 4], ['ArrowRight', 'ArrowRight'], card + '<h2>end</h2>'],
-    'one opens between a table and a heading': [table + '<h2>end</h2>', ['cell', 4], ['ArrowRight', 'a'], table + '<p>a</p><h2>end</h2>'],
-    'none opens at words with a ground of their own': ['<p>a <code>code</code></p><p>end</p>', ['code', 4], ['ArrowRight', 'b'], '<p>a <code>code</code></p><p>bend</p>'],
+    'in a box the line breaks': [card + '<p>end</p>', ['card', 4], ['Enter', 'a', 'ArrowRight', 'b'], '<div class="card">card<br>a</div><p>bend</p>'],
+    'in a cell, too, and Tab goes to the next': [table, ['cell', 4], ['Enter', 'a', 'Tab', 'b'], table.replace('cell', 'cell<br>a').replace('<td></td>', '<td>b</td>')],
     'nothing is pulled into a box': [card + '<p>end</p>', ['end', 0], ['Backspace'], card + '<p>end</p>'],
-    'nor out of it': ['<p>line</p>' + card, ['line', 2], [...Array(4).fill('Shift+ArrowRight'), 'Delete'], '<p>li</p><div class="card">ard</div>'],
-    'a label in a drawing is written anew': [drawing('ab'), ['ab', 2], ['Backspace', 'Backspace', 'Control+b', 'c'], drawing('c')],
-    'and its shapes stay': ['<p>line</p>' + drawing('ab'), ['line', 2], [...Array(4).fill('Shift+ArrowRight'), 'Delete'], '<p>li</p>' + drawing('b')],
-    'and no bold gets into it from around': ['<p>one</p>' + drawing('ab') + '<p>two</p>', ['one', 0], ['Control+Shift+End', 'Control+b'], '<p><strong>one</strong></p>' + drawing('ab') + '<p><strong>two</strong></p>'],
-    'what is pasted leaves them alone too': ['<h2>onetwo</h2>' + card, ['onetwo', 3], [two, ['card', 2], two], '<h2>one</h2><p>x</p><p>ytwo</p><div class="card">cax<br>yrd</div>'],
+    'nor out of it': ['<p>line</p>' + card, ['line', 2], [...Array(4).fill('Shift+ArrowRight'), 'Delete', 'Delete'], '<p>li</p>' + card],
+    'a letter looks like the one before it': ['<p>a <code>code</code> b</p>', [' b', 0], ['x'], '<p>a <code>codex</code> b</p>'],
+    'but is no link behind a link': ['<p>a <a href="x">link</a></p>', ['link', 4], ['x'], '<p>a <a href="x">link</a>x</p>'],
+    'what is pasted keeps to the same': ['<h2>onetwo</h2>' + card, ['onetwo', 3], [two, ['card', 2], two], '<h2>onex</h2><h2>ytwo</h2><div class="card">cax<br>yrd</div>'],
     'a line break in code is seen': ['<pre>one\ntwo</pre>', ['one\ntwo', 4], ['Backspace', 'Space'], '<pre>one two</pre>'],
-    'an item of a list keeps its order': ['<ul><li><p>onetwo</p><ul><li>below</li></ul></li></ul>', ['onetwo', 3], ['Enter'], '<ul><li><p>one</p><p>two</p><ul><li>below</li></ul></li></ul>'],
   };
   const pages = await running(Object.fromEntries(Object.entries(cases).map(([name, [html]]) => [name, css + html])));
   try {

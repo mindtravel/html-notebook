@@ -26,13 +26,12 @@
       if (into.matches(':popover-open')) into.querySelector('[autofocus]')?.focus();
     });
   };
-  const opens = (name, at, icon = '') => `<button${icon} popovertarget="p${at}">${safe(name)}</button><div popover id="p${at}"></div>`;
+  const opens = (name, at, icon = '') => `<button${icon} popovertarget="p${at}"><bdi>${safe(name)}</bdi></button><div popover id="p${at}"></div>`;
   // Each icon is drawn in the colour of the words beside it.
   const icons = Object.entries({
     '.menu::before': 'd="M2.5 4.25h11M2.5 8h11M2.5 11.75h6.5"',
     '.edit::before': 'd="M2.75 13.25l.7-3 7.1-7.1a1.6 1.6 0 0 1 2.3 2.3l-7.1 7.1zM9.3 4.4l2.3 2.3"',
     '.done::before': 'd="M3 8.6l3.2 3.2L13 4.8"',
-    '.use::before': 'd="M3.25 2.75l9.5 3.9-4 1.6-1.6 4z"',
     '.copy::before': 'd="M7 5.25h5a1.25 1.25 0 0 1 1.25 1.25V12A1.25 1.25 0 0 1 12 13.25H7A1.25 1.25 0 0 1 5.75 12V6.5A1.25 1.25 0 0 1 7 5.25zM3.6 10.5a1.25 1.25 0 0 1-.85-1.2V4A1.25 1.25 0 0 1 4 2.75h4.7a1.25 1.25 0 0 1 1.2.85"',
     'summary::before': 'd="M6.25 4.5L9.75 8l-3.5 3.5"',
     'summary::after': 'd="M2.25 11.75v-7.5a1 1 0 0 1 1-1h2.9l1.6 1.75h5a1 1 0 0 1 1 1v5.75a1 1 0 0 1-1 1h-9.5a1 1 0 0 1-1-1z" fill="#0004"',
@@ -47,9 +46,9 @@
     button:hover, button:has(+ :popover-open), a:hover, summary:hover { background: var(--faint); }
     :focus-visible { outline: 2px solid var(--soft); outline-offset: -2px; }
     [class]::before, summary::before, summary::after, a::after { content: ''; flex: none; width: 16px; height: 16px; background: currentColor; -webkit-mask: center / 16px no-repeat; }
-    /* What does not fit beside the name of the page is left out, from the outermost folder on: it goes to a line nobody sees. */
-    span { display: flex; align-items: center; height: 28px; color: #16161652; } nav > span { flex: 0 1e6 auto; flex-flow: row-reverse wrap; min-width: 0; overflow: clip; } nav > span::before { content: ''; height: 28px; }
-    span button { padding: 0 7px; color: var(--soft); } span button:hover { color: #161616; }
+    /* What does not fit beside the name of the page is left out, from the outermost folder on, and three dots say so: written from the right, a line is cut off on the left. */
+    nav > span, span button { overflow: hidden; text-overflow: ellipsis; direction: rtl; color: var(--soft); } nav > span { flex: 0 1e6 auto; } nav > span:has(button) { min-width: 40px; }
+    bdi > span { display: inline-flex; align-items: center; max-width: 100%; height: 28px; vertical-align: top; color: #16161652; } span button { display: block; min-width: 0; padding: 0 7px; } span button:hover { color: #161616; }
     b { flex: 1 1 auto; min-width: 0; padding: 0 7px; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
     output { max-width: 60%; padding: 4px 6px; color: var(--soft); font-size: 12px; line-height: 15px; text-align: right; white-space: normal; overflow-wrap: anywhere; }
     .done, .done:hover { background: #161616; color: #fff; }
@@ -60,11 +59,11 @@
     summary::before { width: 14px; order: -2; opacity: .5; } details[open] > summary::before { rotate: 90deg; } summary::after { background: #e0982e; } a::after { opacity: .45; }
     details > :not(summary) { margin-left: 20px; } details[open] { background: linear-gradient(var(--faint) 0 0) 14px 32px / 1px calc(100% - 36px) no-repeat; }
     [autofocus] { background: #e0982e2b; font-weight: 600; outline: 0; }
-    @media (max-width: 520px) { .edit, .copy, .use { gap: 0; font-size: 0; } }
+    @media (max-width: 520px) { .edit, .copy { gap: 0; font-size: 0; } }
     @media (prefers-reduced-motion: no-preference) { :popover-open { animation: open .14s ease-out; } @keyframes open { from { opacity: 0; translate: 0 -6px; } } }
     @media print { :host { display: none; } }
     ${icons}
-  </style><nav>${opens(t('Contents', '目录'), 0, ' class="menu"')}<span>${steps.slice(0, -1).map((name, at) => `<span style="order: ${steps.length - at}">${opens(name, at + 1)}/</span>`).join('')}</span><b>${safe(steps.at(-1))}</b
+  </style><nav>${opens(t('Contents', '目录'), 0, ' class="menu"')}<span><bdi dir="ltr">${steps.slice(0, -1).map((name, at) => `<span>${opens(name, at + 1)}/</span>`).join('')}</bdi></span><b>${safe(steps.at(-1))}</b
   ><output></output><button class="edit" title="${t('Write in this page', '在这一页上直接改字')}">${t('Edit', '编辑')}</button><button class="copy" title="${t('This page as one HTML file', '这个页面，作为一个 HTML 文件')}">${t('Copy', '复制')}</button></nav>`;
   fill();
   // What a button opens lies below it, and holds what was written since this page was opened, too.

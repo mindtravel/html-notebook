@@ -260,7 +260,9 @@ const normal = (said) => said.replace(/^\uFEFF/, '').replaceAll('\r\n', '\n').tr
 /** What [bytes] say, also when a Windows shell wrote them in one of its own encodings. */
 const decodeBytes = (bytes) => normal(bytes[0] === 0xFF && bytes[1] === 0xFE ? new TextDecoder('utf-16le').decode(bytes)
   : quietly(() => new TextDecoder('utf-8', { fatal: true }).decode(bytes), null) ?? quietly(() => new TextDecoder('gb18030', { fatal: true }).decode(bytes), null) ?? bytes.toString('utf8'));
-const withoutBar = (bytes) => normal(decodeBytes(bytes).replaceAll(LINE, ''));
+/** What loads the bar, also by a path that leads elsewhere: the page gets the right line for it. */
+const LOADS = /<script\b[^<>]*\bsrc\s*=\s*(["'])(?:[^"'<>]*[/\\])?\.nav\.js\1[^<>]*>\s*<\/script>/gi;
+const withoutBar = (bytes) => normal(decodeBytes(bytes).replace(LOADS, ''));
 const read = (file) => withoutBar(readFileSync(file));
 
 function replace(file, words, then = () => {}) {

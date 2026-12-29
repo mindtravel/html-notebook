@@ -19,11 +19,11 @@ Just fix this file.
 
 When pages are moved or renamed, the links between them are corrected.
 
-## Writing in pages that do something
+## What you can change in a page yourself
 
-While you write in a page, clicks, right clicks, the wheel and the keys are yours, and what the page does with them (turning a slide, say) rests. Press "Use page" in the bar to use it: turn to the next slide, say, then press "Write on".
+Press Edit and click a line to write in it. Enter gives one more line like it, with the same dot and the same size; Backspace in an empty line takes it out. In a card or a cell of a table the new line is in the same box. What is pale, such as a picture or words that a script has drawn, cannot be written in. That, and bold, colours, new cards and tables, is for your agent: leave it a comment in its browser.
 
-Scripts of a page can tell that it is being written in by `data-editing` on `<html>`.
+The buttons and panels of a page work while you write in it. Its scripts can tell that it is being written in by `data-editing` on `<html>`.
 
 ## The same looks for several pages
 

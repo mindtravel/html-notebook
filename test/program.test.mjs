@@ -272,6 +272,10 @@ test('every page has its bar, also one that was put there by hand', async (t) =>
   for (const name of ['一', '下载的/二', '下载的/三']) fs.utimesSync(it.file(name + '.html'), 1, 1);
   await it.page('tidy');
   assert.ok(barred('下载的/三'));
+  // Its path is set right, whatever was written.
+  for (const [at, path] of ['../../.nav.js', './.nav.js', 'C:\\a b\\.nav.js'].entries()) it.put(`深/一层/${at}`, `<p>${at}</p>\n<script defer src="${path}"></script>\n`);
+  assert.equal(it.run([]), FINE);
+  for (const at of [0, 1, 2]) { assert.equal(it.says(`深/一层/${at}`), `<p>${at}</p>\n`); assert.ok(barred(`深/一层/${at}`)); }
 });
 
 /** the looks of the template [name] beside the page [place], without the line that says where they are from. */

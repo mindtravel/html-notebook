@@ -1,28 +1,41 @@
-// Writing in a page. The file is drawn once more above the page, each of its elements numbered before any script runs. What the person
-// types there is taken over into a tree of the file's own pieces, which, put together again, are the file: so nothing else in it changes,
-// and nothing a script drew gets into it. The bar (nav.js) loads this when Edit is pressed; notebook.mjs writes the file.
+// Writing in a page. The file is drawn once more above the page, each of its elements numbered before any script runs. Every line of it becomes
+// a field that takes words and nothing else: whatever more there is to a page is an agent's to change. What is typed is taken over into a tree of
+// the file's own pieces, which, put together again, are the file: so nothing else in it changes, and nothing a script drew gets into it. The bar
+// (nav.js) loads this when Edit is pressed; notebook.mjs writes the file.
 /** Its first words in the bar's language. */
 let t = (en) => en;
 
-/** What typing and pasting may add. Anything richer is an agent's to write. */
-const WORDS = new Set('p br strong em u s code pre blockquote a ul ol li h1 h2 h3 h4 h5 h6 table thead tbody tr td th sub sup mark'.split(' '));
-const SAME = { b: 'strong', i: 'em', div: 'p', strike: 's', del: 's' };
-const UNSEEN = 'script,style,template,noscript,link,meta,title', HEADINGS = 'h1,h2,h3,h4,h5,h6', THINGS = 'img,svg,picture,audio,video,canvas,iframe';
+const FIELD = '[contenteditable=true]', PART = 'notebook-line';
+const UNSEEN = 'script,style,template,noscript,link,meta,title,[data-unseen]', THINGS = 'img,svg,picture,audio,video,canvas,iframe,object,math', CONTROLS = 'button,select,input,textarea';
+/** What is a line by itself, or holds some, also while nobody sees it. */
+const BLOCK = /^(address|article|aside|blockquote|d[dlt]|details|dialog|div|fieldset|fig(ure|caption)|footer|form|h[1-6r]|header|li|main|nav|[ou]l|p|pre|section|summary|table)$/;
 /** A comment; what a script, style or the like holds, with its tags; or one tag. */
 const TAGS = /<!--.*?-->|<(script|style|textarea|title|iframe|xmp|noembed|noframes)\b[^>]*>.*?<\/\1\s*>|<(\/?)(?=([a-zA-Z][^\s\/>]*))\3[^'">]*(?:(?:"[^"]*"|'[^']*')[^'">]*)*>/gis;
+/** What nobody sees and nobody reads: on either side of the cursor it keeps it in the element it is in. */
+const HOLD = '\uFEFF', nothing = (part) => !part.textContent.replaceAll(HOLD, '');
 /** Stands for `&` in the tree, so that words stay as they were written, and begins a comment that stands for an end tag. */
 const MARK = '\uE000';
+/** The colour a line is lit in while the mouse or the cursor is there. */
+const LIT = '240, 173, 69';
 const plain = document.createElement('textarea');
 const decode = (raw) => { if (!raw.includes(MARK)) return raw; plain.innerHTML = '.' + raw.replaceAll(MARK, '&'); return plain.value.slice(1); };
 const escape = (words) => words.replaceAll('&', MARK + 'amp;').replaceAll('<', MARK + 'lt;').replaceAll('>', MARK + 'gt;');
 /**
- * While a page is written in, the mouse and the keys are the person's: this hears them before any script of the page can, which is why it
- * is a script of the page's own, the first. `data-editing` tells a page. It is gone while the page itself is used, to turn a slide or open a panel.
+ * In a line the mouse and the keys are the person's: this hears them before any script of the page can, which is why it is a script of the page's
+ * own, the first. All else of the page works as ever, to turn a slide or open a panel. `data-editing` tells it that it is written in.
  */
 const FIRST = `<script>document.documentElement.dataset.editing = '';
-for (const type of 'pointerdown pointerup mousedown mouseup click dblclick auxclick contextmenu wheel touchstart touchend selectstart dragstart keydown keypress keyup'.split(' '))
-  addEventListener(type, (event) => window['html-notebook']?.(event), { capture: true, passive: /wheel|touch/.test(type) });
+for (const type of 'pointerdown pointerup mousedown mouseup click dblclick auxclick contextmenu selectstart dragstart keydown keypress keyup'.split(' '))
+  addEventListener(type, (event) => window['html-notebook']?.(event), true);
 document.currentScript.remove()</script>`;
+/** What there is to see in [el], piece by piece: words, line breaks, and what is neither. */
+const pieces = (el) => {
+  const walker = el.ownerDocument.createTreeWalker(el, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT), all = [];
+  while (walker.nextNode()) { const it = walker.currentNode; if (it.nodeType === 3 ? /[^ \t\r\n\f\uFEFF]/.test(it.data) && !it.parentElement?.closest(UNSEEN) : it.matches('br,[contenteditable=false]')) all.push(it); }
+  return all;
+};
+/** Whether [thing] is no larger than what stands before words: a dot, a box to tick. */
+const small = (thing) => thing.getBoundingClientRect().height < 32;
 const isEnd = (node) => node.nodeType === 8 && node.data[0] === MARK;
 const kids = (node) => [...node.childNodes].filter((it) => !isEnd(it));
 
@@ -60,8 +73,10 @@ function read(source) {
     if (node.nodeType === 3) return node.data.replaceAll(MARK, '&');
     if (node.nodeType === 8) return isEnd(node) ? pieces[node.data.slice(1)].text : `<!--${node.data}-->`;
     const { at, made } = node.dataset ?? { at: node.getAttribute('data-at') };
-    if (made) return made + (node.localName === 'br' ? '' : `${inner(node)}</${node.localName}>`);
-    return at === undefined || at === null ? inner(node) : pieces[at].text + (pieces[at].raw ? '' : inner(node));
+    if (made) return made + (/^<(br|img|input)\b|(\/|<\/[^>]*)>$/i.test(made) ? '' : `${inner(node)}</${node.localName}>`);
+    if (at === undefined || at === null) return inner(node);
+    const { text, raw } = pieces[at], all = raw ? '' : inner(node);
+    return text + (/^<pre\b[^]*[^\n]$/i.test(text) && all[0] === '\n' ? '\n' : '') + all;
   }
   /** The tag of [node] in the file, unless the browser has made something else of it. */
   const tag = (node) => { const { text } = pieces[node.getAttribute('data-at')] ?? {}; return text?.match(/[^<\/\s>]+/)[0].toLowerCase() === node.localName.toLowerCase() ? text : undefined; };
@@ -70,30 +85,11 @@ function read(source) {
 }
 const words = (tree) => decode(tree.textContent).replace(/\s+/g, '');
 
-// A key goes through four hands: `writable` hears what the person means, `lines` does what the browser would do wrong, `steps` remembers it,
-// to be taken back, and `pairs` takes it over into the file. Words the browser writes by itself.
-
-/** The page on the screen and its file side by side. What the person writes is taken over; where a script has put something, the file stays as it is. [passing] tells what is on the screen only. */
-function pairs(doc, file, passing) {
-  const twin = new Map(), live = new Map(), was = new Map(), foreign = new Set(), numbered = new Map(), place = (node) => [node.parentNode, node.previousSibling, node.nextSibling];
+/** The page on the screen and its file side by side, every line of words a field. What the person types is taken over; where a script has put something, the file stays as it is. */
+function fields(doc, file) {
+  const twin = new Map(), live = new Map(), was = new Map(), foreign = new Set(), numbered = new Map();
+  const style = (el) => doc.defaultView.getComputedStyle(el), place = (node) => [node.parentNode, node.previousSibling, node.nextSibling];
   for (const it of doc.querySelectorAll('[data-at]')) if (!numbered.has(it.dataset.at)) numbered.set(it.dataset.at, it);
-  /** Nobody types where a script has put something; what it left alone further down stays writable. */
-  const leave = (el) => {
-    foreign.add(el);
-    resting?.delete(el);
-    el.contentEditable = 'false';
-    for (const it of el.children) if (twin.has(it) && !foreign.has(it)) if (resting) resting.add(it); else it.contentEditable = 'true';
-  };
-  /** What is writable again once the page itself is no longer used. */
-  let resting = null;
-  const use = () => {
-    if (resting) { for (const it of resting) it.contentEditable = 'true'; resting = null; doc.documentElement.dataset.editing = ''; return false; }
-    resting = new Set([doc.body, ...doc.querySelectorAll('[contenteditable=true]')]);
-    for (const it of resting) it.contentEditable = 'false';
-    doc.getSelection().removeAllRanges();
-    delete doc.documentElement.dataset.editing;
-    return true;
-  };
   function pair(el, node) {
     twin.set(el, node);
     live.set(node, el);
@@ -101,22 +97,79 @@ function pairs(doc, file, passing) {
     const [here, there] = [[...el.childNodes], kids(node)];
     const same = here.length === there.length && here.every((it, at) => it.nodeType === there[at].nodeType && it.localName === there[at].localName
       && (it.nodeType === 1 ? it.getAttribute('data-at') === there[at].getAttribute('data-at') : it.nodeType === 8 || it.data === decode(there[at].data)));
-    if (same) here.forEach((it, at) => { if (it.nodeType === 3) was.set(it, { raw: there[at].data, place: place(it) }); });
+    if (!same) foreign.add(el);
     there.forEach((it, at) => {
+      if (same && it.nodeType === 3) was.set(here[at], { raw: it.data });
       if (it.nodeType !== 1) return;
       const drawn = it.hasAttribute('data-at') ? numbered.get(it.getAttribute('data-at')) : here[at]?.localName === it.localName ? here[at] : null;
       if (drawn) pair(drawn, it);
     });
-    if (!same) leave(el);
+  }
+
+  /** Whether [node] is part of a line, with nothing in it that is one by itself. */
+  const inline = (node) => {
+    if (node.nodeType !== 1) return true;
+    const { display } = style(node);
+    return (display === 'none' ? !BLOCK.test(node.localName) : /^(inline|contents|ruby)/.test(display)) && (node.matches(`${THINGS},${CONTROLS}`) || [...node.childNodes].every(inline));
+  };
+  /** Whether there are words of the file in [node]. */
+  const words = (node) => node.nodeType === 3 ? Boolean(node.data.trim()) : twin.has(node) && !foreign.has(node) && !node.matches(`${UNSEEN},${THINGS},${CONTROLS}`) && [...node.childNodes].some(words);
+  /** The lines in [el]: each an element that holds one and nothing else, or a run of what stands beside something that is no part of a line. */
+  function found(el) {
+    if (el.matches(`${UNSEEN},${THINGS},${CONTROLS}`)) return [];
+    const nodes = [...el.childNodes], all = [], blank = (it) => it.nodeType === 3 ? !it.data.trim() : it.nodeType !== 1 || it.matches(UNSEEN);
+    if (nodes.every(inline) && !foreign.has(el) && !el.matches('body,summary')) {
+      const things = [...el.querySelectorAll(`${THINGS},${CONTROLS}`)], empty = !el.textContent.trim() && (el.querySelector('br') || el.matches('td,th,li,dt,dd') && !things.length) && things.every(small);
+      if (empty || nodes.some(words)) return [el];
+    } else if (!foreign.has(el)) for (let from = 0, to; from < nodes.length; from = to + 1) {
+      for (to = from; to < nodes.length && inline(nodes[to]); to++);
+      const run = nodes.slice(from, to);
+      while (run.length && blank(run[0])) run.shift();
+      while (run.length && blank(run.at(-1))) run.pop();
+      if (run.some(words)) all.push(run);
+    }
+    const taken = new Set(all.flat());
+    return [...all, ...nodes.filter((it) => twin.has(it) && !taken.has(it)).flatMap(found)];
+  }
+  /** Makes them fields. All is looked at before anything is changed: after a change the browser would lay the page out once more to tell. */
+  function open() {
+    const lines = found(doc.body), marks = [];
+    for (const line of lines) for (const it of [line].flat().filter((it) => it.nodeType === 1).flatMap((it) => [it, ...it.querySelectorAll('*')])) {
+      const { display, cursor } = style(it);
+      // The page does something when it is clicked, and is to go on doing it.
+      if (cursor === 'pointer' && !it.closest('a,summary')) marks.push([it, 'data-acts', '']);
+      if (it === line || it.localName === 'br') continue;
+      // Nobody gets into what has no words of the file: a picture, a box to tick, a dot before the words.
+      if (display === 'none') marks.push([it, 'data-unseen', '']);
+      else if (foreign.has(it) || it.matches(`${THINGS},${CONTROLS}`) || it.offsetWidth && !it.textContent.trim() && !it.querySelector('br')) marks.push([it, 'contenteditable', 'false']);
+    }
+    for (const [it, name, value] of marks) it.setAttribute(name, value);
+    for (const line of lines) {
+      const el = Array.isArray(line) ? doc.createElement(PART) : line;
+      // The browser draws a run as a block, too, but beside the mark of a list or a panel that stands inside.
+      if (el !== line) { if (style(line[0].parentElement).listStylePosition === 'inside') el.style.display = 'inline'; line[0].before(el); el.append(...line); }
+      el.setAttribute('contenteditable', 'true');
+    }
+  }
+  /** What there is to see and nobody can write in is seen to be so. */
+  function still(el) {
+    for (const it of el.children) {
+      if (it.matches(FIELD)) for (const thing of it.querySelectorAll('[contenteditable=false]')) { if (pieces(thing).length || thing.matches(THINGS)) thing.dataset.still = ''; }
+      else if (it.querySelector(`${FIELD},${CONTROLS}`)) still(it);
+      else if (!it.matches(`${UNSEEN},${CONTROLS}`) && (it.textContent.trim() || it.matches(THINGS) || it.querySelector(THINGS))) it.dataset.still = '';
+    }
   }
 
   /** The words of a text as they go into the file. Around what is typed the browser fixes spaces and drops line breaks that do not show; they are put back, but where something else has come beside them, or they would show. */
   function text(node) {
-    const { raw, place: before } = was.get(node) ?? {}, old = raw === undefined ? '' : decode(raw), around = place(node), style = (el) => doc.defaultView.getComputedStyle(el);
+    const { raw, place: before } = was.get(node) ?? {}, old = raw === undefined ? '' : decode(raw), around = place(node), data = node.data.replaceAll(HOLD, '');
     // Beside a link or a bold word a line break shows as a space, which the person may have taken out.
-    const shows = (it) => it?.nodeType === 1 && it.localName !== 'br' && /^inline/.test(style(it).display), stays = (side) => before && before[0] === around[0] && before[side] === around[side] && !shows(around[side]);
-    if (raw !== undefined && node.data === old) return raw;
-    const now = (node.parentElement.closest('text') ? node.data.replaceAll('\u200b', '') : node.data).replace(/(\S)\u00a0(?=\S)/g, '$1 ');
+    const shows = (it, on) => it && (it.nodeType === 8 || it.nodeType === 3 && !it.data.trim() || it.nodeType === 1 && it.matches(UNSEEN) ? shows(it[on], on) : it.nodeType === 3 || it.localName !== 'br' && /^inline/.test(style(it).display));
+    const stays = (side) => before && before[0] === around[0] && before[side] === around[side] && !shows(around[side], ['', 'previousSibling', 'nextSibling'][side]);
+    if (raw !== undefined && data === old) return raw;
+    // A space by itself holds its line open.
+    if (data && !data.trim() && old.trim()) return data;
+    const now = data.replace(/(\S)\u00a0(?=\S)/g, '$1 ');
     // In code every space and line break is seen.
     const code = /^pre/.test(style(node.parentElement).whiteSpace);
     const first = code || !stays(1) || /^\s/.test(now) ? '' : old.match(/^(\s*\n\s*)?/)[0], last = code || !stays(2) || /\s$/.test(now) ? '' : old.slice(first.length).match(/(\s*\n\s*)?$/)[0];
@@ -128,16 +181,19 @@ function pairs(doc, file, passing) {
   }
   function take(node) {
     const { ownerDocument: made } = file.tree;
-    if (passing(node)) return [];
     if (node.nodeType === 3) return [made.createTextNode(text(node))];
     if (node.nodeType !== 1) return [made.createComment(node.data)];
+    // Words were deleted here, and none written in their place.
+    const emptied = (it) => it.textContent && nothing(it) && [...it.children].every(emptied);
+    if (emptied(node) && !node.matches(FIELD)) return [];
     if (twin.has(node)) { sync(node); return [twin.get(node)]; }
-    const own = file.tag(node), name = own ? node.localName : SAME[node.localName] ?? node.localName, inside = [...node.childNodes].flatMap(take);
-    if (!own && !WORDS.has(name)) return inside;
-    const el = made.createElement(name);
-    // What is split in two is there twice, both as the file has it; only one may keep the name.
-    el.dataset.made = own?.replace(/\sid\s*=\s*("[^"]*"|'[^']*'|[^\s"'>]+)/i, '')
-      ?? `<${name}${[...node.attributes].filter((it) => !/^(id|style|contenteditable|data-(at|through|picked))$/.test(it.name)).map((it) => ` ${it.name}="${it.value.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"`).join('')}>`;
+    // The break that held an empty line open shows nothing once there are words or a picture before it.
+    if (node.localName === 'br') { const all = pieces(node.closest(FIELD) ?? node.parentElement), at = all.indexOf(node); if (at === all.length - 1 && all[at - 1]?.localName !== 'br' && all.some((it) => it.nodeType === 3 || it.localName !== 'br' && !small(it))) return []; }
+    // One line more is made of the tags the file has, of which only one may keep the name. Of anything else that is new the words count.
+    const inside = [...node.childNodes].flatMap(take), own = file.tag(node)?.replace(/\sid\s*=\s*("[^"]*"|'[^']*'|[^\s"'>]+)/i, '').replace(/^(<input\b.*)\schecked\b(="[^"]*")?/i, '$1') ?? (node.localName === 'br' ? '<br>' : null);
+    if (!own) return inside;
+    const el = made.createElement(node.localName);
+    el.dataset.made = own;
     el.append(...inside);
     return [el];
   }
@@ -145,22 +201,39 @@ function pairs(doc, file, passing) {
     const node = twin.get(el);
     if (file.raw(node)) return;
     if (foreign.has(el)) { for (const it of kids(node)) if (live.has(it)) sync(live.get(it)); return; }
-    const now = [...el.childNodes].flatMap(take);
-    // What nobody sees was not meant when the words around it were deleted.
-    const unseen = [...node.children].filter((it) => it.matches(UNSEEN) && !now.includes(it));
-    node.replaceChildren(...now, ...unseen, ...[...node.childNodes].filter(isEnd));
+    node.replaceChildren(...[...el.childNodes].flatMap(take), ...[...node.childNodes].filter(isEnd));
   }
+
+  for (const it of doc.querySelectorAll('[contenteditable]')) it.removeAttribute('contenteditable');
   pair(doc.body, file.tree);
-  return { use, resting: () => Boolean(resting), take: () => sync(doc.body), other(records) { for (const { target } of records) { const el = target.nodeType === 1 ? target : target.parentElement; if (twin.has(el)) leave(el); } } };
+  open();
+  still(doc.body);
+  for (const [it, kept] of was) kept.place = place(it);
+  return {
+    take: () => sync(doc.body),
+    /** Whether a line that is put into [el] gets into the file. */
+    known: (el) => !foreign.has(el) && (twin.has(el) || Boolean(file.tag(el))),
+    /** A script has put something there: nobody types in it any more. */
+    other(records) {
+      for (const { type, target } of records) {
+        if (type === 'attributes') continue;
+        let el = target.nodeType === 1 ? target : target.parentElement;
+        if (el?.localName === PART) el = el.parentElement;
+        if (!twin.has(el)) continue;
+        foreign.add(el);
+        for (const it of [el, ...el.querySelectorAll(`:scope > ${PART}`)]) if (it.closest(FIELD)) it.setAttribute('contenteditable', 'false');
+      }
+    },
+  };
 }
 
-/** What the person writes, step by step. A step is what it changed on the screen and where the cursor was; taken back, it tells the way forth again. [other] is told what scripts change, [changed] that the person is done for a moment. */
+/** What the person writes, step by step, to be taken back. A step is what it changed on the screen and where the cursor was, before and after; taken back, it tells the way forth again. [other] is told what scripts change, [changed] that the person is done for a moment. */
 function steps(doc, other, changed) {
   const back = [], forth = [], chosen = doc.getSelection(), cursor = () => [chosen.anchorNode, chosen.anchorOffset, chosen.focusNode, chosen.focusOffset];
-  let now = null, aside = null, composing = false, timer = 0;
+  let now = null, composing = false, timer = 0;
   // What changes between a key and its `input` is the browser's doing, so the person's; all else is a script's.
   const observer = new MutationObserver((records) => { if (now) now.changes.push(...records); else other(records); });
-  observer.observe(doc.body, { childList: true, characterData: true, characterDataOldValue: true, subtree: true });
+  observer.observe(doc.body, { childList: true, characterData: true, characterDataOldValue: true, subtree: true, attributeFilter: ['contenteditable'], attributeOldValue: true });
   const later = () => { clearTimeout(timer); timer = setTimeout(() => composing ? later() : changed(), 800); };
   const begin = (kind) => {
     other(observer.takeRecords());
@@ -169,387 +242,367 @@ function steps(doc, other, changed) {
     setTimeout(() => { if (now === mine) { now = null; other(mine.changes); } });
   };
   const end = () => {
-    const step = now ?? { changes: [], at: cursor() }, last = back.at(-1), opened = aside;
+    const step = now ?? { changes: [], at: cursor() }, last = back.at(-1);
     now = null;
     step.changes.push(...observer.takeRecords());
-    // The line that opened for the cursor is a step, with all that was done in it, once something stands in it.
-    if (opened) {
-      const inside = step.changes.every((it) => opened.line.contains(it.target));
-      opened.changes.push(...step.changes);
-      if (composing || inside && !opened.line.textContent) return;
-      Object.assign(step, opened);
-    }
     later();
     if (!step.changes.length) return;
     forth.length = 0;
     // Letters written one after another are one step.
-    if (!opened && last && step.kind === last.kind && /^(insert(Composition)?Text|deleteContentBackward)$/.test(step.kind)
+    if (last && step.kind === last.kind && /^(insert(Composition)?Text|deleteContentBackward)$/.test(step.kind)
       && (last.composing || Date.now() - last.time < 1000 && step.at.every((it, at) => it === last.end[at]))) {
       last.changes.push(...step.changes);
       Object.assign(step, { changes: last.changes, at: last.at });
       back.pop();
     }
-    aside = null;
     back.push(Object.assign(step, { time: Date.now(), end: cursor(), composing }));
   };
-  const revert = (changes) => {
-    for (const { type, target, addedNodes, removedNodes, nextSibling, oldValue } of changes.reverse()) {
+  const go = (from, to) => {
+    const step = from.pop();
+    if (!step) return;
+    other(observer.takeRecords());
+    for (const { type, target, addedNodes, removedNodes, nextSibling, oldValue } of step.changes.reverse()) {
       if (type === 'characterData') { target.data = oldValue; continue; }
+      if (type === 'attributes') { if (oldValue) target.setAttribute('contenteditable', oldValue); else target.removeAttribute('contenteditable'); continue; }
       for (const it of addedNodes) it.remove();
       for (const it of removedNodes) target.insertBefore(it, nextSibling?.parentNode === target ? nextSibling : null);
     }
-    return observer.takeRecords();
-  };
-  const close = () => { other(observer.takeRecords()); if (aside) revert(aside.changes); aside = null; };
-  const go = (from, to) => {
-    const step = from.pop(), at = aside?.at ?? cursor();
-    if (!step) return;
-    close();
-    to.push({ changes: revert(step.changes), at });
-    const [node] = step.at;
-    if (node) { chosen.setBaseAndExtent(...step.at); (node.nodeType === 1 ? node : node.parentElement).scrollIntoView({ block: 'nearest', behavior: 'instant' }); }
+    to.push({ changes: observer.takeRecords(), at: step.end, end: step.at });
+    const [node] = step.at, el = node.nodeType === 3 ? node.parentElement : node;
+    el.closest(FIELD)?.focus({ preventScroll: true });
+    chosen.setBaseAndExtent(...step.at);
+    el.scrollIntoView({ block: 'nearest', behavior: 'instant' });
     later();
   };
   return {
-    begin, close, undo: () => go(back, forth), redo: () => go(forth, back),
+    begin, undo: () => go(back, forth), redo: () => go(forth, back),
     end() { if (!now?.own) end(); },
     /** Does something of ours as one step, and tells what it answers: `false` means that nothing was done. */
-    act(how) {
-      // After the mouse the browser may take the cursor for something picked, and put in nothing.
-      if (chosen.isCollapsed && chosen.type === 'Range') chosen.collapse(chosen.anchorNode, chosen.anchorOffset);
-      begin();
+    act(how, kind) {
+      begin(kind);
       now.own = true;
       const made = how();
       if (made !== false) end(); else { observer.takeRecords(); now = null; }
       return made;
     },
-    /** The line [how] opens for the cursor is no step, and on the screen only, until something is written in it. */
-    open(how) {
-      if (!aside?.line.contains(chosen.anchorNode)) close();
-      other(observer.takeRecords());
-      const was = aside, at = was?.at ?? cursor(), line = how(), changes = observer.takeRecords();
-      if (!line) return false;
-      aside = { line, changes, at };
-      if (was) revert(was.changes);
-      return true;
-    },
-    opened: () => aside,
-    composes(yes) { composing = yes; if (yes) return; if (aside) end(); if (back.length) back.at(-1).composing = false; },
+    composes(yes) { composing = yes; if (!yes && back.length) back.at(-1).composing = false; },
     stop: () => clearTimeout(timer),
   };
 }
 
 /**
- * The lines of a page, and its boxes: a table, a cell, a label in a drawing, a card, whatever has a ground or an edge of its own. Two rules hold. Keys that write leave the boxes alone: there are never
- * more of them, and no words get from one into another. Keys that move leave the words alone: where there is no line to go to, one opens for as long as the cursor is in it.
- * The browser knows neither: it makes a card, or a heading with the line under it, a second time, and pulls words out of their box.
+ * The lines of a page. Within one the browser writes, and cannot do more. That there is one more or one less, and the way from one to the next, is
+ * done here, by moving what is there: so a tag is never made up. One more line is the very same as the one the cursor is in, whatever that is: the
+ * dot, the size, but none of the words. In a box one sees, of a table or a card, it stands in the box.
  */
-function lines(win) {
-  const doc = win.document, chosen = doc.getSelection(), style = (el) => win.getComputedStyle(el), run = (name) => { doc.execCommand(name); };
+function lines(win, known) {
+  const doc = win.document, chosen = doc.getSelection(), style = (el) => win.getComputedStyle(el), element = (node) => node.nodeType === 1 ? node : node.parentElement;
+  const cellOf = (node) => element(node)?.closest(FIELD), bare = (part) => !part.textContent.trim() && !part.querySelector('[contenteditable=false]'), br = () => doc.createElement('br');
+  /** The fields there are to go to. */
+  const all = () => [...doc.querySelectorAll(FIELD)].filter((it) => it.checkVisibility({ visibilityProperty: true }));
+  const span = (from, set) => { const range = doc.createRange(); range.selectNodeContents(from); set?.(range); return range; };
+  /** Whether [el] is drawn as a box, which the light around it is not. A rule above or below it makes none. */
+  const framed = (el) => { const { backgroundColor, backgroundImage, boxShadow, borderLeftWidth, borderRightWidth } = style(el); return parseFloat(borderLeftWidth) || parseFloat(borderRightWidth) || backgroundImage !== 'none' || boxShadow !== 'none' && !boxShadow.includes(LIT) || !/, 0\)$|^transparent$/.test(backgroundColor); };
+  /** Whether what is in [el] stands side by side. */
+  const beside = (el) => { const { display, flexDirection, gridTemplateColumns } = style(el); return /flex/.test(display) ? !/column/.test(flexDirection) : /grid/.test(display) && gridTemplateColumns.includes(' '); };
+  /** What there can be one more or one less of that holds [cell]: with what stands first in the item of a list, the item. */
+  const row = (cell) => {
+    const { parentElement: up } = cell, el = up.matches('li') && up.querySelector(FIELD) === cell && bare(span(up, (it) => it.setEndBefore(cell)).cloneContents()) ? up : cell;
+    return el.matches('li,p,div,h1,h2,h3,h4,h5,h6') && known(el.parentElement) && !framed(el) && !beside(el.parentElement) ? el : null;
+  };
+  /** The small things before the words of [cell], which a line like it has, too: a dot, a box to tick. */
+  const marks = (cell) => {
+    const all = pieces(cell), at = all.findIndex((it) => it.nodeType === 3 || it.localName === 'br'), before = at < 0 ? all : all.slice(0, at);
+    return before.every((it) => !it.textContent.trim() && small(it)) ? before : [];
+  };
+  /** Whether [el], all of the line [cell], has nothing in it but these. */
+  const empty = (el, cell) => !el.textContent.trim() && el.querySelectorAll('[contenteditable=false]').length === marks(cell).length;
+  /** Whether nothing else stands before the cursor in [el], its line or a part of it, and whether nothing stands behind it. */
+  const begins = (el = cellOf(chosen.anchorNode)) => pieces(span(el, (it) => it.setEnd(chosen.anchorNode, chosen.anchorOffset)).cloneContents()).length <= marks(cellOf(el)).filter((it) => el.contains(it)).length;
+  const ends = (el) => !pieces(span(el, (it) => it.setStart(chosen.anchorNode, chosen.anchorOffset)).cloneContents()).some((it) => it.localName !== 'br');
+  /** Takes out the row [el], and a list with no other; `false` where a box would be left with nothing to type in, or what stands around it would become one line. */
+  const remove = (el) => {
+    const { parentElement: up } = el;
+    if ([el.previousElementSibling, el.nextElementSibling].every((it) => it?.localName === PART)) return false;
+    if ([...up.children].every((it) => it === el || it.matches(UNSEEN))) return up.matches('ul,ol') && known(up.parentElement) && remove(up);
+    el.remove();
+    return true;
+  };
 
-  // What there is.
-  const element = (node) => node.nodeType === 1 ? node : node.parentElement, bare = (part) => !part.textContent.trim() && !part.querySelector(THINGS);
-  const framed = (el, edge) => {
-    const { backgroundColor, backgroundImage, boxShadow, [edge]: width } = style(el);
-    return width !== '0px' || backgroundImage !== 'none' || boxShadow !== 'none' || !/, 0\)$|^transparent$/.test(backgroundColor);
+  /** The cursor before the first word of [cell]. */
+  const head = (cell) => {
+    const first = pieces(cell).find((it) => (it.nodeType === 3 || it.localName === 'br') && !it.parentElement.closest('[contenteditable=false]')), range = doc.createRange();
+    if (first?.nodeType === 3) return chosen.collapse(first, first.data.search(/[^ \t\r\n\f\uFEFF]/));
+    range.selectNodeContents(cell);
+    if (first) range.setEndBefore(first);
+    chosen.collapse(range.endContainer, range.endOffset);
   };
-  /** The paper the whole page is on, or the slide that is shown, looks like a box, and is none. */
-  const paper = new Set(), look = () => {
-    const words = (el) => el.checkVisibility() && el.innerText?.replace(/\s/g, '').length || 0, most = words(doc.body) * .95;
-    paper.clear();
-    for (let el = doc.body; el; el = [...el.children].find((it) => words(it) >= most)) paper.add(el);
+  /** The cursor before the first word of [cell], or at its [end]. */
+  const enter = (cell, end) => {
+    cell.focus({ preventScroll: true });
+    head(cell);
+    if (end) chosen.modify('move', 'forward', 'documentboundary');
+    cell.scrollIntoView({ block: 'nearest', behavior: 'instant' });
   };
-  look();
-  const inline = (el) => /^(inline|contents)/.test(style(el).display);
-  const boxed = (el) => !inline(el) && (el.matches('table,td,th,pre,blockquote,figure,details,text') || !paper.has(el) && !el.matches(HEADINGS + ',li') && framed(el, 'borderLeftWidth'));
-  const boxOf = (node) => { for (let el = element(node); el !== doc.body; el = el.parentElement) if (boxed(el)) return el; };
-  /** The line [node] is in: the first block around it. */
-  const lineOf = (node) => { let el = element(node); while (inline(el) && el.parentElement.isContentEditable) el = el.parentElement; return el; };
-  /** Whether [node] holds lines, so that what ends in it ends between two of them. */
-  const between = (node) => node.nodeType === 1 && [...node.children].some((it) => !inline(it) && !it.matches(UNSEEN));
-  /** An ordinary line, after which comes another. */
-  const plain = (el) => el.matches('p') && !framed(el, 'borderWidth');
-  /** Whether an item of a list holds more than this ordinary line. The browser would take it apart, with the boxes in it. */
-  const inner = (line) => {
-    const item = line.closest('li,dt,dd'), after = doc.createRange();
-    if (!item || !plain(line)) return false;
-    after.setStartAfter(line);
-    after.setEndAfter(item.lastChild);
-    return item !== line.parentElement || !bare(after.cloneContents());
+  /** The cursor past what nobody sees, [forward] or back. */
+  const pass = (forward) => {
+    let { anchorNode: node, anchorOffset: at } = chosen;
+    while (node.nodeType === 3 && node.data[forward ? at : at - 1] === HOLD) at += forward ? 1 : -1;
+    chosen.collapse(node, at);
   };
-  const empty = () => { const line = doc.createElement('p'); line.append(doc.createElement('br')); return line; };
+  /** Whether there is a place to go to in this line. */
+  const inside = (forward) => {
+    if (!forward && marks(cellOf(chosen.anchorNode)).length) return !begins();
+    pass(forward);
+    const { anchorNode: node, anchorOffset: at } = chosen;
+    chosen.modify('move', forward ? 'forward' : 'backward', 'character');
+    const moved = node !== chosen.anchorNode || at !== chosen.anchorOffset;
+    chosen.collapse(node, at);
+    return moved;
+  };
 
-  // Where the cursor goes.
-  const go = (node, at) => { chosen.collapse(node, at); element(node).scrollIntoView({ block: 'nearest', behavior: 'instant' }); };
-  /** Whether there are words yet, to the right or to the left, before anything else comes. */
-  const among = (right) => { const { anchorNode: { nodeType, data }, anchorOffset: at } = chosen; return nodeType === 3 && Boolean((right ? data.slice(at) : data.slice(0, at)).trim()); };
-  /** What the cursor stands right beside, in no line. The browser has it so beside a table. */
-  const beside = () => {
-    const { anchorNode: el, anchorOffset: at } = chosen;
-    return el?.nodeType === 1 && chosen.isCollapsed ? [el.childNodes[at - 1], el.childNodes[at]].find((it) => it?.nodeType === 1 && !inline(it) && style(it).display !== 'none') : undefined;
+  /** Puts what is in [lower] behind what is in [upper], and tells the place between: what Enter had split is one again, and line breaks of the source that did not show are gone. */
+  const knit = (upper, lower) => {
+    for (const it of [upper.lastChild, lower.firstChild]) if (it?.nodeType === 3 && nothing(it)) it.remove();
+    const { lastChild: one } = upper, { firstChild: two } = lower;
+    if (one?.dataset?.at && one.dataset.at === two?.dataset?.at) { const place = knit(one, two); two.remove(); upper.append(...lower.childNodes); return place; }
+    if (one?.nodeType === 3) one.data = one.data.replace(/\s*\n\s*$/, '');
+    if (two?.nodeType === 3) two.data = two.data.replace(/^\s*\n\s*/, '');
+    const place = [upper, upper.childNodes.length];
+    upper.append(...lower.childNodes);
+    return place;
   };
-  /** The next place in a line, to the right or to the left. */
-  const ahead = (right) => {
-    const place = () => [chosen.anchorNode, chosen.anchorOffset], same = (one, two) => one[0] === two[0] && one[1] === two[1], from = place();
-    let to = from, was;
-    do { was = to; chosen.modify('move', right ? 'right' : 'left', 'character'); to = place(); } while (beside() && !same(was, to));
-    const there = !beside() && !same(from, to);
-    chosen.collapse(...from);
-    return there ? to : null;
+  /** Whether every space and line break shows where [node] is. */
+  const code = (node) => /^(pre|break)/.test(style(element(node)).whiteSpace);
+  /** A line with no words, and the last one of [cell] when it is empty and the cursor is in it, has a break of its own, or it would not be seen, nor typed in beside a drawing. */
+  const hold = (cell) => {
+    const { anchorNode: node, anchorOffset: at } = chosen, part = (set) => pieces(span(cell, set).cloneContents()), none = !pieces(cell).some((it) => it.nodeType === 3 || it.localName === 'br');
+    if (none || !code(cell) && !part((it) => it.setStart(node, at)).length && part((it) => it.setEnd(node, at)).at(-1)?.localName === 'br') cell.append(br());
   };
-  /** An empty line behind [box] or before it. Boxes side by side have no room between them. */
-  const open = (box, behind) => {
-    if (inline(box.parentElement) || box.parentElement.matches('table,thead,tbody,tfoot,tr,ul,ol,dl,p,a')) return null;
-    const line = empty();
-    box[behind ? 'after' : 'before'](line);
-    const at = line.getBoundingClientRect(), edge = box.getBoundingClientRect();
-    if (at.height && at.left < edge.right && at.right > edge.left && (behind ? at.top >= edge.bottom - 1 : at.bottom <= edge.top + 1)) { go(line, 0); return line; }
-    line.remove();
-    return null;
+  /** Keeps the cursor in the element it is in, at whose edge the browser would write beside it, and a space before it seen. */
+  const stay = () => {
+    let { anchorNode: node, anchorOffset: at } = chosen;
+    if (node.nodeType !== 3) { if (node.matches(FIELD)) return; node = node.insertBefore(doc.createTextNode(''), node.childNodes[at] ?? null); at = 0; }
+    if (at && at < node.length) return;
+    if (!node.data.startsWith(HOLD + HOLD, at)) node.insertData(at, HOLD + HOLD);
+    chosen.collapse(node, at + 1);
   };
-  /** Out of the box, or the list, that the cursor is in or [near]; `false` when there is a line to go to, or nothing to leave. [side] tells of a box whether to go behind it, before it, or to stay. */
-  const leave = (side, near) => {
-    let out = Boolean(near);
-    for (let box = near ?? element(chosen.anchorNode); box.parentElement?.isContentEditable; box = box.parentElement) {
-      const behind = side(box);
-      if (behind === undefined) return false;
-      out ||= box.matches('ul,ol,dl') || boxed(box);
-      if (!out) continue;
-      let next = box;
-      do next = next[behind ? 'nextElementSibling' : 'previousElementSibling']; while (next?.matches(UNSEEN));
-      if (!near && next && (plain(next) || !behind && next.matches(HEADINGS))) return false;
-      const line = open(box, behind);
-      if (line) return line;
+  /** Deletes what is picked, or what a key of this [kind] is to delete: words and line breaks, and what held nothing else. `false` when there are none, but a picture, say. The cursor stays in the element that held them all, a link or a bold word, for what is written in their place. */
+  const cut = (kind) => {
+    const { anchorNode, anchorOffset } = chosen, cell = cellOf(anchorNode), back = kind && !kind.endsWith('Forward');
+    if (kind) pass(!back);
+    if (kind) chosen.modify('extend', back ? 'backward' : 'forward', /Word/.test(kind) ? 'word' : /Line/.test(kind) ? 'lineboundary' : 'character');
+    if (chosen.isCollapsed) return;
+    const range = chosen.getRangeAt(0), { startContainer: from, startOffset: start, endContainer: to, endOffset: end } = range, kept = element(range.commonAncestorContainer), held = [...cell.querySelectorAll('*')].filter((it) => it.textContent);
+    const walker = doc.createTreeWalker(cell, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT), gone = [];
+    while (walker.nextNode()) { const it = walker.currentNode; if ((it.nodeType === 3 ? it.length : it.localName === 'br') && range.intersectsNode(it) && !element(it).closest(`[contenteditable=false],${UNSEEN}`)) gone.push(it); }
+    let words = false;
+    for (const it of gone) {
+      const at = it === from ? start : 0, many = (it === to ? end : it.length) - at;
+      if (it.nodeType === 3 && many < it.length) { if (many) it.deleteData(at, many); } else it.remove();
+      words ||= many !== 0;
     }
-    return false;
+    for (const it of held.reverse()) if (it !== cell && it !== kept && nothing(it) && !it.firstElementChild) it.remove();
+    if (!words) { chosen.collapse(anchorNode, anchorOffset); return false; }
+    // Where the words were: behind a picture that stood before them.
+    if (back) chosen.collapse(range.endContainer, range.endOffset); else chosen.collapse(range.startContainer, range.startOffset);
+    hold(cell);
+    stay();
   };
-
   return {
-    look, among,
-    /** Enter: what follows the cursor goes into a line of its own, under a heading into an ordinary one; in a box the line only breaks. */
+    pass, cut,
+    /** The cursor is never before the small things that stand before the words. */
+    settle() { const cell = cellOf(chosen.anchorNode), last = marks(cell).at(-1); if (last && chosen.getRangeAt(0).comparePoint(last.parentNode, [...last.parentNode.childNodes].indexOf(last)) >= 0) head(cell); },
+    /** Enter: one more line below, the very same but for its words; those behind the cursor go there. */
     enter() {
-      if (!chosen.isCollapsed) this.erase();
-      const line = lineOf(chosen.anchorNode), free = line.parentElement.isContentEditable, ours = line.matches(HEADINGS) || inner(line);
-      if (free && !ours && (plain(line) || line.matches('li'))) return run('insertParagraph');
-      if (!free || !ours) return run('insertLineBreak');
-      const range = doc.createRange(), next = empty();
-      range.selectNodeContents(line);
-      range.setEnd(chosen.anchorNode, chosen.anchorOffset);
-      // Before its first word a heading stays one, and moves down.
-      if (bare(range.cloneContents())) return line.before(next);
-      range.collapse(false);
-      range.setEnd(line, line.childNodes.length);
-      const rest = range.extractContents();
-      if (!bare(rest)) next.replaceChildren(rest);
-      line.after(next);
-      go(next, 0);
-    },
-    /** A key that deletes, to the right or to the left, where a line ends. Of two lines an empty one goes; two of one box become one, which the browser does; two of two boxes stay, and so does one that has none beside it, unless a list lets it go. */
-    join(right) {
-      if (among(right)) return false;
-      const to = ahead(right), here = lineOf(chosen.anchorNode), there = to && lineOf(to[0]);
-      if (there ? there === here : here.closest('li')) return false;
-      if (!there) return;
-      let gone = [here, there].find(bare);
-      if (gone && !gone.matches('li,td,th,dt,dd,summary,figcaption')) {
-        for (let around; (around = gone.parentElement).childElementCount === 1 && bare(around) && !paper.has(around) && !around.matches('li,td,th'); ) gone = around;
-        gone.remove();
-        if (!here.isConnected) go(...to);
-      } else if (boxOf(here) === boxOf(there)) return false;
-    },
-    /** The one picture that is picked, if it is one. */
-    picked() {
-      if (!chosen.rangeCount) return null;
-      const { startContainer: from, startOffset: at, endContainer: to, endOffset: end } = chosen.getRangeAt(0), it = from.childNodes[at];
-      return from === to && end === at + 1 && it?.matches?.(THINGS) ? it : null;
-    },
-    /** Whether what is picked begins in one box and ends in another, or ends between two lines: the browser would pull in the words beside it. Of a drawing it would leave a shape. */
-    across() {
-      const { startContainer: from, endContainer: to } = chosen.getRangeAt(0), table = element(from).closest('table'), picture = this.picked();
-      if (picture) return picture.matches('svg');
-      return between(from) || between(to) || boxOf(from) !== boxOf(to) && !(table && table === element(to).closest('table'));
-    },
-    /** Takes out what is picked. What is left of two boxes stays in each of them. */
-    erase() {
-      if (!this.across()) return run('delete');
-      const range = chosen.getRangeAt(0), { startContainer: from, startOffset: at, endContainer: to, endOffset: end } = range, ends = [from, to].filter((it) => !between(it)), boxes = [boxOf(from), boxOf(to)], gone = [];
-      // All that is picked as a whole goes; a table keeps its cells, a drawing its shapes, and the page what is not seen.
-      const pick = (node) => {
-        for (const [i, it] of [...node.childNodes].entries()) {
-          if (!range.intersectsNode(it) || it.matches?.(UNSEEN)) continue;
-          if (range.isPointInRange(node, i) && range.isPointInRange(node, i + 1) && !it.matches?.('thead,tbody,tfoot,tr,td,th,caption,summary') && !it.ownerSVGElement) gone.push(it); else pick(it);
-        }
-      };
-      pick(range.commonAncestorContainer);
-      for (const it of gone) { it.before(...it.querySelectorAll?.(UNSEEN) ?? []); it.remove(); }
-      if (from.nodeType === 3) from.deleteData(at, from.length);
-      if (to.nodeType === 3) to.deleteData(0, end);
-      if (boxes[0] !== boxes[1]) for (const box of boxes) if (box && bare(box) && !box.matches('td,th,text')) box.remove();
-      const left = ends.filter((it) => it.isConnected);
-      for (const line of left.map(lineOf)) if (bare(line) && !line.querySelector('br')) line.append(line.closest('text') ? '\u200b' : doc.createElement('br'));
-      if (left.length) chosen.collapse(left[0], left[0] === from ? at : 0);
-      else { const line = empty(); range.insertNode(line); chosen.collapse(line, 0); }
-    },
-    /** What was copied: its words line by line, as they would be typed, or as [html] where the browser puts in well what there is of it. */
-    paste(text, html) {
-      if (!chosen.isCollapsed) this.erase();
-      let line = lineOf(chosen.anchorNode);
-      if (line.closest('text')) { doc.execCommand('insertText', false, text.replace(/\s+/g, ' ')); return; }
-      const blocks = html?.querySelectorAll('p,blockquote,' + HEADINGS) ?? [], many = blocks.length > 1 || html?.querySelector('br,pre,ul,ol,table');
-      if (many && line.matches(HEADINGS)) {
-        this.enter();
-        line = lineOf(chosen.anchorNode);
-        if (line.matches(HEADINGS)) go(line = line.previousElementSibling, 0);
+      cut();
+      const from = element(chosen.anchorNode), cell = cellOf(from), el = row(cell), first = begins(cell), last = ends(cell), out = doc.createRange();
+      // A link or a label that begins or ends here goes on in no other line, and nothing does where there are words on both sides.
+      for (let it = from; it !== cell; it = it.parentElement) {
+        if ((first || last) && !it.matches('a') && !framed(it)) continue;
+        if (ends(it)) out.setStartAfter(it); else if (begins(it)) out.setStartBefore(it); else break;
+        chosen.collapse(out.startContainer, out.startOffset);
       }
-      if (html && (many ? plain(line) && !inner(line) || line.matches('li,td,th') : !line.matches('pre'))) {
-        if (!many) blocks[0]?.replaceWith(...blocks[0].childNodes);
-        doc.execCommand('insertHTML', false, html.innerHTML);
-      } else for (const [at, words] of text.split(/\r?\n/).entries()) { if (at) this.enter(); if (words) doc.execCommand('insertText', false, words); }
+      const { anchorNode: node, anchorOffset: at } = chosen;
+      // Words go on as they were, bold or large, but not as a link.
+      const on = () => { if (!element(chosen.anchorNode).closest('a')) stay(); };
+      if (!el) {
+        const range = chosen.getRangeAt(0);
+        if (!code(node)) { range.insertNode(br()); chosen.collapse(range.endContainer, range.endOffset); hold(cell); return on(); }
+        if (node.nodeType === 3) node.insertData(at, '\n'); else range.insertNode(doc.createTextNode('\n'));
+        chosen.collapse(node.nodeType === 3 ? node : node.childNodes[at], node.nodeType === 3 ? at + 1 : 1);
+        return stay();
+      }
+      const lead = marks(cell), around = [], like = new Map(), copy = (it) => { const made = it.cloneNode(false); made.removeAttribute('id'); return made; }, line = copy(el);
+      for (let it = from; it !== el; it = it.parentElement) around.unshift(it);
+      like.set(el, line);
+      let made = line;
+      if (first || last) {
+        for (const it of around) { if (it.contains(node)) made = made.appendChild(copy(it)); like.set(it, made); }
+        made.append(br());
+        // What is below the words of an item is below the last one.
+        if (last && el !== cell && cell.nextElementSibling) while (cell.nextSibling) line.append(cell.nextSibling);
+        el[last ? 'after' : 'before'](line);
+      } else {
+        line.append(span(el, (it) => it.setStart(node, at)).extractContents());
+        // A line break of the source was a space here, and is to be one when the two are one again.
+        const words = pieces(line)[0];
+        if (node.nodeType === 3) node.data = node.data.replace(/\s*\n\s*$/, ' ');
+        if (words.nodeType === 3) words.data = words.data.replace(/^\s*\n\s*/, ' ');
+        for (const it of around) { if (it.contains(node)) made = made.firstChild; like.set(it, made); }
+        for (const it of line.querySelectorAll('[id]')) if (el.querySelector(`[id=${CSS.escape(it.id)}]`)) it.removeAttribute('id');
+        el.after(line);
+        hold(cell);
+      }
+      for (const [it, made] of [...like].reverse()) {
+        const mark = lead.findLast((mark) => it.contains(mark) && !around.some((one) => it.contains(one) && it !== one && one.contains(mark)));
+        if (!mark) continue;
+        const part = span(it, (range) => range.setEndAfter(mark)).cloneContents();
+        for (const it of part.querySelectorAll('*')) { it.removeAttribute('id'); it.removeAttribute('checked'); it.checked &&= false; }
+        made.prepend(part);
+      }
+      const next = line.closest(FIELD) ?? line.querySelector(FIELD);
+      if (first && !last) return;
+      enter(next);
+      hold(next);
+      on();
     },
-    /** The [label] of a drawing that the cursor is in has no words left: it needs something to stand at. */
-    hold(label) { label.replaceChildren('\u200b'); chosen.collapse(label.firstChild, 1); },
-    /** An arrow, to the right or to the left. */
-    move(right) {
-      const to = ahead(right), line = leave((box) => to && box.contains(to[0]) ? undefined : right);
-      if (!line && to) go(...to);
-      return line;
+    /** A key that deletes, where a line ends: an empty line goes, and two lines become one where nothing stands between them. Nothing is told within a line. */
+    join(forward) {
+      if (inside(forward)) return;
+      const cells = all(), here = cellOf(chosen.anchorNode), at = cells.indexOf(here), there = cells[at + (forward ? 1 : -1)], [upper, lower] = forward ? [here, there] : [there, here];
+      const to = there ?? cells[at + (forward ? -1 : 1)], line = row(here), other = there && row(there);
+      if (to && line && empty(line, here) && remove(line)) { enter(to, cells.indexOf(to) < at); return true; }
+      if (!other || empty(other, there) && remove(other) || !line) return true;
+      const low = forward ? other : line, end = (el) => !el || el.matches(FIELD) ? el : el.matches('ul,ol,li') ? end(el.lastElementChild) : null;
+      const above = (el) => { let it = el.previousElementSibling; while (it?.matches(UNSEEN)) it = it.previousElementSibling; return it ?? (el.parentElement.matches('ul,ol') ? above(el.parentElement) : null); }, before = above(low);
+      let into = upper;
+      // What lies below the words of an item stays where it is, under the item before.
+      const rest = low === lower ? [] : [...low.childNodes].slice([...low.childNodes].indexOf(lower) + 1), under = rest.some((it) => it.nodeType === 1), { parentElement: up } = low;
+      if (end(before) !== upper || under && upper.closest('li') !== before) return true;
+      for (const it of marks(lower)) it.remove();
+      if (under && upper === before) { into = doc.createElement(PART); into.append(...upper.childNodes); upper.append(into); upper.removeAttribute('contenteditable'); into.setAttribute('contenteditable', 'true'); }
+      if (into.lastChild?.localName === 'br') into.lastChild.remove();
+      const place = bare(lower) ? [into, into.childNodes.length] : knit(into, lower);
+      if (under) into.parentElement.append(...rest);
+      low.remove();
+      if (up.matches('ul,ol') && !up.childElementCount) up.remove();
+      into.focus({ preventScroll: true });
+      chosen.collapse(...place);
+      return true;
     },
-    /** A click at the height [y]: beside a box the browser can only put the cursor into it. */
-    click(y) {
-      const near = beside(), behind = chosen.anchorNode.childNodes[chosen.anchorOffset - 1] === near;
-      return leave((box) => { const { top, bottom } = box.getBoundingClientRect(); return y > bottom ? true : y < top ? false : box === near ? behind : undefined; }, near);
+    /** Tab: on to the next cell of a table, or back; `false` where there is none. */
+    tab(forward) {
+      const cells = all().filter((it) => it.closest('td,th')), at = cells.indexOf(cellOf(chosen.anchorNode)), next = cells[at + (forward ? 1 : -1)];
+      if (at < 0) return false;
+      if (next) enter(next, true);
     },
-    /** The cursor has come to stand beside something otherwise. */
-    settle() {
-      const near = beside();
-      return Boolean(near) && leave((box) => box === near ? chosen.anchorNode.childNodes[chosen.anchorOffset - 1] === near : undefined, near);
+    /** Words that were copied, line by line, as they would be typed. */
+    paste(text) {
+      cut();
+      const every = code(chosen.anchorNode), parts = text.split(every ? /\r?\n/ : /\s*\n\s*/);
+      for (const [at, words] of (every ? parts : parts.filter(Boolean)).entries()) { if (at) this.enter(); if (words) doc.execCommand('insertText', false, words); }
+    },
+    /** An arrow where this line ends goes on in the next one; `false` within it, where the browser does. */
+    move(name) {
+      const forward = /Right|Down/.test(name), cells = all(), here = cellOf(chosen.anchorNode), next = cells[cells.indexOf(here) + (forward ? 1 : -1)];
+      if (/Left|Right/.test(name)) { if (inside(forward)) return false; if (next) enter(next, !forward); return; }
+      const range = chosen.getRangeAt(0), beside = range.startContainer.childNodes[range.startOffset] ?? range.startContainer.childNodes[range.startOffset - 1];
+      const now = range.getClientRects()[0] ?? (beside?.nodeType === 1 ? beside : element(range.startContainer)).getBoundingClientRect(), words = span(here).getBoundingClientRect();
+      if (words.height && (forward ? now.bottom < words.bottom - now.height / 2 : now.top > words.top + now.height / 2)) return false;
+      // The nearest straight up or down, and of some side by side the one the cursor is at. Where nothing is there, the one before or behind.
+      const aside = (el) => { const { left, right } = el.getBoundingClientRect(); return Math.max(left - now.left, now.left - right, 0); }, outer = (el) => el.parentElement.contains(here) ? el : outer(el.parentElement);
+      const there = cells.filter((it) => it !== here).map((it) => { const { top, bottom, height } = it.getBoundingClientRect(); return { it, height, way: forward ? top - now.bottom : now.top - bottom }; })
+        .filter(({ it, way }) => way > -now.height / 2 && aside(outer(it)) < 2).sort((one, two) => one.way - two.way);
+      const line = there.filter(({ way }) => way < there[0].way + there[0].height / 2).sort((one, two) => aside(one.it) - aside(two.it))[0]?.it ?? next;
+      if (!line) return;
+      enter(line, !forward);
+      const { top, bottom } = span(line).getBoundingClientRect(), point = [now.left, forward ? top + 3 : bottom - 3];
+      const place = doc.caretPositionFromPoint?.(...point) ?? doc.caretRangeFromPoint?.(...point), node = place?.offsetNode ?? place?.startContainer;
+      if (node && line.contains(node) && !bare(line) && !element(node).closest('[contenteditable=false]')) chosen.collapse(node, place.offset ?? place.startOffset);
     },
   };
 }
 
-/** Makes [win], in which [file] is drawn, writable; [changed] is called when the person has typed. Returns what takes it all over into the file, and what lets the page itself be used or, again, be written in. */
-function writable(win, file, changed) {
+/** Makes [win], in which [file] is drawn, writable; [changed] is called when the person has typed, [refuse] when something is an agent's to do. Returns what takes it all over into the file. */
+function writable(win, file, changed, refuse) {
   const doc = win.document, chosen = doc.getSelection();
-  doc.head.insertAdjacentHTML('beforeend', '<style>[contenteditable]{outline:0!important}:is(span[style],font):not([data-at]){all:unset!important}[data-picked]{outline:2px solid #4b8bf5!important;outline-offset:2px}'
-    + '[data-editing] body,[data-editing] body *{-webkit-user-select:text!important;user-select:text!important;cursor:auto!important;caret-color:var(--caret,auto)!important}[data-editing] [data-through]{pointer-events:none!important}</style>');
-  doc.body.contentEditable = 'true';
-  doc.body.spellcheck = false;
-  doc.execCommand('defaultParagraphSeparator', false, 'p');
-  doc.execCommand('styleWithCSS', false, false);
-  let mouse = false;
-  const page = pairs(doc, file, (node) => step.opened()?.line === node), step = steps(doc, page.other, changed), line = lines(win);
-  /** The cursor has moved: the line that opened for it goes, and where it stands in none one opens. */
-  const settle = () => {
-    if (!step.opened()?.line.contains(chosen.anchorNode)) step.close();
-    if (!mouse) step.open(line.settle);
-  };
+  // First of all, so that whatever the page says counts: the browser breaks the lines of a field in its own way, and a table would be drawn otherwise.
+  doc.head.insertAdjacentHTML('afterbegin', `<style>:where(${FIELD}){overflow-wrap:inherit;line-break:inherit}${PART}:not(#_){all:unset;display:block;-webkit-user-modify:read-write}[contenteditable=false]{-webkit-user-modify:read-only!important}[data-still]{opacity:.35!important}[data-through]{pointer-events:none!important}
+    :where(${FIELD}:is(:hover,:focus)),${PART}:not(#_):is(:hover,:focus){border-radius:5px;box-shadow:0 0 0 4px rgba(${LIT},.11),inset 0 0 0 99vmax rgba(${LIT},.11)}:where(td,th):where(:hover,:focus){box-shadow:inset 0 0 0 99vmax rgba(${LIT},.11)}
+    ${FIELD}{outline:1.5px solid transparent!important;outline-offset:4px!important}${FIELD}:is(td,th){outline-offset:-2px!important}${FIELD}:hover{outline-color:rgba(${LIT},.35)!important}${FIELD}:focus{outline-color:rgba(${LIT},.9)!important}
+    ${FIELD},${FIELD} *{-webkit-user-select:text!important;user-select:text!important;cursor:text!important;caret-color:var(--caret,auto)!important}</style>`);
+  const page = fields(doc, file), step = steps(doc, page.other, changed), line = lines(win, page.known);
+  const cellOf = (node) => (node?.nodeType === 1 ? node : node?.parentElement)?.closest(FIELD);
+  /** Whether what is picked, or the cursor, is in one line. */
+  const inside = () => { const cell = cellOf(chosen.anchorNode); return cell && cell === cellOf(chosen.focusNode); };
+  const on = (type, heard) => win.addEventListener(type, (event) => { if (cellOf(event.target)) heard(event); }, true);
 
-  let label = null;
-  // What is in a drawing does not tell itself whether it is written in.
-  const open = (el) => (el.ownerSVGElement?.parentElement ?? el).isContentEditable, on = (type, heard) => win.addEventListener(type, (event) => { if (open(event.target)) heard(event); }, true);
   on('beforeinput', (event) => {
-    const { inputType: kind } = event;
-    if (kind.startsWith('history')) { event.preventDefault(); step[kind === 'historyUndo' ? 'undo' : 'redo'](); return; }
-    settle();
+    const { inputType: kind } = event, picked = !chosen.isCollapsed;
+    if (kind.startsWith('history')) { event.preventDefault(); return step[kind === 'historyUndo' ? 'undo' : 'redo'](); }
+    if (!inside()) return event.preventDefault();
+    if (!picked && !event.isComposing) line.settle();
+    const deletes = kind.startsWith('delete'), own = event.isComposing ? null : /^insert(Paragraph|LineBreak)$/.test(kind) ? () => line.enter() : deletes ? () => picked ? line.cut() : line.join(kind.endsWith('Forward')) ?? line.cut(kind) : null;
+    if (own || !event.isComposing && !/^insert(\w*Text|FromComposition)$/.test(kind)) { event.preventDefault(); if (own && step.act(own, kind) === false) refuse(); return; }
     step.begin(kind);
-    // A key pressed while a picture is picked would replace it.
-    if (line.picked() && !kind.startsWith('delete')) return event.preventDefault();
-    const { anchorNode: at } = chosen;
-    label = (at?.nodeType === 1 ? at : at?.parentElement)?.closest('text');
-    if (label && /^(insert(Paragraph|LineBreak)|format)/.test(kind)) return event.preventDefault();
-    if (kind === 'insertParagraph') { event.preventDefault(); step.act(() => line.enter()); }
-    else if (chosen.isCollapsed) {
-      const opened = step.opened(), deletes = /^delete\w+(Back|For)ward$/.test(kind);
-      if (opened && deletes) { step.close(); chosen.setBaseAndExtent(...opened.at); }
-      else if (!deletes || step.act(() => line.join(kind.endsWith('Forward'))) === false) return step.begin(kind);
-      event.preventDefault();
-    }
-    else if (/^(delete|insertText$|insertLineBreak$)/.test(kind) && line.across()) { step.act(() => line.erase()); if (kind.startsWith('delete')) event.preventDefault(); else step.begin(kind); }
+    if (picked && !event.isComposing) line.cut();
   });
-  on('input', () => {
-    // A line break in a drawing, or something bold, would end it where the file is read.
-    for (const it of doc.querySelectorAll('svg :is(br,b,i,u):not([data-at],foreignObject *)')) it.replaceWith(...it.childNodes);
-    if (label?.isConnected && !label.textContent) line.hold(label);
-    step.end();
-  });
+  on('input', () => step.end());
+  on('compositionstart', () => { if (!chosen.isCollapsed && inside()) step.act(() => line.cut()); step.composes(true); });
   on('compositionend', () => step.composes(false));
+  on('paste', (event) => { event.preventDefault(); if (inside()) step.act(() => line.paste(event.clipboardData.getData('text/plain'))); });
+
   const key = (event) => {
     const { key: name, shiftKey, altKey } = event, held = event.ctrlKey || event.metaKey;
     if (event.isComposing || altKey) return;
-    if (held && /^[zy]$/i.test(name)) { event.preventDefault(); step[shiftKey || /y/i.test(name) ? 'redo' : 'undo'](); }
-    if (!held && !shiftKey && /^Arrow(Left|Right)$/.test(name) && chosen.rangeCount && chosen.isCollapsed && !line.among(name === 'ArrowRight')) { event.preventDefault(); step.open(() => line.move(name === 'ArrowRight')); }
-  };
-  win['html-notebook'] = (event) => {
-    const { type, target } = event, el = target.nodeType === 1 ? target : target.parentElement ?? doc.body;
-    // A link leads nowhere: this page would be gone. While the page is used it may lead to a place in it.
-    const to = type === 'click' ? el.closest('a[href]')?.getAttribute('href') : undefined;
-    if (to !== undefined) event.preventDefault();
-    if (page.resting()) { if (to?.startsWith('#')) win.location.hash = to; return; }
-    if (/^(mousedown|click|key)/.test(type)) mouse = type === 'mousedown';
-    if (type.startsWith('key')) { if (event.key !== 'Escape' && target.isContentEditable) { event.stopImmediatePropagation(); if (type === 'keydown') key(event); } return; }
-    // What the browser itself does stays: the cursor, picking words, its menu, scrolling.
-    event.stopImmediatePropagation();
-    // Dragged, words and pictures would go out of their box.
-    if (type === 'dragstart') return event.preventDefault();
-    // Pressed beside the body on what is picked, the mouse would leave the keys to nobody.
-    if (type === 'mouseup' && doc.activeElement === doc.body) doc.body.focus({ preventScroll: true });
-    if (bar.contains(el)) { if (type === 'mousedown') event.preventDefault(); else if (type === 'click') step.act(() => { doc.execCommand(el.value); }); return; }
-    if (type !== 'click') return;
-    // The words in a drawing are words; anything else of it is the drawing.
-    const thing = !el.closest('text,foreignObject') && open(el) && el.closest(THINGS);
-    if (thing) { chosen.removeAllRanges(); const range = doc.createRange(); range.selectNode(thing); chosen.addRange(range); }
-    else if ((el.isContentEditable || el === doc.documentElement) && chosen.rangeCount && chosen.isCollapsed) step.open(() => line.click(event.clientY));
-  };
-  // Something empty laid over words or pictures, to be clicked, is reached through.
-  win.addEventListener('mouseover', ({ target: el, clientX, clientY }) => {
-    if (!page.resting() && !el.textContent.trim() && !el.closest(THINGS) && doc.elementsFromPoint(clientX, clientY).some((it) => !it.contains(el) && (it.textContent.trim() || it.matches(THINGS)))) el.dataset.through = '';
-  }, true);
-  on('paste', (event) => {
-    event.preventDefault();
-    const html = event.clipboardData.getData('text/html'), { body } = new DOMParser().parseFromString(html.replace(/<!--.*?-->|<!\[.*?>/gs, ''), 'text/html'), blocks = 'p,div,ul,ol,li,table,tr,td,th,pre,blockquote,h1,h2,h3,h4,h5,h6';
-    body.querySelectorAll(UNSEEN + ',img,svg,iframe,object,button,input,select,textarea,.Apple-interchange-newline').forEach((it) => it.remove());
-    for (const it of [...body.querySelectorAll('*')].reverse()) {
-      for (const { name, value } of [...it.attributes]) if (!/^(colspan|rowspan)$/.test(name) && !(name === 'href' && /^https?:/i.test(value))) it.removeAttribute(name);
-      if (it.localName !== 'div' && WORDS.has(SAME[it.localName] ?? it.localName)) continue;
-      // What is a line by itself is one here; of anything else only what is in it is wanted.
-      const line = it.matches('div,dt,dd,section,article,header,footer,main,address,figcaption,summary') && !it.querySelector(blocks) ? doc.createElement('p') : null;
-      line?.append(...it.childNodes);
-      it.replaceWith(...line ? [line] : it.childNodes);
+    if (held && /^[biu]$/i.test(name) || name === 'Tab' && !held) { event.preventDefault(); if (name !== 'Tab' || line.tab(!shiftKey) === false) refuse(); }
+    if (!/^Arrow/.test(name) || !inside()) return;
+    const forward = /Right|Down/.test(name), aside = /Left|Right/.test(name);
+    if (!chosen.isCollapsed) {
+      if (shiftKey) return;
+      // From a picture that is picked the browser would go astray.
+      chosen[forward ? 'collapseToEnd' : 'collapseToStart']();
+      line.settle();
+      if (aside) return event.preventDefault();
     }
-    step.act(() => line.paste(event.clipboardData.getData('text/plain').replace(/[\r\n]+$/, ''), html ? body : null));
-  });
-  // The one key that types without a `beforeinput` to be stopped: what is picked over two boxes is taken out before it.
-  on('compositionstart', () => { if (!chosen.isCollapsed && line.across()) step.act(() => line.erase()); step.composes(true); });
-
-  // What is picked shows it: a picture by a frame around it, words by two buttons above them.
-  const bar = doc.createElement('div');
-  bar.style.cssText = 'all:initial;position:fixed;z-index:2147483647;display:none;padding:3px;border-radius:8px;background:#222;box-shadow:0 2px 10px #0005';
-  for (const [label, command, title] of [['B', 'bold', t('Bold', '加粗')], ['I', 'italic', t('Italic', '斜体')]]) {
-    const button = doc.createElement('button');
-    Object.assign(button, { textContent: label, title, value: command });
-    button.style.cssText = 'all:unset;cursor:pointer;color:#fff;font:600 13px system-ui;padding:4px 9px';
-    bar.append(button);
-  }
-  doc.documentElement.append(bar);
-  let picked = null;
-  const show = () => {
-    const range = chosen.rangeCount ? chosen.getRangeAt(0) : null;
-    picked?.removeAttribute('data-picked');
-    picked = line.picked();
-    picked?.setAttribute('data-picked', '');
-    // The browser gives the cursor the colour set for the words, which is not always the one they are seen in: none at all where a picture or a gradient fills them.
-    const at = chosen.anchorNode?.nodeType === 3 ? chosen.anchorNode.parentElement : chosen.anchorNode;
-    if (at?.nodeType === 1) { const { fill, webkitTextFillColor } = win.getComputedStyle(at), seen = at.closest('text') ? fill : webkitTextFillColor; doc.documentElement.style.setProperty('--caret', /^rgb\(|^#/.test(seen) ? seen : '#4b8bf5'); }
-    const words = !picked && chosen.toString().trim() && (range.commonAncestorContainer.isContentEditable ?? range.commonAncestorContainer.parentElement.isContentEditable);
-    bar.style.display = words ? 'flex' : 'none';
-    if (!words) return;
-    const { left, top, bottom } = range.getBoundingClientRect();
-    bar.style.left = Math.max(4, Math.min(left, win.innerWidth - bar.offsetWidth - 4)) + 'px';
-    bar.style.top = (top > bar.offsetHeight + 8 ? top - bar.offsetHeight - 6 : bottom + 6) + 'px';
+    if (aside) line.pass(forward);
+    if (!held && !shiftKey && line.move(name) !== false) event.preventDefault();
   };
-  doc.addEventListener('selectionchange', () => { settle(); show(); });
-  doc.addEventListener('scroll', show, { passive: true, capture: true });
-  return { take: () => { step.stop(); page.take(); }, use() { const used = page.use(); line.look(); return used; } };
+  let picking = false;
+  win['html-notebook'] = (event) => {
+    const { type, target } = event, el = target.nodeType === 1 ? target : target.parentElement ?? doc.body, cell = cellOf(el);
+    // A link leads nowhere, for this page would be gone; only to a place in it.
+    const to = type === 'click' ? el.closest('a[href]')?.getAttribute('href') : undefined;
+    if (to !== undefined) { event.preventDefault(); if (!cell && to.startsWith('#')) win.location.hash = to; }
+    if (type === 'keydown' && (event.ctrlKey || event.metaKey) && /^[zy]$/i.test(event.key) && !el.matches('input,textarea')) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      return step[event.shiftKey || /y/i.test(event.key) ? 'redo' : 'undo']();
+    }
+    // Where words are picked and the mouse ends beside the line, that is no click on the page.
+    const beside = picking && !cell && /^(pointerup|mouseup|click)$/.test(type);
+    if (/^(pointer|mouse)down$/.test(type)) picking = Boolean(cell); else if (type === 'click') picking = false;
+    if (beside) return event.stopImmediatePropagation();
+    if (!cell) {
+      if (type === 'click' && !el.closest(`${CONTROLS},a,summary,label,[onclick]`) && (el.closest(THINGS) || [...el.childNodes].some((it) => it.nodeType === 3 && it.data.trim()))) refuse();
+      return;
+    }
+    if (event.key !== 'Escape' && (event.key || !el.closest('[data-acts]'))) event.stopImmediatePropagation();
+    if (type === 'keydown') key(event);
+    // Dragged, words would go out of their line; and clicked, those of a panel would fold it.
+    if (type === 'dragstart' || type === 'click' && cell.closest('summary')) event.preventDefault();
+  };
+  // Something empty laid over words, to be clicked, is reached through.
+  win.addEventListener('mouseover', ({ target: el, clientX, clientY }) => {
+    if (!cellOf(el) && !el.textContent.trim() && !el.closest(THINGS) && doc.elementsFromPoint(clientX, clientY).some((it) => !it.contains(el) && cellOf(it))) el.dataset.through = '';
+  }, true);
+  // The browser gives the cursor the colour set for the words, which is not always the one they are seen in: none at all where a picture or a gradient fills them.
+  doc.addEventListener('selectionchange', () => {
+    const at = chosen.anchorNode, el = at?.nodeType === 3 ? at.parentElement : at;
+    if (cellOf(el)) { if (chosen.isCollapsed) line.settle(); const seen = win.getComputedStyle(el).webkitTextFillColor; doc.documentElement.style.setProperty('--caret', /^rgb\(|^#/.test(seen) ? seen : '#4b8bf5'); }
+  });
+  return () => { step.stop(); page.take(); };
 }
 
 let view = null;
@@ -568,7 +621,7 @@ export async function edit({ button, says, ask, t: say }) {
   frame.style.cssText = `position:fixed;inset:${above}px 0 0;width:100%;height:calc(100% - ${above}px);border:0;background:Canvas;z-index:2147483646`;
   frame.srcdoc = '<!doctype html>' + FIRST + file.html;
   await new Promise((done) => { frame.onload = done; document.documentElement.append(frame); });
-  const win = frame.contentWindow, clicked = getSelection().rangeCount ? getSelection().getRangeAt(0).getBoundingClientRect() : null;
+  const win = frame.contentWindow;
   win.scrollTo(0, scrollY);
 
   let mine = source, saving = Promise.resolve(), left = 0;
@@ -592,24 +645,19 @@ export async function edit({ button, says, ask, t: say }) {
       if (!left) says.value = view.lost ? t('Saved. The same words were changed elsewhere too; yours were kept', '已保存。别处同时改了同一处，留下的是你写的') : t('Saved', '已保存');
     });
   };
-  const { take, use } = writable(win, file, save);
+  const take = writable(win, file, save, () => { says.value = t('This is for your agent: leave it a comment here', '这里用批注让 agent 改'); });
   const leave = (event) => { save(); if (left) event.preventDefault(); }, escaped = (event) => { if (event.key === 'Escape') finish(button, says); };
-  // Only a page that does something itself needs a way to have it do so; one that is seen, for there is not everywhere a key to hold.
-  const using = document.createElement('button');
-  using.className = 'use';
-  using.textContent = t('Use page', '操作网页');
-  using.title = t('Have clicks and keys work the page itself, to turn a slide for instance', '让点击和按键去操作网页本身，比如翻到下一页');
-  using.onclick = () => { const used = use(); using.textContent = used ? t('Write on', '继续改字') : t('Use page', '操作网页'); says.value = used ? t('Using the page', '正在操作网页') : t('Editing', '编辑中'); win.focus(); };
-  if (/<script|\son[a-z]+\s*=/i.test(source)) button.before(using);
-  view = { frame, save, saved: () => saving, close() { frame.remove(); using.remove(); removeEventListener('beforeunload', leave); removeEventListener('blur', save); removeEventListener('keydown', escaped, true); } };
+  view = { frame, save, saved: () => saving, close() { frame.remove(); removeEventListener('beforeunload', leave); removeEventListener('blur', save); removeEventListener('keydown', escaped, true); } };
   // The words of the last second are not kept yet.
   addEventListener('beforeunload', leave);
   for (const it of [win, window]) { it.addEventListener('blur', save); it.addEventListener('keydown', escaped, true); }
 
-  // The cursor goes where the person last clicked while reading.
+  // The cursor goes to the words the person last clicked while reading; where the page has them more than once, to the nearest.
   win.focus();
-  const at = clicked && win.document.caretRangeFromPoint?.(clicked.left, clicked.top + clicked.height / 2 - above);
-  if (at) { at.startContainer.parentElement.closest('[contenteditable="true"]')?.focus({ preventScroll: true }); win.getSelection().collapse(at.startContainer, at.startOffset); }
+  const { anchorNode: clicked, anchorOffset } = getSelection(), walker = win.document.createTreeWalker(win.document.body, NodeFilter.SHOW_TEXT), same = [];
+  while (walker.nextNode()) if (walker.currentNode.data === clicked?.data && walker.currentNode.parentElement.closest(FIELD)) same.push(walker.currentNode);
+  const away = (it) => Math.abs(it.parentElement.getBoundingClientRect().top + above - clicked.parentElement.getBoundingClientRect().top), [to] = same.sort((one, two) => away(one) - away(two));
+  if (to) { to.parentElement.closest(FIELD).focus({ preventScroll: true }); win.getSelection().collapse(to, anchorOffset); }
   button.className = 'done';
   button.textContent = t('Done', '完成');
   says.value = t('Editing', '编辑中');

@@ -8,9 +8,12 @@
 - A new notebook begins with a page that takes you through it. It starts as an ordinary web page; then the bar comes in and says what it is for. From there it is one thing at a time, with a pointer that shows where: fill a gap in a line, have your agent write the next one, have it write your first page, find that in Contents. What else there is, up to a backup and an address on GitHub, waits until you want it. The page opens by itself after installing.
 - Contents always has the pages that were written since the page was opened.
 - Every page has its bar, also one that you put into the folder yourself: with the next conversation, or as soon as you open Contents on any page.
-- Writing in a page changes its words and lines, never its boxes. Enter in a heading no longer makes a second one with the same line under it, a card does not come twice, and no words get into a card or out of it. Left and Right at the edge of a card, a table or a list open a line beside it, and so does a click there; when nothing is written in it, it is gone again. What is pasted or picked with the mouse keeps to the same, and nothing is dragged away by mistake.
-- Fixed: where Enter was pressed within bold words, or bold was taken from some of them, the other part could lose it in the file, though not on the screen.
-- A drawing stays whole when its labels are written in. Taking out the last letter of a label, making it bold, or making bold what is around the drawing used to break it in the file.
+- Writing in a page is two things now: changing words, and adding or taking out lines. Enter gives one more line that is the very same as the one the cursor is in, a heading, too: the dot, the box to tick, the size, but none of the words. Backspace in an empty line takes it out, and at the beginning of a line joins it to the one above. In a card or a cell of a table the new line is in the same box. What you type looks like the letter before it, and only behind a link it is plain.
+- What cannot be written in is pale while you write, and a click on it says who can change it: your agent, when you leave it a comment. Bold and italic, words within a drawing and taking out pictures are the agent's now. "Use page" is gone, for the buttons and panels of a page work while you write in it.
+- The line under the mouse or the cursor is lit softly, where it had a hard blue frame.
+- Fixed: where Enter was pressed within bold words, the other part could lose it in the file, though not on the screen.
+- In a small window the path in the bar is cut off in front, and an ellipsis says so.
+- A page that loads its bar by a wrong path is put right by the check.
 - Undo and Redo, while a page is written in, go back to the page as it was opened, to the letter, and forth again.
 - Pages can share their looks. A page names one in the folder `Templates` and has the looks of that page, also when they change and when it is copied. With a template called `Default`, pages without a style are given it. Without one, nothing is added to any page.
 - A page without a style is shown as the browser shows it. Until now the bar gave it a font, a width and lines in its tables.
