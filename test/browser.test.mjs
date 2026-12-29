@@ -12,7 +12,7 @@ import * as playwright from 'playwright';
 process.env.HTML_NOTEBOOK_LANG = 'en';
 const from = new URL('../src/', import.meta.url);
 let browser;
-before(async () => { browser = await playwright[process.env.BROWSER ?? 'chromium'].launch({executablePath: process.env.CHROME}); });
+before(async () => { browser = await playwright[process.env.BROWSER ?? 'chromium'].launch({executablePath: process.env.CHROME, ignoreDefaultArgs: ['--hide-scrollbars']}); });
 after(() => browser.close());
 
 /** A folder of pages with the program beside them running, as it does in the background. */
@@ -689,6 +689,24 @@ test('the cursor is seen in whatever words it stands', async () => {
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !document.querySelector('html > iframe'));
     assert.equal(await pages.says('光标'), text);
+  } finally { await pages.close(); }
+});
+
+test('a formula the browser draws stays in its sentence, and the cursor goes past it', async () => {
+  const text = '<!doctype html><p>设<math><msqrt><mi>k</mi></msqrt></math>为数</p>', pages = await running({'公式': text});
+  try {
+    const page = await browser.newPage(), formula = page.frameLocator('html > iframe').locator('math');
+    await page.goto(pages.address('公式'));
+    const place = await page.locator('math').boundingBox();
+    await page.getByRole('button', {name: 'Edit', exact: true}).click();
+    await page.locator('output', {hasText: 'Editing'}).waitFor();
+    assert.deepEqual(await formula.boundingBox(), place);
+    await formula.click();
+    await page.locator('output', {hasText: 'leave it a comment'}).waitFor();
+    await page.frameLocator('html > iframe').locator('p').click();
+    for (const key of ['Home', 'ArrowRight', 'ArrowRight', 'x', 'Escape']) await page.keyboard.press(key);
+    await page.waitForFunction(() => !document.querySelector('html > iframe'));
+    assert.equal(await pages.says('公式'), text.replace('为', 'x为'));
   } finally { await pages.close(); }
 });
 

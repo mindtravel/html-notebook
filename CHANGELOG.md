@@ -11,6 +11,7 @@
 - Writing in a page is two things now: changing words, and adding or taking out lines. Enter gives one more line that is the very same as the one the cursor is in, a heading, too: the dot, the box to tick, the size, but none of the words. Backspace in an empty line takes it out, and at the beginning of a line joins it to the one above. In a card or a cell of a table the new line is in the same box. What you type looks like the letter before it, and only behind a link it is plain.
 - What cannot be written in is pale while you write, and a click on it says who can change it: your agent, when you leave it a comment. Bold and italic, words within a drawing and taking out pictures are the agent's now. "Use page" is gone, for the buttons and panels of a page work while you write in it.
 - The line under the mouse or the cursor is lit softly, where it had a hard blue frame.
+- Nothing moves when Edit is pressed or Done. On Windows a second scroll bar had come in beside the first, and most lines were broken anew.
 - Fixed: where Enter was pressed within bold words, the other part could lose it in the file, though not on the screen.
 - In a small window the path in the bar is cut off in front, and an ellipsis says so.
 - A page that loads its bar by a wrong path is put right by the check.
