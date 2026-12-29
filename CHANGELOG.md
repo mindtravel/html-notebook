@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 (2026-12-29)
 
 - A link to a file or a folder on your computer opens the original in the program you use for it, whatever browser or app shows the page. While the mouse is on the link, the bar says where it leads. Programs and scripts are not run, only selected in their folder.
 - A path that stands in the words of a page can be clicked too, as long as something is there. The file stays as it is.
@@ -10,7 +10,7 @@
 - Every page has its bar, also one that you put into the folder yourself: with the next conversation, or as soon as you open Contents on any page.
 - Writing in a page is two things now: changing words, and adding or taking out lines. Enter gives one more line that is the very same as the one the cursor is in, a heading, too: the dot, the box to tick, the size, but none of the words. Backspace in an empty line takes it out, and at the beginning of a line joins it to the one above. In a card or a cell of a table the new line is in the same box. What you type looks like the letter before it, and only behind a link it is plain.
 - What cannot be written in is pale while you write, and a click on it says who can change it: your agent, when you leave it a comment. Bold and italic, words within a drawing and taking out pictures are the agent's now. "Use page" is gone, for the buttons and panels of a page work while you write in it.
-- The line under the mouse or the cursor is lit softly, where it had a hard blue frame.
+- The line the cursor is in has a frame.
 - Nothing moves when Edit is pressed or Done. On Windows a second scroll bar had come in beside the first, and most lines were broken anew.
 - Fixed: where Enter was pressed within bold words, the other part could lose it in the file, though not on the screen.
 - In a small window the path in the bar is cut off in front, and an ellipsis says so.
@@ -22,7 +22,7 @@
 - What was moved a moment ago, or since the page was opened, is found when you click the link. When it is nowhere any more, the bar says so.
 - A check that was ended before it was done is finished by the next one.
 - A copy of a page is a page of its own; its links are left as they are.
-- A check takes a tenth of a second in a notebook of 600 pages, where it took one and a half, and moving 350 pages takes one and a half seconds instead of minutes.
+- Moving many pages at once holds no check up any more: 350 of 600 take it one or two seconds, where it was minutes on Windows, and the checks after it are as quick as ever.
 - `node ~/html-notebook/.program/notebook.mjs copy "name of the page"` gives an agent what Copy gives you: the page as one file.
 - A copied page no longer says where on your computer the files it links to are.
 - Fixed: a page that was written while its tab was in the background, or twice within a second or two, could go on showing what it said before.

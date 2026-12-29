@@ -1,6 +1,6 @@
 {
   "name": "html-notebook",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "One bar on top turns plain HTML pages into a notebook you share with your agent. Find it, edit it in place, carry on in any agent. Your workflow stays as it is.",
   "keywords": [
     "html",
