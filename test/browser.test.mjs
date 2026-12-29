@@ -689,6 +689,8 @@ document.addEventListener('keydown', event => { if (!event.target.isContentEdita
     await inside.getByRole('button', {name: '按钮'}).click();
     assert.ok((await heard()).includes('button'));
     assert.equal(await inside.getByText('第二页').isVisible(), true);
+    // The browser takes the cursor out of a line that is hidden only when it has drawn the page anew. Nobody is quicker, but a test is.
+    await inside.locator('body').evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
     await page.mouse.click(300, 300, {button: 'right'});
     assert.equal(await words.isVisible(), true, 'and back');
     await page.keyboard.press('ArrowRight');
