@@ -15,8 +15,6 @@ const TAGS = /<!--.*?-->|<(script|style|textarea|title|iframe|xmp|noembed|nofram
 const HOLD = '\uFEFF', nothing = (part) => !part.textContent.replaceAll(HOLD, '');
 /** Stands for `&` in the tree, so that words stay as they were written, and begins a comment that stands for an end tag. */
 const MARK = '\uE000';
-/** The colour a line is lit in while the mouse or the cursor is there. */
-const LIT = '240, 173, 69';
 const plain = document.createElement('textarea');
 const decode = (raw) => { if (!raw.includes(MARK)) return raw; plain.innerHTML = '.' + raw.replaceAll(MARK, '&'); return plain.value.slice(1); };
 const escape = (words) => words.replaceAll('&', MARK + 'amp;').replaceAll('<', MARK + 'lt;').replaceAll('>', MARK + 'gt;');
@@ -302,8 +300,8 @@ function lines(win, known) {
   /** The fields there are to go to. */
   const all = () => [...doc.querySelectorAll(FIELD)].filter((it) => it.checkVisibility({ visibilityProperty: true }));
   const span = (from, set) => { const range = doc.createRange(); range.selectNodeContents(from); set?.(range); return range; };
-  /** Whether [el] is drawn as a box, which the light around it is not. A rule above or below it makes none. */
-  const framed = (el) => { const { backgroundColor, backgroundImage, boxShadow, borderLeftWidth, borderRightWidth } = style(el); return parseFloat(borderLeftWidth) || parseFloat(borderRightWidth) || backgroundImage !== 'none' || boxShadow !== 'none' && !boxShadow.includes(LIT) || !/, 0\)$|^transparent$/.test(backgroundColor); };
+  /** Whether [el] is drawn as a box. A rule above or below it makes none. */
+  const framed = (el) => { const { backgroundColor, backgroundImage, boxShadow, borderLeftWidth, borderRightWidth } = style(el); return parseFloat(borderLeftWidth) || parseFloat(borderRightWidth) || backgroundImage !== 'none' || boxShadow !== 'none' || !/, 0\)$|^transparent$/.test(backgroundColor); };
   /** Whether what is in [el] stands side by side. */
   const beside = (el) => { const { display, flexDirection, gridTemplateColumns } = style(el); return /flex/.test(display) ? !/column/.test(flexDirection) : /grid/.test(display) && gridTemplateColumns.includes(' '); };
   /** What there can be one more or one less of that holds [cell]: with what stands first in the item of a list, the item. */
@@ -542,8 +540,7 @@ function writable(win, file, changed, refuse) {
   const doc = win.document, chosen = doc.getSelection();
   // First of all, so that whatever the page says counts: the browser breaks the lines of a field in its own way, and a table would be drawn otherwise.
   doc.head.insertAdjacentHTML('afterbegin', `<style>:where(${FIELD}){overflow-wrap:inherit;line-break:inherit}${PART}:not(#_){all:unset;display:block;-webkit-user-modify:read-write}${PART}:not(#_)[contenteditable=false]{display:inline}[contenteditable=false]{-webkit-user-modify:read-only!important}[data-still]{opacity:.35!important}[data-through]{pointer-events:none!important}
-    :where(${FIELD}:is(:hover,:focus)),${PART}:not(#_):is(:hover,:focus){border-radius:5px;box-shadow:0 0 0 4px rgba(${LIT},.11),inset 0 0 0 99vmax rgba(${LIT},.11)}:where(td,th):where(:hover,:focus){box-shadow:inset 0 0 0 99vmax rgba(${LIT},.11)}
-    ${FIELD}{outline:1.5px solid transparent!important;outline-offset:4px!important}${FIELD}:is(td,th){outline-offset:-2px!important}${FIELD}:hover{outline-color:rgba(${LIT},.35)!important}${FIELD}:focus{outline-color:rgba(${LIT},.9)!important}
+    ${FIELD}:focus{outline:1.5px solid #f0ad45!important;outline-offset:4px!important}${FIELD}:is(td,th):focus{outline-offset:-2px!important}:where(${FIELD}:focus),${PART}:not(#_):focus{border-radius:5px}
     ${FIELD},${FIELD} *{-webkit-user-select:text!important;user-select:text!important;cursor:text!important;caret-color:var(--caret,auto)!important}</style>`);
   const page = fields(doc, file), step = steps(doc, page.other, changed), line = lines(win, page.known);
   const cellOf = (node) => (node?.nodeType === 1 ? node : node?.parentElement)?.closest(FIELD);
