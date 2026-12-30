@@ -53,6 +53,8 @@ function fakeAgent(ctx, id) {
 test('injects the folder list, feeds back page errors, and restores context after compaction', async (t) => {
   const it = library(t), ctx = fakeContext();
   it.put('论文/旧的', '<p>old words</p>\n');
+  // Installing it does this too. The first check of all begins the history, for which a slow computer may need longer than DSH waits.
+  execFileSync(process.execPath, [it.file('.program/notebook.mjs')]);
   apply(ctx, { root: it.root });
   const { agent, inbox } = fakeAgent(ctx, 'dsh-session-a');
 

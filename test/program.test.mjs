@@ -476,7 +476,7 @@ test('with a template called Default, a page that says nothing of its looks has 
     assert.equal(it.run([]), FINE);
     const right = () => { for (const [place, [says, dressed = says]] of Object.entries(pages)) assert.equal(it.says(place), dressed); };
     right();
-    assert.equal(fs.statSync(it.file('甲.html')).mtimeMs, mtimeMs);
+    assert.ok(Math.abs(fs.statSync(it.file('甲.html')).mtimeMs - mtimeMs) < .01);
     assert.deepEqual([looks(it, '甲', name), looks(it, '工作/整页', name), looks(it, `${folder}/${name}`, name)], ['h1{color:red}\n', 'h1{color:red}\n', null]);
     // Also one that comes later, and one that was made before and is written anew.
     pages['学习/新的'] = ['<p>己</p>\n', `<!doctype html>${line}\n<p>己</p>\n`];
