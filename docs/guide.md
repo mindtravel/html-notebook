@@ -86,7 +86,7 @@ A git repository in the folder keeps a snapshot when a conversation begins, at m
 | Cursor, VS Code with GitHub Copilot, Windsurf (now Devin Desktop), Gemini CLI, Trae, Trae CN, CodeBuddy | Skill and automatic checks, made from their documentation and not yet tried in the programs themselves. VS Code has the checks only where there is a `~/.copilot`, and Windsurf only where there is Devin's own folder (`~/.config/devin`, on Windows `%APPDATA%\devin`); otherwise just the skill. In Trae, see that the hooks are on under Settings > Hooks; in CodeBuddy, approve them with `/hooks` |
 | WorkBuddy, Qoder, QoderWork, Kiro, Cline, Roo Code, OpenCode, Zed, JetBrains Junie, Kimi, Qwen Code, Kilo Code, Droid, OpenClaw | Skill; they run the check themselves. Not yet tried in the programs themselves |
 | Doubao (desktop) | Add it by hand: on its page of skills choose to upload one, and give it a folder with [`SKILL.md`](../skill/SKILL.md) in it. It has to be able to reach the files and run commands on this computer |
-| DSH 0.3 and later | Skill; automatic checks once `github:mindtravel/html-notebook` is added as a plugin in DSH. Its preview shows the pages with their bar |
+| DSH 0.3 and later | Add the plugin `github:mindtravel/html-notebook` in DSH, that is all. Where there is no notebook yet, it installs one, for DSH alone, and from then on an update of the plugin updates the notebook. Skill, automatic checks, and DSH's own preview shows the pages with their bar |
 | Other agents that can run commands | Many read `~/.agents/skills`, where the skill is put for those above that do. Otherwise give them [`skill/SKILL.md`](../skill/SKILL.md); they run the check themselves |
 
 ## Privacy and safety
@@ -94,7 +94,7 @@ A git repository in the folder keeps a snapshot when a conversation begins, at m
 - HTML Notebook sends nothing anywhere. **An agent that reads a page sends it to its own provider**, as with any file.
 - A small program runs in the background and listens on `127.0.0.1` only. It shows, edits and copies pages only for whoever has the key in your notebook folder.
 - Pages are web pages: scripts in them run, and could use that key to change other pages or to run a script that lies in the notebook. Do not put pages or scripts you do not trust in it.
-- The installer adds a skill and hooks to the settings of the agents it finds, and keeps a copy of each settings file first (`*.before-html-notebook`).
+- The installer adds a skill and hooks to the settings of the agents it finds, and keeps a copy of each settings file first (`*.before-html-notebook`). On Windows it also has the small program start when you log in. The DSH plugin does the same, but does not go into the settings of any other agent.
 
 ## Update and remove
 
@@ -102,3 +102,5 @@ A git repository in the folder keeps a snapshot when a conversation begins, at m
 npx github:mindtravel/html-notebook install     # again, to update
 npx github:mindtravel/html-notebook uninstall   # your pages stay
 ```
+
+In DSH the plugin is taken out separately.

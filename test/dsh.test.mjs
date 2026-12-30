@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { apply } from '../dsh/index.js';
 
@@ -110,6 +111,71 @@ test('says nothing, and breaks nothing, where no notebook is installed', async (
   await ctx.emit('agent/created', { agent, source: 'startup' });
   assert.equal(await ctx.emit('tools/post-execute', { name: 'write', arguments: { path: 'html-notebook/x.html' }, agent }, original, async () => original), original);
   assert.equal(inbox.length, 0);
+});
+
+/** A home of its own, in which DSH is and [others]; what the plugin asks for its home is told this one. */
+function newHome(t, ...others) {
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), '李四 '))), file = (name) => path.join(home, name), was = { ...process.env };
+  for (const it of ['.dsh', ...others]) fs.mkdirSync(file(it), { recursive: true });
+  Object.assign(process.env, { HOME: home, USERPROFILE: home });
+  t.after(async () => {
+    Object.assign(process.env, was);
+    if (fs.existsSync(file('html-notebook/.program/notebook.mjs'))) execFileSync(process.execPath, [file('html-notebook/.program/notebook.mjs'), 'stop']);
+    await fs.promises.rm(home, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+  });
+  const read = (name) => fs.readFileSync(file(name), 'utf8'), put = (name, says) => { fs.mkdirSync(path.dirname(file(name)), { recursive: true }); fs.writeFileSync(file(name), says); };
+  /** DSH is started, and a conversation in it; what that one is told. */
+  const start = async () => { const ctx = fakeContext(); apply(ctx); const { agent, inbox } = fakeAgent(ctx, 'dsh-session-new'); await ctx.emit('agent/created', { agent, source: 'startup' }); return inbox.map((it) => it.content[0].text); };
+  return { file, read, put, start };
+}
+
+test('added on its own, it puts the notebook here for DSH alone, keeps it up to date, and does not bring it back', async (t) => {
+  const it = newHome(t, '.claude'), skill = 'skills/html-notebook/SKILL.md', version = 'html-notebook/.program/version', bar = 'html-notebook/.program/nav.js';
+  it.put('.claude/settings.json', '{}');
+  assert.deepEqual(await it.start(), [], 'an empty notebook has no folders to name');
+  assert.match(it.read('.dsh/' + skill), /^---\r?\nname: html-notebook/);
+  assert.equal(it.read(version), JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version);
+  assert.ok(fs.existsSync(it.file('html-notebook/Welcome.html')));
+  assert.ok(!fs.existsSync(it.file('.claude/skills')) && it.read('.claude/settings.json') === '{}', 'another agent is not touched');
+
+  it.put('html-notebook/读书/书单.html', '<p>book list</p>\n');
+  it.put(bar, 'mine');
+  assert.match((await it.start()).join(), /Its folders now:\n读书$/);
+  assert.equal(it.read(bar), 'mine', 'this version is here already');
+  // An older one, which another agent has as well.
+  it.put(version, '0.4.9');
+  it.put('.claude/' + skill, 'older');
+  assert.match((await it.start()).join(), /Its folders now:\n读书$/);
+  assert.notEqual(it.read(bar), 'mine');
+  assert.equal(it.read('.claude/' + skill), it.read('.dsh/' + skill));
+  assert.equal(it.read('.claude/settings.json'), '{}');
+  // A newer one, from elsewhere.
+  it.put(version, '0.100.0');
+  it.put(bar, 'mine');
+  await it.start();
+  assert.equal(it.read(bar), 'mine');
+
+  execFileSync(process.execPath, [fileURLToPath(new URL('../bin/html-notebook.mjs', import.meta.url)), 'uninstall']);
+  assert.deepEqual(await it.start(), []);
+  assert.ok(!fs.existsSync(it.file('html-notebook/.program')) && it.read('html-notebook/读书/书单.html'));
+});
+
+test('where something it needs is missing, each conversation is told, and it is tried again', async (t) => {
+  const it = newHome(t), was = process.env.PATH, bin = it.file('bin');
+  fs.mkdirSync(bin);
+  process.env.PATH = bin;
+  try {
+    const [said, ...more] = await it.start();
+    assert.match(said, /^HTML Notebook [\d.]+ could not be installed: Node\.js 20 or newer is needed, https:\/\/nodejs\.org\nPlease tell the user\./);
+    assert.equal(more.length, 0);
+    if (process.platform !== 'win32') {
+      fs.symlinkSync(process.execPath, path.join(bin, 'node'));
+      assert.match((await it.start()).join(), /^HTML Notebook [\d.]+ could not be installed: git is needed/);
+    }
+    assert.ok(!fs.existsSync(it.file('html-notebook')), 'nothing is left behind');
+  } finally { process.env.PATH = was; }
+  assert.deepEqual(await it.start(), []);
+  assert.ok(fs.existsSync(it.file('html-notebook/Welcome.html')));
 });
 
 test('is taken by every DSH from the oldest it works in, later ones too', () => {

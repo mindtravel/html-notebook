@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "HTML Notebook",
-    "description": "告诉每个对话 ~/html-notebook 里有哪些文件夹，并检查它写的页面。需要先在这台电脑上装好 HTML Notebook。"
+    "description": "给普通网页加上一条顶栏，秒变你和 agent 共用的笔记本。页面都在 ~/html-notebook：每个对话一开始就知道有哪些文件夹，写完的页面当场检查。需要 Node.js 20 以上和 git。"
   }
 }

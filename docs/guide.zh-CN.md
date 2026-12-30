@@ -86,7 +86,7 @@ node ~/html-notebook/.program/notebook.mjs copy 页面名
 | Cursor、VS Code + GitHub Copilot、Windsurf（现名 Devin Desktop）、Gemini CLI、Trae、Trae CN、CodeBuddy | 有 skill，也会自动检查；按官方文档做的，还没在真软件里试过。VS Code 要有 `~/.copilot`，Windsurf 要有 Devin 自己的文件夹（`~/.config/devin`，Windows 上是 `%APPDATA%\devin`），才会自动检查，没有就只有 skill。Trae 要在 设置 > Hooks 里确认钩子是打开的，CodeBuddy 要运行 `/hooks` 审核 |
 | WorkBuddy、Qoder、QoderWork、Kiro、Cline、Roo Code、OpenCode、Zed、JetBrains Junie、Kimi、Qwen Code、Kilo Code、Droid、OpenClaw | 有 skill，由它自己运行检查；还没在真软件里试过 |
 | 豆包电脑版 | 手动加：在它的技能页选「上传技能」，上传一个装有 `SKILL.md` 的文件夹（用 [`SKILL.zh-CN.md`](../skill/SKILL.zh-CN.md)，改名为 `SKILL.md`）。它要能读写本机文件、运行命令才用得上 |
-| DSH 0.3 及以后 | 有 skill；在 DSH 里把 `github:mindtravel/html-notebook` 加为插件后，也会自动检查。DSH 自带的预览里也有顶栏，能直接改字 |
+| DSH 0.3 及以后 | 在 DSH 里加上插件 `github:mindtravel/html-notebook` 就行。电脑上还没有笔记本时，它会自己装好（只装给 DSH），以后更新插件，笔记本也跟着更新。有 skill，也会自动检查；DSH 自带的预览里也有顶栏，能直接改字 |
 | 其他能运行命令的 agent | 很多会读 `~/.agents/skills`，上面这些里读它的，skill 就装在那里。不读的，把 [`skill/SKILL.zh-CN.md`](../skill/SKILL.zh-CN.md) 给它，由它自己运行检查 |
 
 ## 隐私和安全
@@ -94,7 +94,7 @@ node ~/html-notebook/.program/notebook.mjs copy 页面名
 - HTML Notebook 不往外发任何东西。**但 agent 读了哪一页，那一页就会发给它的模型服务商**，和读其他文件一样。
 - 后台有一个小程序，只在本机 `127.0.0.1` 上监听。只有拿着笔记本文件夹里那把密钥，才能通过它看、改、复制页面。
 - 页面就是网页，里面的脚本会运行，也能用这个密钥改别的页面、运行笔记本里现成的脚本。信不过的网页和脚本不要放进来。
-- 安装程序会给找到的 agent 加上 skill 和钩子，改设置之前先备份（`*.before-html-notebook`）。
+- 安装程序会给找到的 agent 加上 skill 和钩子，改设置之前先备份（`*.before-html-notebook`）。在 Windows 上，后台小程序会随登录启动。DSH 插件做的是同样的事，但不会动其他 agent 的设置。
 
 ## 更新和卸载
 
@@ -102,3 +102,5 @@ node ~/html-notebook/.program/notebook.mjs copy 页面名
 npx github:mindtravel/html-notebook install     # 再运行一次就是更新
 npx github:mindtravel/html-notebook uninstall   # 页面会留下
 ```
+
+DSH 里的插件要另外在 DSH 里移除。

@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "HTML Notebook",
-    "description": "Tells each conversation which folders the notebook in ~/html-notebook has, and checks the pages it writes. Needs HTML Notebook installed on this computer."
+    "description": "One bar on top turns plain HTML pages into a notebook you share with your agent. The pages are in ~/html-notebook: each conversation is told which folders there are, and what is written is checked at once. Needs Node.js 20 or newer and git."
   }
 }

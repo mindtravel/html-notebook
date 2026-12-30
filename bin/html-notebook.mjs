@@ -13,6 +13,8 @@ import { atHome, show } from '../src/notebook.mjs';
 const HERE = dirname(dirname(fileURLToPath(import.meta.url))), HOME = homedir();
 const ROOT = join(HOME, 'html-notebook'), PROGRAM = join(ROOT, '.program'), MAIN = join(PROGRAM, 'notebook.mjs'), NAME = 'html-notebook';
 const quietly = (work, otherwise) => { try { return work(); } catch { return otherwise; } };
+/** The one agent to install it for, when that agent's plugin does so. */
+const ONLY = process.env.HTML_NOTEBOOK_FOR;
 /** `install en` or `install zh`; otherwise as it was installed before, or as this computer speaks. */
 const before = quietly(() => JSON.parse(readFileSync(join(PROGRAM, 'server.json'), 'utf8')), {});
 const LANGUAGE = ['en', 'zh'].find((it) => (process.argv[3] ?? before.language ?? process.env.HTML_NOTEBOOK_LANG ?? Intl.DateTimeFormat().resolvedOptions().locale).startsWith(it)) ?? 'en';
@@ -129,7 +131,8 @@ async function install() {
   run();
   run('start');
   console.log(t('Your notebook: ', '你的笔记本：') + ROOT);
-  const here = AGENTS.filter((it) => it.home.some((folder) => existsSync(join(HOME, folder))));
+  // Those that have the skill already get the one that goes with this program, whoever installs it.
+  const here = AGENTS.filter((it) => ONLY ? it.name === ONLY || existsSync(join(HOME, it.skills, NAME)) : it.home.some((folder) => existsSync(join(HOME, folder))));
   for (const agent of here) {
     // One that cannot be written to does not stand in the way of the others.
     try {
@@ -138,12 +141,15 @@ async function install() {
       // Unless a link makes it the one just written, or that of another agent.
       if (agent.before && !AGENTS.some((it) => real(join(it.skills, NAME)) === real(join(agent.before, NAME)))) await rm(join(HOME, agent.before, NAME), { recursive: true, force: true });
     } catch (problem) { console.log(`  ${agent.name}: ` + t('not installed. ', '没装上。') + problem.message); continue; }
+    if (ONLY) continue;
     try {
       if (!existsSync(join(HOME, agent.within ?? ''))) throw Error(t(`There is no ~/${agent.within} for its hooks`, `没有 ~/${agent.within}，钩子没处放`));
       const fresh = !agent.settings || settings(agent, (all) => { agent.remove(all); agent.add(all); });
       console.log(`  ${agent.name}: ` + t('ready', '好了') + (fresh && agent.then ? t(', once you ', '，还差一步：') + agent.then : ''));
     } catch (problem) { console.log(`  ${agent.name}: ` + t('skill only. ', '只装了 skill。') + problem.message); }
   }
+  // For the plugin of DSH, which has it done again when this is missing or older than itself.
+  writeFileSync(join(PROGRAM, 'version'), JSON.parse(readFileSync(join(HERE, 'package.json'), 'utf8')).version);
   if (!here.length) console.log(t('  No agent was found here. Run this again after installing one, such as Claude Code, Codex or Cursor.', '  没有找到 agent，装好一个（比如 Claude Code、Codex、Cursor）后再运行一次。'));
   if (!empty) return;
   console.log(t('Open this in your browser:', '在浏览器里打开：') + `\n  ${pathToFileURL(FIRST).href}`);

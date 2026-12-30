@@ -6,6 +6,7 @@
 - A click on a link to a script in the notebook runs it: JavaScript, Python and shell scripts, on Windows PowerShell and batch files. What it writes into the page is on the screen at once, and the bar says the last line of what it prints, or why it failed. While the mouse is on the link, the bar says what it will run. Scripts elsewhere are still only selected in their folder.
 - An agent that makes a page call a program on this computer is told, once, that none is needed; one whose page draws its controls with a script, that those are not saved.
 - Bold and italic are back: pick some words while you write in a page and press B or I above them, or Ctrl+B or Ctrl+I; once more, and they are as before. Nothing but the words that are picked changes. In a heading, or where the page has made words bold itself, that is taken off, too.
+- In DSH the plugin is all you have to add: where there is no notebook yet, it installs one, for DSH alone, and an update of the plugin brings the notebook up to date. If Node.js or git is missing, your agent tells you.
 - Going back to a page shows it as its file is now, not with what was ticked when you left it.
 - After an update the pages that are open are loaded again by themselves, with the new bar.
 - Fixed: a page in which a line ends with a carriage return alone could not be written in.
