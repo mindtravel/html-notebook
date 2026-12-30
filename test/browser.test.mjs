@@ -15,6 +15,9 @@ let browser;
 before(async () => { browser = await playwright[process.env.BROWSER ?? 'chromium'].launch({executablePath: process.env.CHROME, ignoreDefaultArgs: ['--hide-scrollbars']}); });
 after(() => browser.close());
 
+/** Waits until it is so. */
+const until = async so => { for (let i = 0; !await so(); i++) { assert.ok(i < 300, String(so)); await new Promise(done => setTimeout(done, 50)); } };
+
 /** A folder of pages with the program beside them running, as it does in the background. */
 async function running(pages, env = {}) {
   const place = await fs.mkdtemp(path.join(os.tmpdir(), '页面 ')), root = path.join(place, 'html-notebook'), program = path.join(root, '.program');
@@ -582,18 +585,56 @@ test('a page opened as a file is written in on the same page', async () => {
     await says('yours was kept');
     assert.equal(await pages.says('工作/周报'), '<p>别处改的WZ</p>');
 
-    // Bold is an agent's to make: the page stays as it is, and the bar says so.
+    // Bold and italic change the words that are picked and nothing else, by two buttons above them or by the keys; pressed once more, they are as they were.
     await page.goto(pages.address('工作/粗细'));
     await press('Edit'); await says('Editing');
-    const body = inside.locator('body');
-    await inside.getByText('粗的').dblclick();
+    const body = inside.locator('body'), bold = inside.getByTitle('Bold'), italic = inside.getByTitle('Italic'), weighed = await pages.says('工作/粗细');
+    const written = text => until(async () => await pages.says('工作/粗细') === text);
+    assert.equal(await bold.isVisible(), false);
+    // The browser does nothing of its own with these keys, be they in no line yet or on the bar.
+    const left = await page.evaluateHandle(() => { const left = []; for (const it of [document.querySelector('iframe').contentWindow, window]) it.addEventListener('keydown', ({key, defaultPrevented}) => { if (key !== 'Control') left.push(key + defaultPrevented); }); return left; });
+    for (const key of 'biu') await page.keyboard.press('Control+' + key);
+    await page.getByRole('button', {name: 'Contents', exact: true}).focus();
+    for (const key of 'biu') await page.keyboard.press('Control+' + key);
+    assert.deepEqual(await left.jsonValue(), [...'biubiu'].map(key => key + true));
+    await inside.getByText('段').dblclick();
+    assert.ok(await bold.evaluate(it => it.getBoundingClientRect().bottom <= it.ownerDocument.getSelection().getRangeAt(0).getBoundingClientRect().top), 'above the words');
+    await bold.click(); await italic.click();
+    await written(weighed.replace('段', '<b><i>段</i></b>'));
+    assert.equal(await body.evaluate(it => String(it.ownerDocument.getSelection())), '段', 'still picked');
+    await bold.click();
+    await written(weighed.replace('段', '<i>段</i>'));
+    await italic.click();
+    await written(weighed);
+    await page.keyboard.press('ArrowRight');
+    await bold.waitFor({state: 'hidden'});
+    // Bold words with a look of their own keep that, and those of a heading are bold by themselves.
+    for (const [text, plain] of [['粗的', '<b class="x"><span style="font-weight:normal">粗的</span></b>'], ['题', '<h2><span style="font-weight:normal">题</span></h2>']]) {
+      await inside.getByText(text).click();
+      await page.keyboard.press('Home');
+      if (text === '粗的') await page.keyboard.press('ArrowRight');
+      for (const one of text) await page.keyboard.press('Shift+ArrowRight');
+      await page.keyboard.press('Control+b');
+      await written(weighed.replace(text === '题' ? '<h2>题</h2>' : '<b class="x">粗的</b>', plain));
+      await page.keyboard.press('Control+b');
+      await written(weighed);
+    }
+    // With nothing picked it is what is written next.
+    await inside.getByText('段').click();
+    await page.keyboard.press('End');
     await page.keyboard.press('Control+b');
+    await page.keyboard.type('x');
+    await written(weighed.replace('段', '段<b>x</b>'));
+    await page.keyboard.press('Backspace');
+    await written(weighed);
+    // Whatever more there is to words is an agent's to change: the page stays as it is, and the bar says so.
+    await page.keyboard.press('Control+u');
     await says('leave it a comment');
     // Words that a heading takes in look like the heading at once: the page keeps no other looks.
     await inside.getByText('题').click();
     await page.keyboard.press('End');
     await page.keyboard.press('Delete');
-    assert.equal(await body.evaluate(it => new Set([...it.querySelectorAll('h2, h2 *')].map(one => getComputedStyle(one).font)).size), 1);
+    assert.equal(await body.evaluate(it => new Set([...it.querySelectorAll('h2, h2 *')].filter(one => one.textContent.replaceAll('\uFEFF', '')).map(one => getComputedStyle(one).font)).size), 1);
     await read();
     assert.equal(await pages.says('工作/粗细'), '<p>前<b class="x">粗的</b>后</p><h2>题段</h2>');
 
@@ -736,29 +777,29 @@ document.getElementById('all').onclick = () => t.querySelectorAll('[type=checkbo
 });
 
 test('a page whose controls have no numbers yet is loaded once more to get them', async () => {
-  const pages = await running({'一': '<p>一</p>'}), count = '<script>sessionStorage.n = 1 + Number(sessionStorage.n ?? 0);</script>', drawn = '<ul id="u"></ul><script>u.innerHTML = \'<li><input type="checkbox"> drawn</li>\';</script>';
+  const pages = await running({'一': '<p>一</p>'}), drawn = '<ul id="u"></ul><script>u.innerHTML = \'<li><input type="checkbox"> drawn</li>\';</script>';
   try {
-    const context = await browser.newContext(), says = async (page, text) => page.locator('output', {hasText: text}).waitFor(), loaded = page => page.evaluate(() => sessionStorage.n);
-    for (const [name, text, first] of [['二', '<p><input type="checkbox"> kept</p>', '2'], ['三', drawn, '1'], ['四', '<p><input type="checkbox"> kept</p>' + drawn, '2']]) {
-      await pages.put(name, text + count);
-      const page = await context.newPage();
-      await page.goto(pages.address(name));
+    const context = await browser.newContext(), says = async (page, text) => page.locator('output', {hasText: text}).waitFor();
+    let loaded = 0;
+    const opened = async name => { const page = await context.newPage(); loaded = 0; page.on('load', () => loaded++); await page.goto(pages.address(name)); return page; };
+    for (const [name, text, first] of [['二', '<p><input type="checkbox"> kept</p>', 2], ['三', drawn, 1], ['四', '<p><input type="checkbox"> kept</p>' + drawn, 2]]) {
+      await pages.put(name, text);
+      const page = await opened(name);
       await page.waitForTimeout(700);
-      assert.equal(await loaded(page), first, name);
+      assert.equal(loaded, first, name);
       await page.getByRole('checkbox').last().click();
       await says(page, name === '二' ? 'Saved' : 'Not saved into the file: a script of the page has made this');
       if (name !== '三') { await page.getByRole('checkbox').first().click(); await says(page, 'Saved'); }
       // As it is in the file already, it is loaded only by the person.
       await page.reload();
       await page.waitForTimeout(400);
-      assert.equal(await loaded(page), String(1 + Number(first)), name);
+      assert.equal(loaded, first + 1, name);
       await page.close();
     }
     // Opened while there is no program to ask, and by the time there is one, another window has got them.
     await pages.stop();
-    await pages.put('五', '<p><input type="checkbox"> late</p>' + drawn + count);
-    const page = await context.newPage();
-    await page.goto(pages.address('五'));
+    await pages.put('五', '<p><input type="checkbox"> late</p>' + drawn);
+    const page = await opened('五');
     await page.getByRole('checkbox').first().click();
     await says(page, 'Not saved: HTML Notebook is not running');
     await pages.serve();
@@ -767,7 +808,7 @@ test('a page whose controls have no numbers yet is loaded once more to get them'
     await other.waitForTimeout(500);
     await other.close();
     await page.bringToFront();
-    await page.waitForFunction(() => sessionStorage.n === '2', null, {timeout: 15_000});
+    await until(() => loaded === 2);
     await page.getByRole('checkbox').first().click();
     await says(page, 'Saved');
     assert.match(await pages.says('五'), /<input type="checkbox" checked> late/);

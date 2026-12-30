@@ -21,7 +21,7 @@ When a page, a file or a folder is moved or renamed, the links to it follow, and
 
 ## What you can change in a page yourself
 
-Press Edit and click a line to write in it. Enter gives one more line like it, with the same dot and the same size; Backspace in an empty line takes it out. In a card or a cell of a table the new line is in the same box. What is pale, such as a picture or words that a script has drawn, cannot be written in. That, and bold, colours, new cards and tables, is for your agent: leave it a comment in its browser.
+Press Edit and click a line to write in it. Enter gives one more line like it, with the same dot and the same size; Backspace in an empty line takes it out. In a card or a cell of a table the new line is in the same box. Pick some words, and **B** and **I** appear above them, to make them bold or italic, and plain again when pressed once more; Ctrl+B and Ctrl+I do the same. Where an editor keeps Ctrl+B for its side bar, press the button, or give the side bar another key there. What is pale, such as a picture or words that a script has drawn, cannot be written in. That, and colours, new cards and tables, is for your agent: leave it a comment in its browser.
 
 The buttons and panels of a page work while you write in it. Its scripts can tell that it is being written in by `data-editing` on `<html>`.
 

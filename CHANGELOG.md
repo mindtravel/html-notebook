@@ -5,10 +5,13 @@
 - What you tick, pick or fill in on a page is saved into its file, and nothing else in the file changes: boxes to tick, choices, menus, text fields, sliders. An agent finds it when it reads the page, and no page needs a program of its own to keep it. Each control gets a number in the file, `data-notebook="3"`, so that the right one is found however the scripts of the page move things around; a copy for others has none. Search and password fields are left out. What a script has only drawn cannot be saved, and the bar says so.
 - A click on a link to a script in the notebook runs it: JavaScript, Python and shell scripts, on Windows PowerShell and batch files. What it writes into the page is on the screen at once, and the bar says the last line of what it prints, or why it failed. While the mouse is on the link, the bar says what it will run. Scripts elsewhere are still only selected in their folder.
 - An agent that makes a page call a program on this computer is told, once, that none is needed; one whose page draws its controls with a script, that those are not saved.
+- Bold and italic are back: pick some words while you write in a page and press B or I above them, or Ctrl+B or Ctrl+I; once more, and they are as before. Nothing but the words that are picked changes. In a heading, or where the page has made words bold itself, that is taken off, too.
 - Going back to a page shows it as its file is now, not with what was ticked when you left it.
 - After an update the pages that are open are loaded again by themselves, with the new bar.
 - Fixed: a page in which a line ends with a carriage return alone could not be written in.
 - Fixed: when the bar's line was added to a page, the time the page was written could move by half a millisecond, and an agent could take it for changed by somebody else.
+- Fixed: after a Backspace with nothing to delete, right behind a formula, say, Undo could no longer bring back words that were deleted before.
+- Fixed: where a line of a list and the one that belongs to it were both empty, Delete took out both.
 
 ## 0.4.0 (2026-12-29)
 
