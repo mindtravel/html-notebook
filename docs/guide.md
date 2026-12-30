@@ -25,6 +25,22 @@ Press Edit and click a line to write in it. Enter gives one more line like it, w
 
 The buttons and panels of a page work while you write in it. Its scripts can tell that it is being written in by `data-editing` on `<html>`.
 
+## What you tick, pick and fill in is kept
+
+You can use a page while you read it: boxes to tick, choices, menus, text fields and sliders. What you change is saved into the file of the page by itself, and nothing else in it changes. The next time your agent reads the page, it finds what you picked. Search and password fields are not saved. Nor is what a script has only drawn, and the bar says so.
+
+Each control has a number in the file, like `data-notebook="3"`, by which it is known again. The program sees to that; a copy for others has none.
+
+## Running a script with a click
+
+Have your agent put a script beside the page, and on the page a link to it, which may look like a button. A click runs it: it can fetch the latest numbers, say, and write them into the file of the page, and they are on the screen at once. What you have just ticked or typed is saved first, so the script finds it in the file. The bar says the last line of what the script prints, or why it failed.
+
+```html
+<a href="update.mjs">Update</a>
+```
+
+`.js`, `.mjs`, `.cjs` and `.py` are run, on Windows also `.ps1`, `.cmd` and `.bat`, on macOS and Linux `.sh`. While the mouse is on the link, the bar says what it will run.
+
 ## The same looks for several pages
 
 A page looks the way it says; one that says nothing looks the way the browser shows it. To give many pages the same looks, make a folder `Templates` in the notebook and put a page in it, say `Templates/Report.html`, with the looks in its `<style>`. A page that is to have them says
@@ -41,7 +57,7 @@ Call a template `Default`, and every page without a style is given that line. A 
 
 A link on a page may lead to any file or folder on this computer. While the mouse is on it, the bar says where that is. A click opens the file in the program you use for it, and a folder in its own window. A path that stands in the words, like `D:\Films\cut.mp4`, can be clicked as well, as long as something is there.
 
-Programs and scripts are not run, only selected in their folder.
+Programs and scripts outside of the notebook are not run, only selected in their folder, and so is any whose path only stands in the words.
 
 ## Showing it to others
 
@@ -77,7 +93,7 @@ A git repository in the folder keeps a snapshot when a conversation begins, at m
 
 - HTML Notebook sends nothing anywhere. **An agent that reads a page sends it to its own provider**, as with any file.
 - A small program runs in the background and listens on `127.0.0.1` only. It shows, edits and copies pages only for whoever has the key in your notebook folder.
-- Pages are web pages: scripts in them run, and could use that key to change other pages. Do not put pages you do not trust in the notebook.
+- Pages are web pages: scripts in them run, and could use that key to change other pages or to run a script that lies in the notebook. Do not put pages or scripts you do not trust in it.
 - The installer adds a skill and hooks to the settings of the agents it finds, and keeps a copy of each settings file first (`*.before-html-notebook`).
 
 ## Update and remove

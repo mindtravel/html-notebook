@@ -39,7 +39,7 @@ async function running(pages, env = {}) {
   const check = () => execFileSync(process.execPath, [path.join(program, 'notebook.mjs')]);
   check();
   return {
-    check, root, port, serve, file, put, address: name => pathToFileURL(file(name)).href, says: async name => (await fs.readFile(file(name), 'utf8')).replace('\uFEFF', '').replace('\n<script src=".nav.js"></script>\n', ''),
+    check, root, port, serve, file, put, address: name => pathToFileURL(file(name)).href, says: async name => (await fs.readFile(file(name), 'utf8')).replace('\uFEFF', '').replace('\n<script src=".nav.js"></script>\n', '').replace(/ data-notebook="\d+"/g, ''),
     stop: () => new Promise(done => { if (server.exitCode ?? server.signalCode) done(); else { server.once('exit', done); server.kill(); } }), async close() { await this.stop(); await fs.rm(place, {recursive: true, force: true}); },
   };
 }
@@ -55,7 +55,7 @@ test('a page opened as a file shows the folders and leads to every page', async 
       '日记': '<p>第四张</p>',
     };
     const folders = ['', ['工作', ['会议', '周会'], ['论文', '开题', '综述 100%#1']], '日记'];
-    const code = (await fs.readFile(new URL('nav.js', from), 'utf8')).replace('{name}', '\\html-notebook').replace('{others}', 'none').replace('{verbatim}', 'pre').replace('{zh}', 'false').replace('{formula}', '/none/g').replaceAll('{port}', '9').replace('{pages}', Buffer.from(JSON.stringify(folders)).toString('base64'));
+    const code = (await fs.readFile(new URL('nav.js', from), 'utf8')).replace('{name}', '\\html-notebook').replace('{others}', 'none').replace('{passing}', '[type=search]').replace('{verbatim}', 'pre').replace('{zh}', 'false').replace('{formula}', '/none/g').replaceAll('{port}', '9').replace('{pages}', Buffer.from(JSON.stringify(folders)).toString('base64'));
     for (const [name, text] of Object.entries(texts)) {
       const file = path.join(root, name + '.html');
       await fs.mkdir(path.dirname(file), {recursive: true});
@@ -566,7 +566,7 @@ test('a page opened as a file is written in on the same page', async () => {
     // The same words changed by both: the person's stay, and it is said.
     await pages.put('工作/周报', '<p>别处又改的</p>');
     await page.keyboard.type('W');
-    await says('yours were kept');
+    await says('yours was kept');
     assert.equal(await pages.says('工作/周报'), '<p>别处改的W</p>');
     // The page is gone: nothing is written, and what was typed is not left.
     await fs.rename(pages.file('工作/周报'), pages.file('工作/搬走'));
@@ -579,7 +579,7 @@ test('a page opened as a file is written in on the same page', async () => {
     // With nothing more typed, leaving tries the same words again.
     await read();
     // Someone's work gave way: that is still said.
-    await says('yours were kept');
+    await says('yours was kept');
     assert.equal(await pages.says('工作/周报'), '<p>别处改的WZ</p>');
 
     // Bold is an agent's to make: the page stays as it is, and the bar says so.
@@ -617,7 +617,226 @@ test('a page opened as a file is written in on the same page', async () => {
   } finally { await pages.close(); }
 });
 
-/** Whatever way a page is written, only what is typed changes in it. */
+test('what is picked, ticked and filled in while reading is in the file, and nothing else in it changes', async () => {
+  // A script gives the rows other words and another order as soon as the page is opened.
+  const row = (what, days) => `<tr data-days=${days}><td><INPUT type='checkbox'></td><td>${what}</td><td></td><td><input size=9 /></td></tr>`;
+  const list = `<h1>待办</h1>\n<table id="t"><tbody>\n${row('交房租', 9)}\n${row('买菜', 1)}\n${row('写周报', 4)}\n</tbody></table>
+<button id="all">Tick all</button> <input type="search" id="look"> <input type="password" id="word">
+<script>for (const it of t.rows) it.cells[2].textContent = it.dataset.days + ' days'; t.tBodies[0].append(...[...t.rows].sort((a, b) => a.dataset.days - b.dataset.days));
+document.getElementById('all').onclick = () => t.querySelectorAll('[type=checkbox]').forEach(it => { it.checked = true; });</script>`;
+  const form = '<p>状态 <label><input type=radio name=s checked="checked">关注</label> <label><input type="radio" name=\'s\'>不看</label></p>\n<select id=pick><option>一<option value="b" selected>二<option>三</select>\n<textarea id=note>\n旧 &amp; 的</textarea>\n<input id="size" type="range" max="9" value="3"> <input id="day" type=date>';
+  const drawn = '<ul id="u"></ul><p id="n"><textarea hidden id="data">[]</textarea></p>\n<script>u.innerHTML = \'<li><input type="checkbox"> a</li>\'; if (location.search) u.onchange = () => { data.value = \'["<a>"]\'; };</script>';
+  const pages = await running({'清单': list, '表单': form, '画的': drawn});
+  try {
+    const context = await browser.newContext(), page = await context.newPage(), failures = [], says = text => page.locator('output', {hasText: text}).waitFor();
+    page.on('pageerror', failure => failures.push(failure.message));
+    const becomes = async (name, text) => { for (let i = 0; i < 100 && await pages.says(name) !== text; i++) await page.waitForTimeout(30); assert.equal(await pages.says(name), text); };
+    const line = what => page.getByRole('row', {name: what}), box = what => line(what).getByRole('checkbox'), note = what => line(what).getByRole('textbox');
+    await page.goto(pages.address('清单'));
+    assert.match(await page.locator('table').innerText(), /买菜[^]*写周报[^]*交房租/);
+    await box('买菜').click();
+    let now = list.replace(row('买菜', 1), it => it.replace("'checkbox'", "'checkbox' checked"));
+    await becomes('清单', now);
+    await says('Saved');
+    await note('写周报').click();
+    await page.keyboard.type('"<&');
+    now = now.replace(row('写周报', 4), it => it.replace('size=9 />', 'size=9 value="&quot;&lt;&amp;" />'));
+    await becomes('清单', now);
+    // What is only looked for, and what nobody is to read.
+    for (const id of ['look', 'word']) { await page.locator('#' + id).click(); await page.keyboard.type('x'); }
+    // What a script does with the click of a person counts, too.
+    await page.getByRole('button', {name: 'Tick all'}).click();
+    now = now.replaceAll("'checkbox'>", "'checkbox' checked>");
+    await becomes('清单', now);
+
+    // An agent writes in it at the same time: both stay, and the page is loaded again only when the person is done.
+    await page.evaluate(() => { window.same = true; });
+    await note('交房租').click();
+    await page.keyboard.type('转');
+    now = now.replace('待办', '本周待办');
+    await pages.put('清单', now);
+    await page.keyboard.type('账');
+    now = now.replace(/(交房租.*size=9)/, '$1 value="转账"');
+    await becomes('清单', now);
+    await page.waitForTimeout(1700);
+    assert.equal(await page.evaluate(() => window.same), true);
+    await page.evaluate(() => document.activeElement.blur());
+    await page.getByRole('heading', {name: '本周待办'}).waitFor();
+    assert.equal(await note('交房租').inputValue(), '转账');
+    // Another window follows, and this one is not loaded again by what it has written itself.
+    const other = await context.newPage();
+    await other.goto(pages.address('清单'));
+    await other.waitForTimeout(1700);
+    await page.bringToFront();
+    await page.waitForTimeout(1700);
+    await page.evaluate(() => { window.same = true; });
+    await box('买菜').click();
+    now = now.replace(/(买菜)/, '$1').replace(`<tr data-days=1><td><INPUT type='checkbox' checked>`, `<tr data-days=1><td><INPUT type='checkbox'>`);
+    await becomes('清单', now);
+    await other.bringToFront();
+    await other.waitForFunction(() => document.querySelectorAll(':checked').length === 2);
+    await other.close();
+    await page.bringToFront();
+    await page.waitForTimeout(1700);
+    assert.equal(await page.evaluate(() => window.same), true);
+
+    // Without the program it says so, and keeps it when the program is there again.
+    await pages.stop();
+    await box('买菜').click();
+    await says('Not saved: HTML Notebook is not running');
+    assert.equal(await pages.says('清单'), now);
+    await pages.serve();
+    now = now.replace(`<tr data-days=1><td><INPUT type='checkbox'>`, `<tr data-days=1><td><INPUT type='checkbox' checked>`);
+    await page.waitForTimeout(5000);
+    await becomes('清单', now);
+    // Going back, it is as the file is by then.
+    await page.goto(pages.address('表单'));
+    await pages.put('清单', list);
+    await page.goBack();
+    await page.waitForTimeout(300);
+    assert.equal(await page.locator(':checked').count(), 0);
+
+    // All kinds, each written in its own way.
+    await page.goto(pages.address('表单'));
+    await page.getByText('不看').click();
+    await page.locator('#pick').focus();
+    await page.keyboard.press('ArrowUp');
+    await page.locator('#note').click();
+    await page.keyboard.press('Control+End');
+    await page.keyboard.type('\n</textarea>&lt;');
+    await page.locator('#size').focus();
+    await page.keyboard.press('ArrowRight');
+    await page.locator('#day').focus();
+    await page.keyboard.type('12302026');
+    const filled = form.replace(' checked="checked"', '').replace("name='s'", "name='s' checked").replace('<option>一', '<option selected>一').replace('"b" selected', '"b"').replace('旧 &amp; 的', '旧 &amp; 的\n&lt;/textarea>&amp;lt;').replace('value="3"', 'value="4"').replace('type=date', 'type=date value="2026-12-30"');
+    await becomes('表单', filled);
+    await page.reload();
+    assert.deepEqual(await page.evaluate(() => [pick.value, note.value, size.value, day.value, document.querySelector(':checked').parentElement.textContent]), ['一', '旧 & 的\n</textarea>&lt;', '4', '2026-12-30', '不看']);
+    // While the page is written in, as well.
+    await page.getByRole('button', {name: 'Edit', exact: true}).click();
+    await says('Editing');
+    await page.frameLocator('iframe').getByText('关注').click();
+    await page.frameLocator('iframe').locator('[type=radio]').first().click();
+    await becomes('表单', filled.replace("name='s' checked", "name='s'").replace('name=s', 'name=s checked'));
+    await page.keyboard.press('Escape');
+    await page.locator('iframe').waitFor({state: 'detached'});
+
+    // What a script has drawn is not in the file, and that is said; unless the script itself keeps it where nobody sees it.
+    await page.goto(pages.address('画的'));
+    await page.getByRole('checkbox').click();
+    await says('Not saved into the file: a script of the page has made this');
+    assert.equal(await pages.says('画的'), drawn);
+    await page.goto(pages.address('画的') + '?kept');
+    await page.getByRole('checkbox').click();
+    await says('Saved');
+    await becomes('画的', drawn.replace('>[]<', '>["&lt;a>"]<'));
+    assert.deepEqual(failures, []);
+    await context.close();
+  } finally { await pages.close(); }
+});
+
+test('a page whose controls have no numbers yet is loaded once more to get them', async () => {
+  const pages = await running({'一': '<p>一</p>'}), count = '<script>sessionStorage.n = 1 + Number(sessionStorage.n ?? 0);</script>', drawn = '<ul id="u"></ul><script>u.innerHTML = \'<li><input type="checkbox"> drawn</li>\';</script>';
+  try {
+    const context = await browser.newContext(), says = async (page, text) => page.locator('output', {hasText: text}).waitFor(), loaded = page => page.evaluate(() => sessionStorage.n);
+    for (const [name, text, first] of [['二', '<p><input type="checkbox"> kept</p>', '2'], ['三', drawn, '1'], ['四', '<p><input type="checkbox"> kept</p>' + drawn, '2']]) {
+      await pages.put(name, text + count);
+      const page = await context.newPage();
+      await page.goto(pages.address(name));
+      await page.waitForTimeout(700);
+      assert.equal(await loaded(page), first, name);
+      await page.getByRole('checkbox').last().click();
+      await says(page, name === '二' ? 'Saved' : 'Not saved into the file: a script of the page has made this');
+      if (name !== '三') { await page.getByRole('checkbox').first().click(); await says(page, 'Saved'); }
+      // As it is in the file already, it is loaded only by the person.
+      await page.reload();
+      await page.waitForTimeout(400);
+      assert.equal(await loaded(page), String(1 + Number(first)), name);
+      await page.close();
+    }
+    // Opened while there is no program to ask, and by the time there is one, another window has got them.
+    await pages.stop();
+    await pages.put('五', '<p><input type="checkbox"> late</p>' + drawn + count);
+    const page = await context.newPage();
+    await page.goto(pages.address('五'));
+    await page.getByRole('checkbox').first().click();
+    await says(page, 'Not saved: HTML Notebook is not running');
+    await pages.serve();
+    const other = await context.newPage();
+    await other.goto(pages.address('五'));
+    await other.waitForTimeout(500);
+    await other.close();
+    await page.bringToFront();
+    await page.waitForFunction(() => sessionStorage.n === '2', null, {timeout: 15_000});
+    await page.getByRole('checkbox').first().click();
+    await says(page, 'Saved');
+    assert.match(await pages.says('五'), /<input type="checkbox" checked> late/);
+    await context.close();
+  } finally { await pages.close(); }
+});
+
+test('one control is told from another with the same words beside it, in another order, too, and the day after', async () => {
+  const card = (what, days) => `<article data-days="${days}"><h3>${what}</h3><label><input type="checkbox"> Done</label></article>`;
+  const cards = `<h1>List</h1>\n<div id="d">\n${card('Rent', 9)}\n${card('Shopping', 1)}\n${card('Report', 4)}\n</div>\n`, sort = 'd.append(...[...d.children].sort((a, b) => a.dataset.days - b.dataset.days));';
+  const made = {sorted: `${cards}<script>${sort}</script>`, left: `${cards}<script>for (const it of d.children) it.append(Math.ceil((Date.UTC(2027, 0, 5 + +it.dataset.days) - new Date()) / 864e5) + ' days left'); ${sort}</script>`};
+  const pages = await running(made), day = Date.UTC(2027, 0, 4, 12);
+  try {
+    for (const [name, text] of Object.entries(made)) {
+      const context = await browser.newContext(), page = await context.newPage();
+      await page.clock.setFixedTime(day);
+      await page.goto(pages.address(name));
+      assert.match(await page.locator('#d').innerText(), /Shopping[^]*Report[^]*Rent/);
+      await page.clock.setFixedTime(day + 864e5);
+      await page.getByRole('article').filter({hasText: 'Shopping'}).getByRole('checkbox').click();
+      await page.locator('output', {hasText: 'Saved'}).waitFor();
+      assert.equal(await pages.says(name), text.replace(card('Shopping', 1), it => it.replace('"checkbox"', '"checkbox" checked')));
+      await context.close();
+    }
+  } finally { await pages.close(); }
+});
+
+test('a click on a link to a script beside the page runs it', {skip: process.platform === 'win32'}, async () => {
+  const bin = await fs.mkdtemp(path.join(os.tmpdir(), '桌面 ')), list = '<h1>清单</h1>\n<p><input type="checkbox"> 甲</p>\n<p><a href="更新.mjs" class="button">更新</a> <a href="坏.mjs">坏</a> <a href="自己.mjs" id="self">自己</a> <button onclick="self2.click()">按</button><a href="自己.mjs" id="self2" hidden></a></p>\n<p id="words"></p>\n<script>addEventListener("load", () => self2.click())</script>';
+  // A desktop that opens nothing.
+  await fs.writeFile(path.join(bin, 'xdg-open'), '#!/bin/sh\n', {mode: 0o755});
+  await fs.copyFile(path.join(bin, 'xdg-open'), path.join(bin, 'open'));
+  await fs.chmod(path.join(bin, 'open'), 0o755);
+  const pages = await running({'群/清单': list}, {PATH: bin + path.delimiter + process.env.PATH});
+  const put = (name, says) => fs.writeFile(path.join(pages.root, '群', name), says), ran = async () => (await fs.readFile(path.join(pages.root, '群/次数'), 'utf8').catch(() => '')).length;
+  await put('更新.mjs', `import fs from 'node:fs'; const page = '清单.html', now = fs.readFileSync(page, 'utf8'); fs.writeFileSync(page, now.replace('<h1>清单', '<h1>' + (/checked/.test(now) ? '甲' : '无') + '的清单')); setTimeout(() => console.log('更新好了'), 1200);`);
+  await put('坏.mjs', `throw Error('连不上')`);
+  await put('自己.mjs', `import fs from 'node:fs'; fs.appendFileSync('次数', 'x'); console.log('跑了');`);
+  try {
+    for (const address of [pages.address('群/清单'), `http://127.0.0.1:${pages.port}/k1/html-notebook/${encodeURIComponent('群')}/${encodeURIComponent('清单')}.html`]) {
+      await pages.put('群/清单', list.replace('id="words">', `id="words">脚本在 ${path.join(pages.root, '群/自己.mjs')} 里`));
+      const page = await browser.newPage(), bar = page.locator('output'), says = text => page.locator('output', {hasText: text}).waitFor(), link = name => page.getByRole('link', {name, exact: true}), before = await ran();
+      await page.goto(address);
+      await page.locator('#words a').waitFor();
+      assert.equal(await ran(), before, 'a page that clicks by itself runs nothing');
+      // Before the click the bar says what it does. A path in the words is only a path.
+      await link('更新').hover();
+      assert.equal(await bar.textContent(), 'Run 群/更新.mjs');
+      await page.locator('#words a').hover();
+      assert.match(await bar.textContent(), /^(?!Run).*群\/自己\.mjs$/);
+      await page.locator('#words a').click();
+      await says('自己.mjs is selected in its folder');
+      assert.equal(await ran(), before);
+      // It reads what was ticked just now, and what it writes is on the screen when it is done.
+      await page.getByRole('checkbox').click();
+      await link('更新').click();
+      await says('Running…');
+      await page.getByRole('heading', {name: '甲的清单'}).waitFor();
+      await says('更新好了');
+      await link('坏').click();
+      await says('坏.mjs failed: Error: 连不上');
+      await page.getByRole('button', {name: '按'}).click();
+      await says('跑了');
+      assert.equal(await ran(), before + 1);
+      await page.close();
+    }
+  } finally { await pages.close(); await fs.rm(bin, {recursive: true, force: true}); }
+});
+
 test('Contents has the pages that were written since the page was opened', async () => {
   const pages = await running({'项目/一': '<p>一</p>'});
   try {
@@ -768,6 +987,7 @@ document.addEventListener('keydown', event => { if (!event.target.isContentEdita
   } finally { await pages.close(); }
 });
 
+/** Whatever way a page is written, only what is typed changes in it. */
 test('nothing but what was typed changes, however the page is written', async () => {
   const written = {
     entities: '<p>a &amp; b&nbsp;&mdash; &lt;c&gt; 5 < 6</p>\n<p>HERE</p>\n<pre>\n  x\n   y</pre>',

@@ -44,14 +44,18 @@ const KEEPS = new Set('td th caption button object svg math'.split(' '));
 /** What ends an open one, up to what holds both. */
 const NEXT = { li: [['li'], ['ul', 'ol', 'menu']], dt: [['dt', 'dd'], ['dl']], dd: [['dt', 'dd'], ['dl']], option: [['option'], ['select']], optgroup: [['optgroup'], ['select']] };
 const PARTS = ['thead', 'tbody', 'tfoot'];
+/** What stands in a tag, up to its end: a quote begins something that may hold a `>` only after a `=`. */
+const INSIDE = /(?:[^>=]|=\s*(?:"[^"]*"|'[^']*'|(?![\s"'])))*/.source, TAG = RegExp(`^<${INSIDE}>`);
 /** A comment, or what a script, style or the like holds, in which nothing is a tag; or one tag, its slash and its name. */
-const TAGS = /<!--.*?-->|<(script|style|textarea|title)\b[^>]*>.*?<\/\1\s*>|<(\/?)(?=([a-zA-Z][^\s\/>]*))\3[^'">]*(?:(?:"[^"]*"|'[^']*')[^'">]*)*>/gis;
+const TAGS = RegExp(`<!--.*?-->|<(script|style|textarea|title)\\b${INSIDE}>.*?</\\1\\s*>|<(/?)(?=([a-z][^\\s/>]*))\\3${INSIDE}>`, 'gis');
+/** An attribute with the space before it, its name and its value. */
+const ATTRIBUTE = /[\s\/]*([^\s\/>][^\s=\/>]*)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s"'>][^\s>]*))?/g;
 const NAMED = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00A0', hellip: '…', mdash: '—', ndash: '–', middot: '·', ldquo: '“', rdquo: '”', lsquo: '‘', rsquo: '’', times: '×' };
 const decode = (text) => text.replace(/&(?:#x([0-9a-f]+)|#(\d+)|([a-z]+));/gi, (all, hex, number, name) => name ? NAMED[name] ?? all : quietly(() => String.fromCodePoint(hex ? parseInt(hex, 16) : +number), all));
 
 function attributes(tag) {
   const found = {};
-  for (const [, name, value] of tag.replace(/^<[^\s\/>]+/, '').matchAll(/([^\s=\/>"']+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s"'>]+))?/g))
+  for (const [, name, value] of tag.replace(/^<[^\s\/>]+/, '').matchAll(ATTRIBUTE))
     found[name.toLowerCase()] ??= decode((value ?? '').replace(/^(["'])(.*)\1$/s, '$2'));
   return found;
 }
@@ -68,7 +72,7 @@ function parse(source) {
     const name = (match[1] ?? match[3])?.toLowerCase();
     if (!name) continue;
     if (match[2]) { const at = open.findLastIndex((it) => it.name === name); if (at > 0) open.length = at; continue; }
-    const tag = match[1] ? match[0].match(/^<[^>]*>/)[0] : match[0];
+    const tag = match[1] ? match[0].match(TAG)[0] : match[0];
     if (BLOCKS.has(name)) upTo(['p'], [...KEEPS]);
     if (NEXT[name]) upTo(...NEXT[name]);
     const put = (element) => { open.at(-1).inside.push(element); return element; }, made = (name) => ({ name, at: match.index, tag: '', attributes: {}, inside: [], in: open.at(-1) });
@@ -84,10 +88,35 @@ function parse(source) {
     }
     const element = put({ name, at: match.index, tag, attributes: attributes(tag), inside: match[1] ? [match[0].slice(tag.length).replace(/<\/[^<]*$/, '')] : [], in: open.at(-1) });
     all.push(element);
-    if (!match[1] && !EMPTY.has(name) && !(tag.endsWith('/>') && open.concat(element).some((it) => it.name === 'svg' || it.name === 'math'))) open.push(element);
+    if (match[1] || EMPTY.has(name) || tag.endsWith('/>') && open.concat(element).some((it) => it.name === 'svg' || it.name === 'math')) continue;
+    // A script that is not ended yet, as when a page is written in several goes, is all that follows.
+    if (/^(script|style|textarea|title)$/.test(name)) { element.inside.push(source.slice(from)); return { root, all, texts }; }
+    open.push(element);
   }
   words(source.length);
   return { root, all, texts };
+}
+/** What is filled in only for the moment. All else that a person can pick, tick or fill in is kept. */
+const PASSING = ['search', 'password', 'file', 'button', 'submit', 'reset', 'image'];
+const keeps = (it) => it.name === 'input' ? !PASSING.includes(it.attributes.type?.toLowerCase()) : /^(select|textarea)$/.test(it.name);
+/**
+ * [source] with a number in each tag that is kept. A script may give it another place on the screen and other words around it, but the number stays with it: so what the person changes there is changed in the file, however the page is
+ * written. Of two with the same number, as when a line was copied, the second gets another.
+ */
+function numbered(source) {
+  const all = parse(source).all.filter((it) => keeps(it) && !within(it, (up) => /^(template|noscript|xmp)$/.test(up.name)));
+  const taken = new Set(), written = [];
+  let last = Math.max(0, ...all.map((it) => parseInt(it.attributes['data-notebook']) || 0)), from = 0;
+  for (const { at, tag, attributes: { 'data-notebook': number } } of all) {
+    if (number && !taken.has(number)) { taken.add(number); continue; }
+    const [name] = tag.match(/^<\w+/), its = tag.slice(name.length).match(ATTRIBUTE) ?? [], end = tag.slice(name.length + its.join('').length), old = its.findIndex((it) => /^[\s\/]*data-notebook(?![^\s=])/i.test(it));
+    // One with anything else in it a browser may read in another way.
+    if (name + its.join('') + end !== tag || !/^[\s\/]*>$/.test(end)) continue;
+    its.splice(old < 0 ? its.length : old, 1, ` data-notebook="${++last}"`);
+    written.push(source.slice(from, at), name, ...its, end);
+    from = at + tag.length;
+  }
+  return written.join('') + source.slice(from);
 }
 const within = (it, test) => { for (let up = it.in; up; up = up.in) if (test(up)) return up; };
 const below = (it) => it.inside.filter((one) => typeof one !== 'string').flatMap((one) => [one, ...below(one)]);
@@ -250,18 +279,28 @@ function flaws(directory, source, links = []) {
   if (!found.length && !/<(?!link\b)[a-z]/i.test(source)) found.push({ kind: 'text', line: 0, says: t('a page is written in HTML, like <h2>Title</h2><p>Words</p>', '内容要写成 HTML，比如 <h2>标题</h2><p>文字</p>') });
   // A page that breaks off within a tag shows it only when something comes after.
   if (!found.length && !/<(?:html|body)\b/i.test(source)) found.push(...problems(`<html><body>\n${source}\n</body></html>`).slice(0, 1).map((it) => ({ ...it, line: 0 })));
+  // A page may have its reasons for these, so each is said only once.
+  const scripts = [...source.matchAll(TAGS)].filter((it) => /^script$/i.test(it[1])), hint = (kind, where, says) => {
+    const [first] = scripts.map((it) => it.index + (where(it[0]) ?? NaN)).filter((at) => at >= 0);
+    if (first !== undefined) found.push({ kind, once: true, line: lineOf(source, first), says });
+  };
+  hint('program', (script) => /\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon)\b/.test(script) ? script.match(/\b(http|ws)s?:\/\/(localhost|127\.0\.0\.1)\b/i)?.index : undefined,
+    t('no program of its own is needed: what its controls hold is saved into the file by itself, and a click on a link to a script beside the page runs that; what it writes into the page is on the screen at once', '不用另起后台：控件的值会自动存进文件；链接到旁边的脚本，点了就运行，它改了页面文件，屏幕上马上就变'));
+  hint('drawn', (script) => { const { length } = script.match(TAG)[0], made = parse(script.slice(length)).all.find(keeps); return made ? length + made.at : script.match(/\.type\s*=\s*["'`](checkbox|radio|range|number|date|text)\b|\bcreateElement\(\s*["'`]select\b/)?.index; },
+    t('controls that a script draws are not saved; those that the user is to tick or fill in for good go into the HTML itself', '脚本画出来的控件存不住：要留住用户勾的、填的，就把控件直接写在 HTML 里'));
   return marked(source, found);
 }
 const report = (path, found, end) => found.map((it) => `${path}${it.line ? ':' + it.line : ''}  ${it.says}`).join('\n') + (end ? '\n' + end : '');
 
 // ---- the files ----
 
-const normal = (said) => said.replace(/^\uFEFF/, '').replaceAll('\r\n', '\n').trimEnd() + '\n';
+/** The lines end as a browser reads them. */
+const normal = (said) => said.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trimEnd() + '\n';
 /** What [bytes] say, also when a Windows shell wrote them in one of its own encodings. */
 const decodeBytes = (bytes) => normal(bytes[0] === 0xFF && bytes[1] === 0xFE ? new TextDecoder('utf-16le').decode(bytes)
   : quietly(() => new TextDecoder('utf-8', { fatal: true }).decode(bytes), null) ?? quietly(() => new TextDecoder('gb18030', { fatal: true }).decode(bytes), null) ?? bytes.toString('utf8'));
 /** What loads the bar, also by a path that leads elsewhere: the page gets the right line for it. */
-const LOADS = /<script\b[^<>]*\bsrc\s*=\s*(["'])(?:[^"'<>]*[/\\])?\.nav\.js\1[^<>]*>\s*<\/script>/gi;
+const LOADS = /<script\b[^<>]*\bsrc\s*=\s*(["'])(?:[^"'<>]*[/\\])?\.nav\.js\1[^<>]*>\s*<\/script>\n?/gi;
 const withoutBar = (bytes) => normal(decodeBytes(bytes).replace(LOADS, ''));
 const read = (file) => withoutBar(readFileSync(file));
 
@@ -279,9 +318,15 @@ function stateOf(file) {
 }
 /** Writes a page with the bar's line at its end, and says its state. When it was written stays, for nobody wrote it anew. */
 function write(file, words) {
-  const { atime, mtime } = statSync(file);
+  const { atimeMs, mtimeMs } = statSync(file);
   // With this mark every Windows program, old ones too, reads the Chinese in it.
-  return replace(file, '\uFEFF' + words + LINE + '\n', (next) => { utimesSync(next, atime, mtime); return stateOf(next); });
+  return replace(file, '\uFEFF' + words + LINE + '\n', (next) => { utimesSync(next, atimeMs / 1000, mtimeMs / 1000); return stateOf(next); });
+}
+/** What the page says, with the numbers it lacked when nobody has checked it since it was written; [again] when there were any. */
+function opened(file) {
+  const now = read(file), source = numbered(now), again = source !== now;
+  if (again) write(file, source);
+  return { source, again };
 }
 
 /** The pages by their paths, those thrown away among them; the folders that have a bar, the looks that lie there, and what else there is. */
@@ -308,7 +353,7 @@ function writeBars(root, { pages, bars }) {
   const nested = (folder, all) => [folder, ...[...group(all.filter((it) => it.includes('/')), (it) => it.split('/')[0])].map(([name, some]) => nested(name, some.map((it) => it.slice(name.length + 1)))), ...all.filter((it) => !it.includes('/'))];
   const host = setPort(root);
   const code = '\uFEFF' + readFileSync(join(HERE, 'nav.js'), 'utf8').replaceAll('{name}', () => basename(root).replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')).replaceAll('{port}', host.port).replaceAll('{key}', host.key).replaceAll('{zh}', zh)
-    .replaceAll('{formula}', () => FORMULA).replaceAll('{verbatim}', VERBATIM.join()).replaceAll('{others}', OTHERS.map((it) => `script[src*=${it} i]`).join())
+    .replaceAll('{formula}', () => FORMULA).replaceAll('{verbatim}', VERBATIM.join()).replaceAll('{runs}', Object.keys(RUNS).join('|')).replaceAll('{passing}', PASSING.map((it) => `[type=${it}]`).join()).replaceAll('{others}', OTHERS.map((it) => `script[src*=${it} i]`).join())
     .replaceAll('{pages}', Buffer.from(JSON.stringify(nested('', names))).toString('base64'));
   const folders = new Set([...pages.keys()].filter((it) => it.includes('/')).map((it) => posix.dirname(it)));
   for (const it of bars) if (it && !folders.has(it)) quietly(() => { unlinkSync(join(root, it, BAR)); tidy(root, join(root, it)); });
@@ -429,7 +474,7 @@ function takeStock(pages, was, states, time) {
       // Where one was gone, only the same one is known again.
       const { gone, to, ...before } = seen?.gone && seen.text !== text ? {} : seen ?? {}, { links, had } = before;
       now.set(place, { ...before, ...before.text === text ? { looks: templatesOf(parse(source)) } : { ...gist(dirname(file), source), known: before.known ?? { links, had } }, ...state, since: before.since ?? (was ? time : 0) });
-      if (decodeBytes(bytes) !== source + LINE + '\n') now.get(place).at = '';
+      if (decodeBytes(bytes) !== numbered(source) + LINE + '\n') now.get(place).at = '';
     });
     if (!now.has(place) && seen) now.set(place, { ...seen });
   }
@@ -556,7 +601,7 @@ function trace(root, others, was, now, time) {
 /** What is [known] of [place], where a link may have written it in other letters, small or capital. */
 const known = (all, place) => all.get(place) ?? [...all].find(([one]) => one.toLowerCase() === place.toLowerCase())?.[1];
 
-/** Has every link lead to where what it means is [now], and puts in the bar's line where it lacks, and that of the template [usual] where nothing says how the page looks. */
+/** Has every link lead to where what it means is [now], and puts in the bar's line and the numbers where they lack, and the line of the template [usual] where nothing says how the page looks. */
 function relink(root, pages, was, now, remember, usual, time) {
   const linked = new Set(), work = [];
   const there = (place) => { const it = now.get(place); return it ? !it.gone : !near(place) || existsSync(resolve(root, place)); };
@@ -592,7 +637,7 @@ function relink(root, pages, was, now, remember, usual, time) {
   if (work.some(([, it, next]) => next.size || !it.at)) remember();
   for (const [place, it, next] of work) try {
     if (next.size || !it.at) {
-      const file = pages.get(place), source = read(file), words = withLooks(rewrite(source, ({ link, address }) => link && next.get(address) || null), usual);
+      const file = pages.get(place), source = read(file), words = numbered(withLooks(rewrite(source, ({ link, address }) => link && next.get(address) || null), usual));
       if (hash(source) !== it.text) throw Error('Written meanwhile');
       const state = write(file, words);
       Object.assign(it, gist(dirname(file), words), state);
@@ -621,9 +666,9 @@ export function check(root, every = false, quiet = false) {
     // What was thrown away need not be right.
     if (inTrash(place)) { delete it.known; return; }
     const directory = dirname(pages.get(place)), source = read(pages.get(place)), found = it.known ? added(flaws(directory, source, it.known.links), it.known.had ?? []) : [];
-    if (!found.length) delete it.known;
+    if (found.every((one) => one.once)) delete it.known;
     const all = every ? byLine(flaws(directory, source)) : found;
-    if (all.length) says.push(report(place, all, t('Just fix this file.', '把这个文件改好就行。')));
+    if (all.length) says.push(report(place, all, all.every((one) => one.once) ? '' : t('Just fix this file.', '把这个文件改好就行。')));
   });
   remember();
   return says.join('\n');
@@ -796,7 +841,7 @@ function packed(directory, address) {
 const withPictures = (directory, text) => text.replace(/(\burl\(\s*(?:["']|&quot;)?|\sposter\s*=\s*["']?)([^"'()<>&]+)/gi, (all, start, address) => { const it = packed(directory, decode(address)); return it ? start + it : all; });
 /** The page to be read anywhere: without the bar, with the looks of its templates, its formulas drawn and the files it shows in it. What it only links to stays out, and where that lies on this computer is nobody's business. */
 function standalone(file) {
-  const directory = dirname(file), source = withPictures(directory, drawn(read(file)));
+  const directory = dirname(file), source = withPictures(directory, drawn(read(file).replace(TAGS, (all, raw, slash, name) => /^(input|select|textarea)$/i.test(raw ?? name) ? all.replace(/ data-notebook="\d+"/, '') : all)));
   return '\uFEFF' + rewrite(source, ({ it, link, address }) => {
     if (link) return isLocal(address) ? '#' : null;
     const css = it.name === 'link' && LOOK.test(relativePath(address)) && quietly(() => read(join(directory, relativePath(address))), '');
@@ -851,10 +896,29 @@ export function show(path, select = false) {
     : process.platform === 'darwin' ? ['open', ...select ? ['-R'] : [], path] : ['xdg-open', select ? dirname(path) : path];
   spawn(program, words, { env: { ...process.env, SHOW: (select ? '/select,' : '') + `"${path}"` }, stdio: 'ignore', detached: !windows, windowsHide: true }).on('error', () => {}).unref();
 }
-/** Opens what a link on a page names, seen from [root]; answers what the bar is to say. */
-function showLinked(root, address) {
-  const path = onThisComputer(root, address), there = path && statSync(path, { throwIfNoEntry: false });
+/** What runs a script, by the ending of its name. */
+const RUNS = { js: [NODE], mjs: [NODE], cjs: [NODE], ...process.platform === 'win32' ? { py: ['python'], ps1: ['powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File'], cmd: [], bat: [] } : { py: ['python3'], sh: ['bash'] } };
+const running = new Map();
+/**
+ * Runs the script [file], for a click on a link to it: `<a href="update.mjs">Update</a>` on the page it lies beside. What it writes into the file of a page is on the screen at once, and the bar says the last line of what it
+ * prints, or why it did not get to the end. One that runs already is not begun again.
+ */
+function run(file) {
+  if (!running.has(file)) running.set(file, new Promise((done) => {
+    const [program, ...words] = RUNS[extname(file).slice(1).toLowerCase()], name = basename(file), how = { cwd: dirname(file), windowsHide: true, encoding: 'buffer', maxBuffer: BODY };
+    const lines = (said) => decodeBytes(said).split('\n').map((it) => it.trim()).filter(Boolean);
+    const why = ({ code }, last) => code === 'ENOENT' ? t(`${program} was not found`, `没有找到 ${program}`) : last.findLast((it) => /^[\w.]*(Error|Exception)\b/.test(it)) || last.slice(-2).join(' ') || t(`it ended with ${code}`, `退出码 ${code}`);
+    const ended = (problem, said, wrong) => done((problem ? t(`${name} failed: `, `${name} 没有运行成功：`) + why(problem, lines(lines(wrong).length ? wrong : said)) : lines(said).at(-1) ?? t(`${name} is done`, `${name} 运行完了`)).slice(0, 300));
+    // Only cmd itself reads those without a program, and it takes one pair of quotes off. Nobody is there to answer what a script asks, or to press a key.
+    (program ? execFile(program, [...words, file], how, ended) : execFile(`"${file}"`, { ...how, shell: true }, ended)).stdin?.end();
+  }).finally(() => running.delete(file)));
+  return running.get(file);
+}
+/** Opens what a link on a page names, seen from [root], or [runs] it when it is a script that lies among the pages: there only the person puts one, or an agent. Answers what the bar is to say. */
+function showLinked(root, address, runs) {
+  const path = onThisComputer(root, address), there = path && statSync(path, { throwIfNoEntry: false }), place = path && relative(root, path).split(sep);
   if (!there) return t(`${path ?? address} is not there`, `${path ?? address} 不存在`);
+  if (runs && Object.hasOwn(RUNS, extname(path).slice(1).toLowerCase()) && fileIn(root, place.join('/')) && !place.some((it) => it.startsWith('.')) && !inTrash(place[0])) return run(path);
   const opens = !/\.app$/i.test(path) && (there.isDirectory() || harmless(path));
   show(path, !opens);
   return opens ? t(`Opened ${basename(path)}`, `已打开 ${basename(path)}`) : t(`${basename(path)} is selected in its folder`, `已在文件夹里选中 ${basename(path)}`);
@@ -872,14 +936,20 @@ async function moveTab(root, { to, mark }) {
   } catch { return t('Orca keeps this tab in its folder; open the page in a new tab', '这个标签页跳不过去，请新开一个标签页'); }
 }
 
+/** Which version runs here, in digits: a page that was opened with another one is loaded again, and has the bar that belongs to this. */
+let edition = '';
 /** How the page at [place] is now: when it was written, or where it is since it was moved. One still being written is as it was [at]. */
 function fileState(root, place, { at }) {
   const file = fileIn(root, place + '.html');
   if (!file) { const to = whereIs(root, place + '.html', true); return to?.endsWith('.html') && !outside(to) ? { to: to.slice(0, -5) } : {}; }
-  const now = `${statSync(file, { bigint: true }).mtimeNs / 1_000_000n}`;
-  // Without the bar it could not look again: that is put in when the one who wrote it is done.
-  const finished = () => readFileSync(file, 'utf8').includes(LINE) && existsSync(join(dirname(file), BAR));
-  return { at: at && now !== at && (Date.now() - now < 500 || !finished()) ? at : now };
+  const now = statSync(file, { bigint: true }).mtimeNs / 1_000_000n + edition;
+  if (at && now !== at) {
+    // Without the bar it could not look again: that is put in when the one who wrote it is done.
+    if (Date.now() - now < 500 || !readFileSync(file, 'utf8').includes(LINE) || !existsSync(join(dirname(file), BAR))) return { at };
+    // Loaded again, it has its numbers at once.
+    opened(file);
+  }
+  return { at: now };
 }
 /** Where a link on the page at [place] that says [address] leads now, when that is not where the browser would go. */
 function follow(root, place, address) {
@@ -895,7 +965,7 @@ async function handle(root, what, place, sent) {
   if (what === 'look') return fileState(root, place, JSON.parse(sent));
   if (what === 'go') return { says: await moveTab(root, JSON.parse(sent)) };
   if (what === 'follow') return follow(root, place, sent);
-  if (what === 'show') return { says: showLinked(root, sent) };
+  if (what === 'show' || what === 'run') return { says: await showLinked(root, sent, what === 'run') };
   if (what === 'find') return { found: findPaths(JSON.parse(sent)) };
   if (what === 'tidy') { check(root, false, true); return {}; }
   // One that is wrong stays as it is written.
@@ -903,8 +973,8 @@ async function handle(root, what, place, sent) {
   const file = fileIn(root, whereIs(root, place + '.html') ?? '');
   if (!file) return { says: GONE };
   if (what === 'copy') return { says: await toClipboard(copyOf(file)) };
-  const now = read(file);
-  if (what === 'open') return { source: now };
+  if (what === 'open') return opened(file);
+  const now = read(file), at = () => fileState(root, place, {}).at, was = at();
   if (what !== 'save') return { says: STALE };
   const { before, text } = JSON.parse(sent);
   if (typeof before !== 'string' || typeof text !== 'string' || !text.trim()) return { says: t('Nothing was received', '没有收到内容') };
@@ -912,7 +982,7 @@ async function handle(root, what, place, sent) {
   if (wrong.length) return { says: wrong[0].says };
   const merged = merge(before, normal(text), now);
   if (merged.text !== now) replace(file, '\uFEFF' + merged.text + LINE + '\n');
-  return { source: merged.text, lost: merged.lost };
+  return { source: merged.text, lost: merged.lost, was, at: at() };
 }
 
 const body = (request) => new Promise((done, fail) => {
@@ -957,6 +1027,7 @@ async function stop(root) {
 /** Listens until the computer is shut down, the program is gone, or another one takes its place. */
 export async function serve(root) {
   const mine = version();
+  edition = '.' + parseInt(mine.slice(0, 8), 16);
   let { port } = setPort(root);
   const server = http.createServer((request, reply) => { respond(root, server, request, reply).catch(() => { if (!reply.headersSent) reply.writeHead(500); reply.end(); }); });
   server.version = mine;

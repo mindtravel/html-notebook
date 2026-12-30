@@ -104,9 +104,62 @@
     parts.splice(0).forEach((it, at) => { if (drawn[at]) it.replaceWith(document.createRange().createContextualFragment(drawn[at])); });
   };
   draw();
-  copy.onclick = async () => { says.value = '…'; says.value = (await ask('copy')).says; };
+  // What the person picks, ticks and fills in goes into the file, as the words do; not what is only looked for, nor what nobody is to read. Each has a number there, by which it is found again wherever a script puts it.
+  const controls = {
+    all: [], kinds: 'select,textarea,input:not({passing})',
+    holds: (el) => /^(checkbox|radio)$/.test(el.type) ? el.checked : el.options ? [...el.options].map((it) => it.selected).join() : el.value,
+  };
+  /** [els] with their numbers. Where a script has made copies of one, none of them is it. */
+  const numbered = (els) => {
+    const many = new Map();
+    for (const { dataset: { notebook } } of document.querySelectorAll(controls.kinds)) many.set(notebook, many.has(notebook));
+    return els.map((el) => ({ el, number: many.get(el.dataset.notebook) === false ? el.dataset.notebook : undefined }));
+  };
+  // Going back, the browser would fill in what was there when the page was left. What is on the screen is the file.
+  for (const el of document.querySelectorAll(controls.kinds)) el.autocomplete = 'off';
+  // Whether there was no program when this page was loaded; how often the person has changed something, and as of which time it is in the file; how the file was when this page was loaded; how many scripts run, and what the last one said.
+  let keeper, late = false, keeping = Promise.resolve(), soon = 0, did = 0, done = 0, seen = {}, working = 0, result;
+  const changed = () => controls.all.some(({ el, was }) => controls.holds(el) !== was), waits = () => did !== done && changed();
+  /** Gets what writes them into the file as it is now. When that has got its numbers only now, or maybe while there was no program to ask, the page is loaded again to have them, too. */
+  const ready = async () => {
+    const { source, again, says: why } = await ask('open');
+    if (source === undefined) { late = true; throw why; }
+    if (again || late && controls.all.some((it) => !it.number)) { done = did; location.reload(); return new Promise(() => {}); }
+    return (await import(program + 'edit.js')).keep({ source, says, ask, controls, t });
+  };
+  const prepare = async () => { if (controls.all.length) keeper ??= await ready(); };
+  // As the page's own scripts have made it. The person may have been faster.
+  const made = () => {
+    const before = controls.all.map((it) => it.el);
+    controls.all.push(...numbered([...document.querySelectorAll(controls.kinds)].filter((el) => !before.includes(el))).map((it) => ({ ...it, was: controls.holds(it.el) })));
+    prepare().catch(() => {});
+  };
+  if (document.readyState === 'loading') addEventListener('DOMContentLoaded', made); else made();
+  /** Has it written, one time after another. What was not is tried again. */
+  const keep = () => keeping = keeping.then(async () => {
+    clearTimeout(soon);
+    const not = (why) => ({ problem: says.value = t('Not saved: ', '没有保存：') + why });
+    const now = did, { problem, was, at } = !changed() ? {} : await prepare().then(() => keeper()).catch(not);
+    done = problem ? -1 : now;
+    // This page has it already. What somebody else wrote it has not.
+    if (at && (seen.at ? seen.at === was : was < performance.timeOrigin)) seen = { at };
+  });
+  // Only after something the person did, but then all that it changed: a script may turn one into another.
+  for (const type of ['input', 'change', 'click', 'drop', 'pointerup', 'compositionend']) addEventListener(type, (event) => {
+    if (!event.isTrusted || event.isComposing) return;
+    const [el] = event.composedPath();
+    if (/^(i|ch|co)/.test(type)) {
+      did++;
+      // A script has put it there since.
+      if (el.matches?.(controls.kinds) && !controls.all.some((it) => it.el === el)) controls.all.push(...numbered([el]));
+    }
+    clearTimeout(soon);
+    soon = setTimeout(keep, type === 'input' ? 500 : 0);
+  }, true);
+  addEventListener('beforeunload', (event) => { if (waits()) { keep(); event.preventDefault(); } });
+  copy.onclick = async () => { says.value = '…'; await keep(); says.value = (await ask('copy')).says; };
   // One press at a time: the page is made ready for writing only once.
-  button.onclick = () => { button.disabled = true; reach(() => import(program + 'edit.js')).then((it) => it.edit({ button, says, ask, t }), () => { says.value = closed; }).finally(() => { button.disabled = false; }); };
+  button.onclick = () => { button.disabled = true; keep().then(() => reach(() => import(program + 'edit.js'))).then((it) => it.edit({ button, says, ask, controls, t }), () => { says.value = closed; }).finally(() => { button.disabled = false; }); };
   // What a link leads to may have been moved since this page was opened. The program knows where it is now: the browser waits for that, and then does with the link what it always does.
   // It would wait for ever for a program that hangs: one that has not answered since a second is not asked, nor one that was not there just now.
   let asked = 0, until = 0;
@@ -140,7 +193,7 @@
   });
 
   // A path that stands in the words leads to what it names, as long as that is there: the program knows, and where the path ends. The file stays as it is.
-  const paths = [], texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const paths = [], mentions = new Set(), texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   while (texts.nextNode()) if (!texts.currentNode.parentElement.closest('a,button,script,style,textarea,option,svg,[onclick]')) paths.push(...[...texts.currentNode.data.matchAll(/(?<![\w.:~\/\\])([a-z]:[\\\/]|~\/|\/[^\s\\\/]+\/)(?=[^\s\\\/])/gi)].map((it) => [texts.currentNode, it.index, texts.currentNode.data.slice(it.index, it.index + 400)]));
   const find = async () => {
     const { found } = paths.length ? await ask('find', JSON.stringify(paths.map(([, , words]) => words))) : {};
@@ -154,30 +207,42 @@
       path.replaceWith(link);
       link.append(path);
       link.href = address;
+      mentions.add(link);
       link.style.cssText = 'all: unset; cursor: pointer; text-decoration: underline; text-decoration-color: #e0982e; text-underline-offset: .2em;';
     }
   };
   find();
   // A link to a file or a folder of this computer. A browser would show it in the page's place, or not at all: the program opens it as a double
-  // click on it would. While the mouse is on the link the bar says where that is.
+  // click on it would, and runs a script that lies among the pages, unless only its path stands in the words. While the mouse is on the link the bar says what it does.
   const linked = (event) => {
-    const to = `${event.composedPath()[0].closest?.('a[href]:not([download])')?.href ?? ''}`.split('#')[0].replace(/^[a-z]:[\\/]/i, 'file:///$&');
-    return to.startsWith(root) ? !/\.html?(\?|$)/i.test(to) && to : to.startsWith('file:') && to;
+    const link = event.composedPath()[0].closest?.('a[href]:not([download])'), to = `${link?.href ?? ''}`.split('#')[0].replace(/^[a-z]:[\\/]/i, 'file:///$&'), inside = to.startsWith(root);
+    return { to: inside ? !/\.html?(\?|$)/i.test(to) && to.slice(root.length) : to.startsWith('file:') && to, runs: inside && !mentions.has(link) && /\.({runs})$/i.test(to) };
   };
   let said = '';
   for (const kind of ['mouseover', 'mouseout']) document.addEventListener(kind, (event) => {
-    const to = linked(event);
+    const { to, runs } = linked(event);
     if (!to) return;
-    const place = decodeURIComponent((to.startsWith(root) ? to.slice(root.length) : to.replace(/^file:\/\/(\/(?=[a-z]:))?/i, '')).replace(/%(?![0-9a-f]{2})/gi, '%25'));
-    if (kind === 'mouseover') { said = says.value; says.value = place; } else if (says.value === place) says.value = said;
+    const what = (runs ? t('Run ', '运行 ') : '') + decodeURIComponent(to.replace(/^file:\/\/(\/(?=[a-z]:))?/i, '').replace(/%(?![0-9a-f]{2})/gi, '%25'));
+    if (kind === 'mouseover') { said = says.value; says.value = what; } else if (says.value === what) says.value = said;
   });
   document.addEventListener('click', async (event) => {
-    const to = linked(event);
+    const { to, runs } = linked(event);
     if (!to || event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
+    // A page that clicks by itself would do so each time it is loaded.
+    if (navigator.userActivation?.isActive === false) return;
     says.value = '…';
-    says.value = (await ask('show', to.startsWith(root) ? to.slice(root.length) : to)).says;
-    if (says.value === closed) location.href = to;
+    // A script reads what was picked from the file, and takes its time.
+    await keep();
+    const slow = setTimeout(() => { says.value = t('Running…', '正在运行…'); }, 700);
+    working++;
+    const answer = await ask(runs ? 'run' : 'show', to);
+    working--;
+    clearTimeout(slow);
+    says.value = result = answer.says;
+    if (answer.says === closed) location.href = to.startsWith('file:') ? to : root + to;
+    // What it has just written counts as finished only after half a second.
+    else setTimeout(look, 500);
   });
 
   // Inside an app what is not a page would take the page's place, with no way back: it opens beside it.
@@ -186,25 +251,29 @@
     if (/^https?:/.test(to) && !(to.startsWith(root) && to.endsWith('.html'))) link.target = '_blank';
   }, true);
 
-  // What is on the screen is the file: written anew it is loaded again, moved it is followed. Not while the person is doing something with it.
-  const busy = () => button.className !== 'edit' || button.disabled || host.shadowRoot.querySelector(':popover-open') || !getSelection().isCollapsed
-    || document.activeElement?.matches('input, textarea, select, iframe, [contenteditable]') || [...document.querySelectorAll('audio, video')].some((it) => !it.paused);
-  let seen = {};
-  setInterval(async () => {
+  // What is on the screen is the file: written anew it is loaded again, moved it is followed. Not while the person is doing something with it; what is in the file already waits for nobody.
+  const writes = (el) => el?.matches('input, textarea, select, iframe, [contenteditable]') && !(controls.all.some((it) => it.el === el) && (/^(checkbox|radio)$/.test(el.type) || !document.hasFocus()));
+  const busy = () => button.className !== 'edit' || button.disabled || working || waits() || host.shadowRoot.querySelector(':popover-open') || !getSelection().isCollapsed
+    || writes(document.activeElement) || [...document.querySelectorAll('audio, video')].some((it) => !it.paused);
+  const look = async () => {
     if (document.hidden || asked || Date.now() < until) return;
     asked = Date.now();
     try {
-      const now = await fetch(question('look'), { method: 'POST', body: JSON.stringify(seen) }).then((it) => it.json());
+      const was = seen, now = await fetch(question('look'), { method: 'POST', body: JSON.stringify(seen) }).then((it) => it.json());
+      if (waits()) keep();
+      // Written from here meanwhile, it was looked at too early.
+      else if (was !== seen) return;
       // Written between being loaded and being looked at for the first time, it is another one already.
-      if (!seen.at) { if (now.at) { seen = now.at > performance.timeOrigin && now.at < Date.now() ? { ...now, at: 'loaded' } : now; draw(); find(); } }
+      else if (!seen.at) { if (now.at) { seen = now.at > performance.timeOrigin && now.at < Date.now() ? { ...now, at: 'loaded' } : now; draw(); find(); prepare().catch(() => {}); } }
       else if ((now.to || now.at && now.at !== seen.at) && !busy()) {
         until = Infinity;
-        if (!now.to) return location.reload();
+        if (!now.to) { if (says.value === result) history.replaceState(result, ''); return location.reload(); }
         location.href = address(now.to);
         if (held) setTimeout(() => lead(now.to + '.html'), 300);
       }
     } catch { until = Date.now() + 5_000; await again(); } finally { asked = 0; }
-  }, 1500);
+  };
+  setInterval(look, 1500);
   // It was loaded again with something left to say.
-  if (history.state) { says.value = history.state; history.replaceState(null, ''); }
+  if (typeof history.state === 'string') { says.value = history.state; history.replaceState(null, ''); }
 })({port}, '{key}', '{pages}');

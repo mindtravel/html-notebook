@@ -9,8 +9,10 @@ const FIELD = '[contenteditable=true]', PART = 'notebook-line';
 const UNSEEN = 'script,style,template,noscript,link,meta,title,[data-unseen]', THINGS = 'img,svg,picture,audio,video,canvas,iframe,object,math', CONTROLS = 'button,select,input,textarea';
 /** What is a line by itself, or holds some, also while nobody sees it. */
 const BLOCK = /^(address|article|aside|blockquote|d[dlt]|details|dialog|div|fieldset|fig(ure|caption)|footer|form|h[1-6r]|header|li|main|nav|[ou]l|p|pre|section|summary|table)$/;
+/** What stands in a tag, up to its end: a quote begins something that may hold a `>` only after a `=`. */
+const INSIDE = /(?:[^>=]|=\s*(?:"[^"]*"|'[^']*'|(?![\s"'])))*/.source;
 /** A comment; what a script, style or the like holds, with its tags; or one tag. */
-const TAGS = /<!--.*?-->|<(script|style|textarea|title|iframe|xmp|noembed|noframes)\b[^>]*>.*?<\/\1\s*>|<(\/?)(?=([a-zA-Z][^\s\/>]*))\3[^'">]*(?:(?:"[^"]*"|'[^']*')[^'">]*)*>/gis;
+const TAGS = RegExp(`<!--.*?-->|<(script|style|textarea|title|iframe|xmp|noembed|noframes)\\b${INSIDE}>.*?</\\1\\s*>|<(/?)(?=([a-z][^\\s/>]*))\\3${INSIDE}>`, 'gis');
 /** What nobody sees and nobody reads: on either side of the cursor it keeps it in the element it is in. */
 const HOLD = '\uFEFF', nothing = (part) => !part.textContent.replaceAll(HOLD, '');
 /** Stands for `&` in the tree, so that words stay as they were written, and begins a comment that stands for an end tag. */
@@ -74,13 +76,46 @@ function read(source) {
   }
   /** The tag of [node] in the file, unless the browser has made something else of it. */
   const tag = (node) => { const { text } = pieces[node.getAttribute('data-at')] ?? {}; return text?.match(/[^<\/\s>]+/)[0].toLowerCase() === node.localName.toLowerCase() ? text : undefined; };
-  return { tree, tag, raw: (node) => pieces[node.getAttribute('data-at')]?.raw, write: () => source.slice(0, from) + inner(tree) + source.slice(to),
+  return { tree, tag, raw: (node) => pieces[node.getAttribute('data-at')]?.raw, put: (node, how) => { const piece = pieces[node.getAttribute('data-at')]; piece.text = how(piece.text); }, write: () => source.slice(0, from) + inner(tree) + source.slice(to),
     html: source.slice(0, from) + (body ? '' : '<body>') + marked.replace(RegExp(`<!--${MARK}\\d+-->`, 'g'), '').replaceAll(MARK, '&') };
 }
 const words = (tree) => decode(tree.textContent).replace(/\s+/g, '');
 
+/** [tag] with its attribute [name] as [value] says: none at all for `null`, only its name for `true`. All else stays as it is written. */
+function attribute(tag, name, value) {
+  const now = value === null ? '' : name + (value === true ? '' : `="${value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')}"`);
+  let there = false;
+  const made = tag.replace(/(\s*)([^\s"'<>\/=]+)(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+))?/g, (all, space, its, at) => {
+    if (its.toLowerCase() !== name) return all;
+    const first = !there;
+    there = true;
+    // Without a space a slash would belong to the value before it.
+    return first && now ? space + now : tag[at + all.length] === '/' ? ' ' : '';
+  });
+  return there || !now ? made : made.replace(/\s*\/?>$/, (end) => ` ${now}${end}`);
+}
+const ticked = (el) => /^(checkbox|radio)$/.test(el.type);
+/** Takes over into [file], where [node] stands for it, what the control [el] on the screen holds. `false` where a script has given it something else to choose from. */
+function hold(file, node, el) {
+  if (el.localName === 'select') {
+    if (`${[...node.options].map((it) => decode(it.value))}` !== `${[...el.options].map((it) => it.value)}`) return false;
+    [...node.options].forEach((it, at) => { it.selected = el.options[at].selected; });
+    for (const it of node.options) file.put(it, (tag) => attribute(tag, 'selected', it.selected || null));
+  } else if (el.localName === 'textarea') {
+    // The browser drops a line break that comes first.
+    file.put(node, (all) => all.replace(/^(<textarea\b(?:"[^"]*"|'[^']*'|[^'">])*>\n?)[^]*(?=<\/textarea\s*>$)/i, (_, tag) => tag + (el.value[0] === '\n' && !tag.endsWith('\n') ? '\n' : '') + el.value.replaceAll('&', '&amp;').replaceAll('<', '&lt;')));
+    node.textContent = el.value;
+  } else if (ticked(el)) {
+    node.checked = el.checked;
+    // Of some only one can be picked.
+    const others = el.type === 'radio' && el.checked ? [...file.tree.querySelectorAll('[type=radio][checked]')].filter((it) => !it.checked && it.name === node.name && it.form === node.form) : [];
+    for (const it of [node, ...others]) file.put(it, (tag) => attribute(tag, 'checked', it.checked || null));
+  } else { node.value = el.value; file.put(node, (tag) => attribute(tag, 'value', el.value)); }
+  return true;
+}
+
 /** The page on the screen and its file side by side, every line of words a field. What the person types is taken over; where a script has put something, the file stays as it is. */
-function fields(doc, file) {
+function fields(doc, file, controls) {
   const twin = new Map(), live = new Map(), was = new Map(), foreign = new Set(), numbered = new Map();
   const style = (el) => doc.defaultView.getComputedStyle(el), place = (node) => [node.parentNode, node.previousSibling, node.nextSibling];
   for (const it of doc.querySelectorAll('[data-at]')) if (!numbered.has(it.dataset.at)) numbered.set(it.dataset.at, it);
@@ -189,7 +224,7 @@ function fields(doc, file) {
     // The break that held an empty line open shows nothing once there are words or a picture before it.
     if (node.localName === 'br') { const all = pieces(node.closest(FIELD) ?? node.parentElement), at = all.indexOf(node); if (at === all.length - 1 && all[at - 1]?.localName !== 'br' && all.some((it) => it.nodeType === 3 || it.localName !== 'br' && !small(it))) return []; }
     // One line more is made of the tags the file has, of which only one may keep the name. Of anything else that is new the words count.
-    const inside = [...node.childNodes].flatMap(take), own = file.tag(node)?.replace(/\sid\s*=\s*("[^"]*"|'[^']*'|[^\s"'>]+)/i, '').replace(/^(<input\b.*)\schecked\b(="[^"]*")?/i, '$1') ?? (node.localName === 'br' ? '<br>' : null);
+    const inside = [...node.childNodes].flatMap(take), tag = file.tag(node), own = tag ? ['id', 'data-notebook'].reduce((it, name) => attribute(it, name, null), ticked(node) ? attribute(tag, 'checked', node.checked || null) : tag) : node.localName === 'br' ? '<br>' : null;
     if (!own) return inside;
     const el = made.createElement(node.localName);
     el.dataset.made = own;
@@ -208,8 +243,12 @@ function fields(doc, file) {
   open();
   still(doc.body);
   for (const [it, kept] of was) kept.place = place(it);
+  const held = new Map([...live].filter(([, el]) => el.matches(controls.kinds)).map(([node, el]) => [el, { node, holds: controls.holds(el) }]));
   return {
-    take: () => sync(doc.body),
+    take() {
+      sync(doc.body);
+      for (const [el, was] of held) if (controls.holds(el) !== was.holds) { hold(file, was.node, el); was.holds = controls.holds(el); }
+    },
     /** Whether a line that is put into [el] gets into the file. */
     known: (el) => !foreign.has(el) && (twin.has(el) || Boolean(file.tag(el))),
     /** A script has put something there: nobody types in it any more. */
@@ -274,7 +313,7 @@ function steps(doc, other, changed) {
     later();
   };
   return {
-    begin, undo: () => go(back, forth), redo: () => go(forth, back),
+    begin, later, undo: () => go(back, forth), redo: () => go(forth, back),
     end() { if (!now?.own) end(); },
     /** Does something of ours as one step, and tells what it answers: `false` means that nothing was done. */
     act(how, kind) {
@@ -536,13 +575,13 @@ function lines(win, known) {
 }
 
 /** Makes [win], in which [file] is drawn, writable; [changed] is called when the person has typed, [refuse] when something is an agent's to do. Returns what takes it all over into the file. */
-function writable(win, file, changed, refuse) {
+function writable(win, file, controls, changed, refuse) {
   const doc = win.document, chosen = doc.getSelection();
   // First of all, so that whatever the page says counts: the browser breaks the lines of a field in its own way, and a table would be drawn otherwise.
   doc.head.insertAdjacentHTML('afterbegin', `<style>:where(${FIELD}){overflow-wrap:inherit;line-break:inherit}${PART}:not(#_){all:unset;display:block;-webkit-user-modify:read-write}${PART}:not(#_)[contenteditable=false]{display:inline}[contenteditable=false]{-webkit-user-modify:read-only!important}[data-still]{opacity:.35!important}[data-through]{pointer-events:none!important}
     ${FIELD}:focus{outline:1.5px solid #f0ad45!important;outline-offset:4px!important}${FIELD}:is(td,th):focus{outline-offset:-2px!important}:where(${FIELD}:focus),${PART}:not(#_):focus{border-radius:5px}
     ${FIELD},${FIELD} *{-webkit-user-select:text!important;user-select:text!important;cursor:text!important;caret-color:var(--caret,auto)!important}</style>`);
-  const page = fields(doc, file), step = steps(doc, page.other, changed), line = lines(win, page.known);
+  const page = fields(doc, file, controls), step = steps(doc, page.other, changed), line = lines(win, page.known);
   const cellOf = (node) => (node?.nodeType === 1 ? node : node?.parentElement)?.closest(FIELD);
   /** Whether what is picked, or the cursor, is in one line. */
   const inside = () => { const cell = cellOf(chosen.anchorNode); return cell && cell === cellOf(chosen.focusNode); };
@@ -560,6 +599,7 @@ function writable(win, file, changed, refuse) {
     if (picked && !event.isComposing) { line.cut(); line.settle(); }
   });
   on('input', () => step.end());
+  for (const type of ['input', 'change', 'click']) win.addEventListener(type, ({ target }) => { if (type === 'click' ? !cellOf(target) : target.matches?.(controls.kinds)) step.later(); }, true);
   on('compositionstart', () => { if (!chosen.isCollapsed && inside()) step.act(() => line.cut()); step.composes(true); });
   on('compositionend', () => step.composes(false));
   on('paste', (event) => { event.preventDefault(); if (inside()) step.act(() => line.paste(event.clipboardData.getData('text/plain'))); });
@@ -619,10 +659,37 @@ function writable(win, file, changed, refuse) {
   return () => { step.stop(); page.take(); };
 }
 
+/** What the bar says when the page was to be written: it was, or this is why not. */
+const told = ({ says, lost }) => says ? t('Not saved: ', '没有保存：') + says + t('. What you changed is still on the screen', '。你改的还在屏幕上')
+  : lost ? t('Saved. The same place was changed elsewhere too; yours was kept', '已保存。别处同时改了同一处，留下的是你改的') : t('Saved', '已保存');
+
+/**
+ * What the person picks, ticks and fills in while reading goes into the file as well: [mine] is how that was when the page was loaded, with a number for each control in it. Gives what puts there each of `controls.all` that holds
+ * something else than it did; that answers as the program does.
+ */
+export function keep({ source: mine, says, ask, controls: { all, kinds, holds }, t: say }) {
+  t = say;
+  const own = (file) => [...file.tree.querySelectorAll(kinds)], state = (file) => own(file).map(holds).join('\n');
+  return async () => {
+    const file = read(mine), whole = file.write() === mine, numbered = new Map(own(file).map((it) => [it.dataset.notebook, it]));
+    const changed = all.map((it) => ({ it, now: holds(it.el) })).filter(({ it, now }) => now !== it.was), kept = changed.filter(({ it: { el, number } }) => number && numbered.has(number) && hold(file, numbered.get(number), el));
+    // However the page is written: what is read from it then is what the screen holds.
+    const text = file.write(), right = whole && state(file) === state(read(text));
+    const answer = right && kept.length ? await ask('save', JSON.stringify({ before: mine, text })) : {}, lost = changed.filter((it) => !right || !kept.includes(it));
+    if (answer.source !== undefined) { mine = text; for (const { it, now } of kept) it.was = now; }
+    // What cannot be kept is said once. A script that draws them itself may keep what they hold in a control that nobody sees.
+    for (const { it, now } of lost) it.was = now;
+    says.value = !right ? told({ says: t('some HTML in this page is incomplete; have an agent fix it', '这个页面有一处没有写完整，请让 agent 改') })
+      : !answer.says && lost.length && kept.every(({ it }) => it.el.getClientRects().length) ? t('Not saved into the file: a script of the page has made this. To keep it, have your agent write it into the page', '没有存进文件：它是网页的脚本画出来的，要存就让 agent 写进页面里')
+      : told(answer);
+    return { ...answer, problem: answer.says };
+  };
+}
+
 let view = null;
 
 /** Turns writing on, and off again. [ask] asks the program for this page, [says] is what the bar says. */
-export async function edit({ button, says, ask, t: say }) {
+export async function edit({ button, says, ask, controls, t: say }) {
   t = say;
   if (view) return finish(button, says);
   const { source, says: problem } = await ask('open');
@@ -655,14 +722,14 @@ export async function edit({ button, says, ask, t: say }) {
         : { says: t('this cannot be written as HTML; undo the last change', '这样改写不成 HTML，请撤销上一步') };
       left--;
       view.failed = answer.source === undefined;
-      if (view.failed) { says.value = t('Not saved: ', '没有保存：') + answer.says + t('. What you wrote is still on the screen', '。你写的还在屏幕上'); return; }
+      if (view.failed) { says.value = told(answer); return; }
       mine = text;
       // Said for as long as the page is written in: what gave way was somebody's work.
       view.lost ||= answer.lost;
-      if (!left) says.value = view.lost ? t('Saved. The same words were changed elsewhere too; yours were kept', '已保存。别处同时改了同一处，留下的是你写的') : t('Saved', '已保存');
+      if (!left) says.value = told(view);
     });
   };
-  const take = writable(win, file, save, () => { says.value = t('This is for your agent: leave it a comment here', '这里用批注让 agent 改'); });
+  const take = writable(win, file, controls, save, () => { says.value = t('This is for your agent: leave it a comment here', '这里用批注让 agent 改'); });
   const leave = (event) => { save(); if (left) event.preventDefault(); }, escaped = (event) => { if (event.key === 'Escape') finish(button, says); };
   view = { frame, save, saved: () => saving, close() { frame.remove(); page.style.scrollbarWidth = bar.style.paddingRight = ''; removeEventListener('beforeunload', leave); removeEventListener('blur', save); removeEventListener('keydown', escaped, true); } };
   // The words of the last second are not kept yet.
