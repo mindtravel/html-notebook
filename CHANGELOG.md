@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 (2026-12-30)
 
 - What you tick, pick or fill in on a page is saved into its file, and nothing else in the file changes: boxes to tick, choices, menus, text fields, sliders. An agent finds it when it reads the page, and no page needs a program of its own to keep it. Each control gets a number in the file, `data-notebook="3"`, so that the right one is found however the scripts of the page move things around; a copy for others has none. Search and password fields are left out. What a script has only drawn cannot be saved, and the bar says so.
 - A click on a link to a script in the notebook runs it: JavaScript, Python and shell scripts, on Windows PowerShell and batch files. What it writes into the page is on the screen at once, and the bar says the last line of what it prints, or why it failed. While the mouse is on the link, the bar says what it will run. Scripts elsewhere are still only selected in their folder.
