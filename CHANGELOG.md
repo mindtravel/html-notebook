@@ -12,6 +12,7 @@
 - The skill is shorter. An agent without hooks is no longer asked by it to run the check itself.
 - An agent whose page keeps something in the browser (`localStorage`) is told, once, that what the controls hold is saved into the file by itself.
 - Fixed: with Node 20, installing it or starting its program could end midway without a word.
+- Fixed: what you ticked on a page that had only just opened could be undone in its file by the next thing you ticked, while the bar said that it was saved.
 
 ## 0.6.1 (2026-12-31)
 

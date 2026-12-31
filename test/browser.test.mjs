@@ -784,6 +784,26 @@ document.getElementById('all').onclick = () => t.querySelectorAll('[type=checkbo
   } finally { await pages.close(); }
 });
 
+test('whoever clicks before the program has answered loses nothing', async () => {
+  const text = on => `<p>${['a', 'b', 'c'].map(it => `<label><input type="checkbox"${on.includes(it) ? ' checked' : ''}> ${it}</label>`).join(' ')}</p><button onclick="document.querySelectorAll('[type=checkbox]').forEach(it => { it.checked = true; })">All</button>`;
+  const pages = await running({'一': text('')});
+  try {
+    const page = await browser.newPage();
+    // Who asks first how the file is hears it last.
+    let answer, asked = 0;
+    await page.route(/do=open/, async it => { const response = await it.fetch(); if (!asked++) await new Promise(done => { answer = done; }); await it.fulfill({response}); });
+    await page.goto(pages.address('一'));
+    await page.getByRole('button', {name: 'All'}).click();
+    await page.waitForTimeout(400);
+    answer();
+    await page.waitForTimeout(400);
+    await until(async () => await pages.says('一') === text('abc'));
+    await page.getByLabel('b').click();
+    await until(async () => await pages.says('一') === text('ac'));
+    await page.close();
+  } finally { await pages.close(); }
+});
+
 test('a page whose controls have no numbers yet is loaded once more to get them', async () => {
   const pages = await running({'一': '<p>一</p>'}), drawn = '<ul id="u"></ul><script>u.innerHTML = \'<li><input type="checkbox"> drawn</li>\';</script>';
   try {

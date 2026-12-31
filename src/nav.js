@@ -191,7 +191,8 @@
     if (again || late && controls.all.some((it) => !it.number)) { done = did; location.reload(); return new Promise(() => {}); }
     return (await import(programAt(port, 'edit.js'))).keep({ source, says, ask, controls, t });
   };
-  const prepare = async () => { if (controls.all.length) keeper ??= await ready(); };
+  // Whoever asks before there is an answer, as when the person clicks at once, gets the same one: a second one would go by how the file was before the first has written.
+  const prepare = async () => controls.all.length && (keeper ??= ready().catch((why) => { keeper = undefined; throw why; }));
   // As the page's own scripts have made it. The person may have been faster.
   const made = () => {
     const before = controls.all.map((it) => it.el);
@@ -203,7 +204,7 @@
   const keep = () => keeping = keeping.then(async () => {
     clearTimeout(soon);
     const not = (why) => ({ problem: says.value = t('Not saved: ', '没有保存：') + why });
-    const now = did, { problem, was, at } = !changed() ? {} : await prepare().then(() => keeper()).catch(not);
+    const now = did, { problem, was, at } = !changed() ? {} : await prepare().then((write) => write()).catch(not);
     done = problem ? -1 : now;
     // This page has it already. What somebody else wrote it has not.
     if (at && (seen.at ? seen.at === was : was < performance.timeOrigin)) seen = { at };
