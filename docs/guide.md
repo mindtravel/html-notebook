@@ -4,6 +4,8 @@
 
 It is installed in the language of your computer. To choose, install with `install en` or `install zh`; run it again to change.
 
+The pages lie in `~/packup`. To have them elsewhere, install with `install ~/Documents/Pages`.
+
 In Codex, run `/hooks` once after installing and trust the two new hooks. Codex asks this of every hook.
 
 ## What the agent is told

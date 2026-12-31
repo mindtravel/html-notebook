@@ -9,7 +9,8 @@ src/check.mjs      a check of all pages: faults.mjs says what is wrong with one,
 src/hooks.mjs      what an agent is told and when; agents.mjs has all that differs between agents,
                    history.mjs the snapshots
 src/server.mjs     runs in the background; browser.mjs does there what a page asks for
-src/pages.mjs      the files: whatever writes a page does it by `change` in here
+src/pages.mjs      the files: whatever writes a page does it by `change` in here; place.mjs says
+                   where they lie
 src/html.mjs       how HTML is read, for the program and the browser alike
 src/nav.js         the bar at the top of every page
 src/edit.js        writing in a page

@@ -1,4 +1,4 @@
-// DSH shows a page without letting it reach the program, so its bar would do nothing there. A page of Packup is shown from the program instead; every other file stays with DSH.
+// DSH shows a page without letting it reach the program, so its bar would do nothing there. A page of Packup is shown from the program instead; every other one is given back to DSH.
 window.__ModuleLoader__.load({ id: 'mindtravel-packup', factory(require) {
   const { createElement, useEffect, useState } = require('react');
 
@@ -12,7 +12,7 @@ window.__ModuleLoader__.load({ id: 'mindtravel-packup', factory(require) {
     if (!bar.ok) bar = await read('.nav.js');
     const [, port, key] = (bar.ok && new TextDecoder().decode(bar.value.data).match(/\((\d+), '(\w+)', '[^']*'\);\s*$/)) || [];
     if (!port) return null;
-    const page = `http://127.0.0.1:${port}/${key}/packup/${path.slice(path.indexOf('packup') + 1).map(encodeURIComponent).join('/')}`;
+    const page = `http://127.0.0.1:${port}/${[key, ...path].filter(Boolean).map(encodeURIComponent).join('/')}`;
     return (await fetch(page, { signal })).ok ? page : null;
   }
 
@@ -25,14 +25,18 @@ window.__ModuleLoader__.load({ id: 'mindtravel-packup', factory(require) {
           const gone = new AbortController(), place = parts(tab.contentId);
           find(ctx, place, gone.signal).catch(() => null).then((it) => {
             if (gone.signal.aborted) return;
-            if (it) setSrc(it); else ctx.sidebarRight.openResourceIn(place[0], tab.contentId, { kind: 'text', replaceTab: tab.id });
+            if (it) return setSrc(it);
+            // To whatever would have shown it, had nobody asked here. Where that is open already, it is only brought to the front, and this one is left over.
+            const { kind } = ctx.sidebarRightTabs.candidates(tab.contentId).find((other) => other.kind !== 'packup');
+            ctx.sidebarRight.openResourceIn(place[0], tab.contentId, { kind, params: tab.navigation.params, replaceTab: tab.id });
+            tab.actions.close();
           });
           return () => gone.abort();
         }, [tab.contentId]);
         return src ? createElement('iframe', { src, title: tab.title, sandbox: 'allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-downloads', allow: 'autoplay; fullscreen', style: { flex: 'auto', width: '100%', height: '100%', border: 0, background: '#fff', colorScheme: 'light' } }) : null;
       }
       ctx.effect(() => ctx.sidebarRightTabs.register({
-        id: 'packup', kind: 'packup', patterns: ['dsh-resource://file/session/**/packup/**/*.html'],
+        id: 'packup', kind: 'packup', patterns: ['dsh-resource://file/session/**/*.html'],
         title: (address) => parts(address).pop().replace(/\.html$/i, ''),
       }), 'packup: pages');
       ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({ name: 'sidebar.right.pane.tab', key: 'packup' }, Page));

@@ -4,6 +4,8 @@
 
 安装时跟随电脑的语言。想自己选，用 `install zh` 装中文版，用 `install en` 装英文版；以后再运行一次就能换。
 
+网页放在 `~/packup`。想放在别处，用 `install ~/Documents/网页` 安装。
+
 用 Codex 的话，装好后在里面运行一次 `/hooks`，信任新加的两个钩子。Codex 对所有钩子都这样要求。
 
 ## agent 会收到什么

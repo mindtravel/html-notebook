@@ -8,13 +8,14 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { apply } from '../dsh/index.js';
+import { NAME } from './running.mjs';
 
 process.env.PACKUP_LANG = 'en';
 const from = new URL('../src/', import.meta.url);
 let ports = 24200 + process.pid % 4000;
 
 function library(t) {
-  const root = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'packup dsh ')), 'packup');
+  const root = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'packup dsh ')), NAME);
   fs.cpSync(from, path.join(root, '.program'), { recursive: true });
   const port = ports++;
   fs.writeFileSync(path.join(root, '.program/server.json'), JSON.stringify({ port, key: 'k', language: 'en' }));
@@ -122,7 +123,7 @@ function newHome(t, ...others) {
   Object.assign(process.env, { HOME: home, USERPROFILE: home });
   t.after(async () => {
     Object.assign(process.env, was);
-    if (fs.existsSync(file('packup/.program/packup.mjs'))) execFileSync(process.execPath, [file('packup/.program/packup.mjs'), 'stop']);
+    for (const it of ['packup', 'html-notebook', NAME]) if (fs.existsSync(file(it + '/.program/packup.mjs'))) execFileSync(process.execPath, [file(it + '/.program/packup.mjs'), 'stop']);
     await fs.promises.rm(home, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   });
   const read = (name) => fs.readFileSync(file(name), 'utf8'), put = (name, says) => { fs.mkdirSync(path.dirname(file(name)), { recursive: true }); fs.writeFileSync(file(name), says); };
@@ -162,16 +163,34 @@ test('added on its own, it puts Packup here for DSH alone, keeps it up to date, 
   assert.ok(!fs.existsSync(it.file('packup/.program')) && it.read('packup/读书/书单.html'));
 });
 
-test('what was HTML Notebook is brought over, and the person is told what is left to do in DSH', async (t) => {
+test('what was HTML Notebook becomes Packup where it is, and the person is told so once', async (t) => {
   const it = newHome(t);
   it.put('html-notebook/.program/notebook.mjs', '');
   it.put('html-notebook/.program/server.json', JSON.stringify({ port: ports++, key: 'k', language: 'en' }));
   it.put('html-notebook/读书/书单.html', '<p>book list</p>\n');
   const [said, folders, ...more] = await it.start();
-  assert.match(said, /^HTML Notebook is called Packup now, .* If DSH has the plugin html-notebook, remove it there, .*\nPlease tell the user\.$/);
-  assert.match(folders, /Their folders now:\n读书$/);
+  assert.match(said, /^HTML Notebook is called Packup now\. .*\nPlease tell the user\.$/);
+  assert.match(folders, /^The user's pages are in ~\/html-notebook\/, .* Their folders now:\n读书$/);
   assert.deepEqual(more, []);
-  assert.deepEqual(await it.start(), [folders], 'once');
+  assert.deepEqual(await it.start(), [folders]);
+  assert.ok(!fs.existsSync(it.file('packup')));
+  // Whoever had taken that off already, and kept the pages, does not get it back.
+  fs.rmSync(it.file('html-notebook/.program'), { recursive: true });
+  fs.unlinkSync(it.file('.packup'));
+  assert.deepEqual(await it.start(), []);
+  assert.ok(!fs.existsSync(it.file('html-notebook/.program')));
+});
+
+test('it goes where the pages are to lie, and says so when that cannot be', async (t) => {
+  const it = newHome(t), mine = it.file(NAME);
+  it.put('.packup', mine + '\n');
+  it.put(NAME + '/.program/server.json', JSON.stringify({ port: ports++, key: 'k', language: 'en' }));
+  assert.deepEqual(await it.start(), []);
+  assert.ok(fs.existsSync(it.file(NAME + '/Welcome.html')) && !fs.existsSync(it.file('packup')));
+  it.put('.packup', it.file('work'));
+  it.put('work/mine.txt', '');
+  assert.match((await it.start()).join(), /^Packup [\d.]+ could not be installed: There are other things in .*work\. Name a folder [^\n]*\nPlease tell the user\./);
+  assert.deepEqual(fs.readdirSync(it.file('work')), ['mine.txt']);
 });
 
 test('where something it needs is missing, each conversation is told, and it is tried again', async (t) => {
@@ -197,9 +216,9 @@ test('is taken by every DSH from the oldest it works in, later ones too', () => 
 });
 
 for (const [dsh, named] of [['0.3', (file) => file], ['0.4', (file) => file.path]]) test(`its own pages are shown from the program, and by DSH ${dsh} itself where there is none`, async (t) => {
-  const it = library(t), places = [], given = [], tabs = [];
+  const it = library(t), places = [], given = [], tabs = [], closed = [];
   // In a project called as the folder of all pages is.
-  it.put('packup/书单', '<p>book list</p>\n');
+  it.put(NAME + '/书单', '<p>book list</p>\n');
   execFileSync(process.execPath, [it.file('.program/packup.mjs'), 'start']);
   for (let i = 0; i < 100 && !await fetch(`http://127.0.0.1:${it.port}/edit.js`).catch(() => null); i++) await new Promise((done) => setTimeout(done, 30));
 
@@ -208,25 +227,26 @@ for (const [dsh, named] of [['0.3', (file) => file], ['0.4', (file) => file.path
   vm.runInNewContext(fs.readFileSync(new URL('../dsh/client.js', import.meta.url), 'utf8'), { window: { __ModuleLoader__: { load: ({ factory }) => { made = factory(() => react); } } }, fetch, AbortController, TextDecoder });
   let Page;
   made.apply({
-    effect: (run) => run(), sidebarRightTabs: { register: (type) => tabs.push(type) }, slots: { inject: (name, run) => run(), register: (at, body) => { Page = body; } },
+    effect: (run) => run(), sidebarRightTabs: { register: (type) => tabs.push(type), candidates: () => [...tabs, { id: 'more/html', kind: 'html' }, { id: 'text', kind: 'text' }] }, slots: { inject: (name, run) => run(), register: (at, body) => { Page = body; } },
     sidebarRight: { openResourceIn: (...how) => given.push(how) },
     remote: { workspaceFiles: { readBytes: async (session, file, { baseFile }) => { try { return { ok: true, value: { data: fs.readFileSync(path.join(path.dirname(baseFile), named(file))) } }; } catch { return { ok: false }; } } } },
   });
   const address = (file) => 'dsh-resource://file/session/s1/' + file.replaceAll('\\', '/').split('/').map(encodeURIComponent).join('/');
-  const show = (file) => Page({ useTabInfo: () => ({ tab: { id: 't1', contentId: address(file) } }) });
+  const show = (file) => Page({ useTabInfo: () => ({ tab: { id: 't1', contentId: address(file), navigation: { params: { line: 3 } }, actions: { close: () => closed.push(file) } } }) });
   const until = async (test) => { for (let i = 0; i < 200 && !test(); i++) await new Promise((done) => setTimeout(done, 20)); };
-  assert.equal(tabs[0].title(address(it.file('packup/书单.html'))), '书单');
-  show(it.file('packup/书单.html'));
+  assert.equal(tabs[0].title(address(it.file(NAME + '/书单.html'))), '书单');
+  show(it.file(NAME + '/书单.html'));
   await until(() => places.length);
-  const reply = await fetch(show(it.file('packup/书单.html')).src);
+  const reply = await fetch(show(it.file(NAME + '/书单.html')).src);
   assert.match(await reply.text(), /book list/);
   // A browser asks this before it lets DSH see that there is an answer.
   assert.equal(reply.headers.get('access-control-allow-origin'), '*');
   assert.equal(given.length, 0);
-  // A folder that only has the name, and one of which the program does not run while that of other pages listens there.
-  const others = ['/elsewhere/packup/a.html', path.join(path.dirname(it.root), 'other/packup/a.html')];
+  // One that lies anywhere, and one of which the program does not run while that of other pages listens there.
+  const others = ['/elsewhere/a.html', path.join(path.dirname(it.root), 'other', NAME, 'a.html')];
   fs.mkdirSync(path.dirname(others[1]), { recursive: true });
   fs.writeFileSync(path.join(path.dirname(others[1]), '.nav.js'), `})(${it.port}, 'other', '');\n`);
   for (const file of others) { show(file); await until(() => given.some(([, at]) => at === address(file))); }
-  assert.equal(JSON.stringify(given), JSON.stringify(others.map((file) => ['s1', address(file), { kind: 'text', replaceTab: 't1' }])));
+  assert.equal(JSON.stringify(given), JSON.stringify(others.map((file) => ['s1', address(file), { kind: 'html', params: { line: 3 }, replaceTab: 't1' }])));
+  assert.deepEqual(closed, others, 'where it is open already');
 });

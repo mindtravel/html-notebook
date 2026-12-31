@@ -1,8 +1,8 @@
 // What every part of the program needs: where it lies, the language it speaks, what it keeps for itself, and a few small things.
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
-import { userInfo } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { homedir } from 'node:os';
+import { basename, dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /** The folder this program lies in, `.program` in that of the pages. */
@@ -49,6 +49,15 @@ export function writeConfig(root, next) {
   replace(join(root, PROGRAM, 'server.json'), JSON.stringify(next));
   return next;
 }
+/** Where [root] is, as short as a shell takes it: what has to stand in quotes cannot begin with `~`. */
+export function shortPath(root) {
+  const way = relative(homedir(), root).replaceAll(sep, '/');
+  return /^(?!\.\.)[\p{L}\p{N}_./-]+$/u.test(way) ? '~/' + way : root.replaceAll(sep, '/');
+}
+/** What the folder [root] is called in the address of a page: its name, and what is before that from the first one on that is the same, so that these names lead to it wherever they stand first. */
+export const called = (root) => { const names = root.split(sep); return names.slice(names.indexOf(names.at(-1))); };
+/** How many of the [names] in an address lead to the folder that is [called] so; the page's own come after these. The bar has this same function: it is written into it. */
+export const leading = (names, called) => { const at = names.findIndex((_, at) => called.every((it, more) => it === names[at + more])); return at < 0 ? 0 : at + called.length; };
 const PORT = 8918;
 /** The address of the program in the background, or of [path] there, with what it is [asked]. The bar has this same function: it is written into it. */
 export const programAt = (port, path = '', asked = '') => `http://127.0.0.1:${port}/${path}${asked && '?' + new URLSearchParams(asked)}`;
@@ -57,7 +66,6 @@ export function setPort(root, to) {
   if (now.key && now.port === port) return now;
   return writeConfig(root, { ...now, port, key: now.key ?? randomBytes(32).toString('hex') });
 }
-export const atHome = (root) => dirname(realpathSync(root)) === realpathSync(userInfo().homedir);
 /** An app such as DeepSeek Harness runs this as itself: started again, it would open its window. */
 export const NODE = process.versions.electron ? 'node' : process.execPath;
 /** What runs a script, by the ending of its name. */

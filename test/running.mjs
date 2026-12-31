@@ -8,9 +8,14 @@ import {pathToFileURL} from 'node:url';
 
 const from = new URL('../src/', import.meta.url);
 
+/** What the folder of all pages is called here: as somebody may call it who does not take ours. */
+export const NAME = '我的 pages & 笔记';
+/** Where the program that listens at [port] shows [file] to an app: by its whole path, as our plugin asks for it in DSH. */
+export const shown = (port, key, file) => `http://127.0.0.1:${port}/${[key, ...file.split(path.sep)].filter(Boolean).map(encodeURIComponent).join('/')}`;
+
 /** A folder of pages with the program beside them running, as it does in the background. */
 export async function running(pages, env = {}) {
-  const place = await fs.mkdtemp(path.join(os.tmpdir(), '页面 ')), root = path.join(place, 'packup'), program = path.join(root, '.program');
+  const place = await fs.mkdtemp(path.join(os.tmpdir(), '页面 ')), root = path.join(place, NAME), program = path.join(root, '.program');
   const free = http.createServer();
   await new Promise(done => free.listen(0, '127.0.0.1', done));
   const {port} = free.address();
@@ -31,7 +36,7 @@ export async function running(pages, env = {}) {
   const check = () => execFileSync(process.execPath, [path.join(program, 'packup.mjs')]);
   check();
   return {
-    check, root, port, serve, file, put, address: name => pathToFileURL(file(name)).href, says: async name => (await fs.readFile(file(name), 'utf8')).replace('\uFEFF', '').replace('\n<script src=".nav.js"></script>\n', '').replace(/ data-packup="\d+"/g, ''),
+    check, root, port, serve, file, put, address: name => pathToFileURL(file(name)).href, shown: name => shown(port, 'k1', file(name)), says: async name => (await fs.readFile(file(name), 'utf8')).replace('\uFEFF', '').replace('\n<script src=".nav.js"></script>\n', '').replace(/ data-packup="\d+"/g, ''),
     stop: () => new Promise(done => { if (server.exitCode ?? server.signalCode) done(); else { server.once('exit', done); server.kill(); } }), async close() { await this.stop(); await fs.rm(place, {recursive: true, force: true}); },
   };
 }

@@ -14,13 +14,14 @@ import { merge } from '../src/changes.mjs';
 import { check } from '../src/check.mjs';
 import { parse } from '../src/html.mjs';
 import { change } from '../src/pages.mjs';
+import { NAME } from './running.mjs';
 
 process.env.PACKUP_LANG = 'en';
 const from = fileURLToPath(new URL('../src/', import.meta.url));
 // Not one a system hands out by itself, from 32768 on: any connection may have it. Nor one of the other two files that run at the same time.
 let ports = 20000 + process.pid % 4000;
 function library(t) {
-  const root = path.join(fs.mkdtempSync(path.join(os.tmpdir(), '页面 ')), 'packup');
+  const root = path.join(fs.mkdtempSync(path.join(os.tmpdir(), '页面 ')), NAME);
   // Neither cpSync nor rmSync: on Windows, those of some versions of Node go astray in a folder of this name.
   for (const name of fs.readdirSync(from, { recursive: true })) if (path.extname(name)) { fs.mkdirSync(path.dirname(path.join(root, '.program', name)), { recursive: true }); fs.copyFileSync(path.join(from, name), path.join(root, '.program', name)); }
   const file = (name) => path.join(root, name), port = ports++;
@@ -34,7 +35,7 @@ function library(t) {
     put(name, says) { fs.mkdirSync(path.dirname(file(name)), { recursive: true }); fs.writeFileSync(file(name + '.html'), says); },
     move(name, to) { fs.mkdirSync(path.dirname(file(to)), { recursive: true }); fs.renameSync(file(name + '.html'), file(to + '.html')); },
     says: (name) => fs.readFileSync(file(name + '.html'), 'utf8').replace('\uFEFF', '').replace('<script src=".nav.js"></script>\n', ''),
-    hook(agent, event, id = 'a', input = 'cat > ~/packup/x.html') { const said = run(['hook', agent], JSON.stringify({ hook_event_name: event, conversationId: id, tool_input: input })); return said && JSON.parse(said); },
+    hook(agent, event, id = 'a', input = `cat > ~/${NAME}/x.html`) { const said = run(['hook', agent], JSON.stringify({ hook_event_name: event, conversationId: id, tool_input: input })); return said && JSON.parse(said); },
     git: (...words) => execFileSync('git', ['-C', root, '-c', 'core.autocrlf=false', '-c', 'user.name=a', '-c', 'user.email=a@localhost', ...words], { encoding: 'utf8' }),
     keep() { this.git('add', '-A'); this.git('commit', '-qm', '快照'); },
   };
@@ -730,13 +731,15 @@ test('the program in the background shows the pages, and writes and copies them 
   const get = (at, host = '127.0.0.1') => new Promise((done, fail) => http.get({ host: '127.0.0.1', port: it.port, path: encodeURI(at), headers: { Host: `${host}:${it.port}` } }, (reply) => { reply.resume(); done(reply.statusCode); }).on('error', fail));
   assert.equal(await get('/edit.js'), 200);
   assert.equal(await get('/edit.js', 'example.com'), 403);
-  for (const hidden of ['/packup/工作/周报.html', '/.program/server.json', '/server.json', '/packup.mjs', '/x/packup/工作/周报.html']) assert.equal(await get(hidden), 404, hidden);
-  // An app that opens no files gets them with the key, and what is hidden not even so.
-  const own = `/${JSON.parse(fs.readFileSync(it.file('.program/server.json'), 'utf8')).key}/packup/`;
+  for (const hidden of [`/${NAME}/工作/周报.html`, '/.program/server.json', '/server.json', '/packup.mjs', `/x/${NAME}/工作/周报.html`]) assert.equal(await get(hidden), 404, hidden);
+  // An app that opens no files gets them with the key, and what is hidden not even so. It asks by the whole path, or from the folder of all pages on, as the plugin of DSH did until 0.7.0.
   for (const name of ['工作/.默认.css', '.program/.x.css']) fs.writeFileSync(it.file(name), '');
-  for (const shown of ['工作/周报.html', '工作/图.png', '工作/.nav.js', '工作/.默认.css']) assert.equal(await get(own + shown), 200, shown);
-  assert.equal(await get(own + '工作/周报.html', 'example.com'), 403);
-  for (const hidden of ['.program/server.json', '.program\\server.json', '.program/.nav.js', '.program/.x.css', '../x.html', '工作', '%', '.open.html']) assert.equal(await get(own + hidden), 404, hidden);
+  for (const folder of [[NAME], it.root.split(path.sep).filter(Boolean)]) {
+    const own = ['', JSON.parse(fs.readFileSync(it.file('.program/server.json'), 'utf8')).key, ...folder, ''].join('/');
+    for (const shown of ['工作/周报.html', '工作/图.png', '工作/.nav.js', '工作/.默认.css']) assert.equal(await get(own + shown), 200, own + shown);
+    assert.equal(await get(own + '工作/周报.html', 'example.com'), 403);
+    for (const hidden of ['.program/server.json', '.program\\server.json', '.program/.nav.js', '.program/.x.css', '../x.html', '工作', '%', '.open.html']) assert.equal(await get(own + hidden), 404, own + hidden);
+  }
   assert.equal(fs.readFileSync(it.file('.open.html'), 'utf8'), fs.readFileSync(path.join(from, 'open.html'), 'utf8'));
 
   // Asked again it is there already; another version takes its place.

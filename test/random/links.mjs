@@ -8,6 +8,7 @@ import { syncBuiltinESMExports } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { NAME } from '../running.mjs';
 import { randomOf } from './random.mjs';
 
 const [first = Date.now() % 1e6, rounds = 30] = process.argv.slice(2, 4).map(Number), hard = process.argv[4] === 'hard', windows = process.platform === 'win32', noid = process.env.NOID === '1';
@@ -18,7 +19,7 @@ const BLIND = asModule("import fs from 'node:fs'; import { syncBuiltinESMExports
 if (noid) await import(BLIND);
 const { check } = await import('../../src/check.mjs'), { serve } = await import('../../src/server.mjs');
 
-const top = fs.mkdtempSync(path.join(os.tmpdir(), 'links ')), root = path.join(top, 'packup'), at = (place) => path.join(root, place);
+const top = fs.mkdtempSync(path.join(os.tmpdir(), 'links ')), root = path.join(top, NAME), at = (place) => path.join(root, place);
 for (const name of fs.readdirSync(src, { recursive: true })) if (path.extname(name)) { fs.mkdirSync(path.dirname(at('.program/' + name)), { recursive: true }); fs.copyFileSync(src + name, at('.program/' + name)); }
 fs.writeFileSync(at('.program/server.json'), JSON.stringify({ port: 20000 + process.pid * 7 % 40000, key: 'k' }));
 

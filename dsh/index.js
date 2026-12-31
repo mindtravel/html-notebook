@@ -3,9 +3,9 @@
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { place } from '../src/place.mjs';
 
 export const inject = ['agents'];
 
@@ -24,8 +24,8 @@ const node = (words, input, seconds, env) => new Promise((done, fail) => {
 const install = safely(async (root) => {
   const program = join(root, '.program'), mine = JSON.parse(readFileSync(own('package.json'), 'utf8')).version;
   try {
-    // Pages without the program: someone took it off again and kept them.
-    if (existsSync(root) && !existsSync(program)) return '';
+    // The bar without the program: someone took that off again and kept the pages.
+    if (existsSync(join(root, '.nav.js')) && !existsSync(program)) return '';
     // It is written last. Without it the program is older than that, or was not finished.
     const there = existsSync(join(program, 'version')) ? readFileSync(join(program, 'version'), 'utf8') : '0';
     if (there.localeCompare(mine, 'en', { numeric: true }) >= 0) return '';
@@ -38,13 +38,13 @@ const install = safely(async (root) => {
 });
 
 export function apply(ctx, { root: elsewhere } = {}) {
-  const root = elsewhere ?? join(homedir(), 'packup'), program = join(root, '.program', 'packup.mjs'), begun = new WeakSet();
+  const root = elsewhere ?? place(), program = join(root, '.program', 'packup.mjs'), begun = new WeakSet();
   const installed = elsewhere ? null : install(root);
 
   /** What the program says to [event], as a message for [agent], or null. */
   const ask = safely(async (agent, event, form, more) => {
     const asked = JSON.stringify({ hook_event_name: event, session_id: String(agent.id), cwd: agent.session?.header?.cwd, ...more });
-    if (!existsSync(program) || event === 'PostToolUse' && !asked.includes(basename(root))) return null;
+    if (!existsSync(program) || event === 'PostToolUse' && !asked.toLowerCase().includes(basename(root).toLowerCase())) return null;
     const said = await node([program, 'hook', 'dsh'], asked, 10);
     return said ? message(JSON.parse(said).hookSpecificOutput.additionalContext, form) : null;
   });

@@ -8,22 +8,25 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { check } from '../src/check.mjs';
+import { NAME, shown } from './running.mjs';
 
 const cli = fileURLToPath(new URL('../bin/packup.mjs', import.meta.url));
-function home(t, ...folders) {
+const home = (t, ...folders) => homeWith(t, 'packup', ...folders);
+/** One in which the pages are in the folder [place]. */
+function homeWith(t, place, ...folders) {
   // Named as a person may be, and with a space: on Windows, some versions of Node lose their way in such a path.
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), '张三 ')));
   const env = { ...process.env, HOME: root, USERPROFILE: root, PACKUP_LANG: 'en' }, file = (name) => path.join(root, name);
   const run = (...what) => execFileSync(process.execPath, [cli, ...what], { env, encoding: 'utf8' });
   for (const it of folders) fs.mkdirSync(file(it), { recursive: true });
   // One of its own, so that one on this computer is not disturbed.
-  fs.mkdirSync(file('packup/.program'), { recursive: true });
-  fs.writeFileSync(file('packup/.program/server.json'), JSON.stringify({ port: 28400 + process.pid % 4000 + homes++, key: 'k' }));
+  fs.mkdirSync(file(place + '/.program'), { recursive: true });
+  fs.writeFileSync(file(place + '/.program/server.json'), JSON.stringify({ port: 28400 + process.pid % 4000 + homes++, key: 'k' }));
   t.after(async () => {
     spawnSync(process.execPath, [cli, 'uninstall'], { env });
     await fs.promises.rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   });
-  return { file, run, env, json: (name) => JSON.parse(fs.readFileSync(file(name), 'utf8')) };
+  return { place, file, run, env, json: (name) => JSON.parse(fs.readFileSync(file(name), 'utf8')) };
 }
 let homes = 0;
 
@@ -150,9 +153,9 @@ const PLAIN = {
   Kiro: ['.kiro', '.kiro/skills'], Cline: ['.cline', '.cline/skills'], OpenCode: ['.config/opencode', SHARED], Zed: ['.config/zed', SHARED], 'JetBrains Junie': ['.junie', SHARED],
   Kimi: ['.kimi-code', SHARED], 'Roo Code': ['.roo', SHARED], 'Qwen Code': ['.qwen', SHARED], 'Kilo Code': ['.kilo', SHARED], Droid: ['.factory', SHARED], OpenClaw: ['.openclaw', SHARED],
 };
-/** Every file of the agents, with what it says. */
+/** Every file but the pages and the note that says where they are, with what it says. */
 const files = (it) => Object.fromEntries(fs.readdirSync(it.file('.'), { recursive: true, withFileTypes: true }).filter((one) => one.isFile()).map((one) => path.join(one.parentPath, one.name))
-  .filter((one) => !one.startsWith(it.file('packup'))).map((one) => [path.relative(it.file('.'), one).replaceAll('\\', '/'), fs.readFileSync(one, 'utf8')]).sort());
+  .filter((one) => ![it.place, '.packup'].some((own) => one.startsWith(it.file(own)))).map((one) => [path.relative(it.file('.'), one).replaceAll('\\', '/'), fs.readFileSync(one, 'utf8')]).sort());
 
 for (const [name, [folder, skills, hooks]] of Object.entries(OTHERS)) test(name + ' gets what it reads, once, and nothing of it stays', (t) => {
   const it = home(t, folder), event = (all, one) => all.hooks[one];
@@ -259,23 +262,91 @@ test('Cursor, which may run the hooks of Claude Code too, is told once', (t) => 
   assert.match(says(claude), /additional_context/, 'and by those when it has none of its own');
 });
 
+// ---- where the pages lie ----
+
+/** Has [command] run by a shell, as an agent does it; what it says. */
+const shell = (it, command, input = '') => { const said = spawnSync(command, { shell: true, env: it.env, encoding: 'utf8', input }); assert.equal(said.status, 0, said.stderr); return said.stdout; };
+/** Which version of the program shows the pages in the folder [name], also some time after it was asked to; none when it does not. */
+async function runsFor(it, name) {
+  for (let i = 0; i < 100; i++) {
+    const { port, key } = it.json(name + '/.program/server.json');
+    if (await fetch(shown(port, key, it.file(name + '/.nav.js'))).then((reply) => reply.ok, () => false)) return (await (await fetch(`http://127.0.0.1:${port}/page?key=${key}&do=who`, { method: 'POST' })).json()).version;
+    await new Promise((done) => setTimeout(done, 100));
+  }
+}
+
+test('the pages lie where whoever installs it wants them, and that is remembered', async (t) => {
+  const place = '文档/' + NAME, it = homeWith(t, place, '.claude', '.dsh', '.gemini/config', '.cursor'), before = files(it), note = () => fs.readFileSync(it.file('.packup'), 'utf8');
+  // As a shell that does not know `~`, or was given it in quotes, passes it on.
+  assert.ok(it.run('install', '~/' + place).startsWith(`Your pages: ${it.file(place)}\n`));
+  assert.equal(note(), it.file(place) + '\n');
+  assert.ok(await runsFor(it, place));
+  const once = files(it);
+  for (const words of [[], ['zh', it.file(place)], [it.file(place), 'en'], []]) assert.match(it.run('install', ...words), words[0] === 'zh' ? /^你的网页：/ : /^Your pages: /);
+  assert.deepEqual(files(it), once, 'an update knows where they are');
+  assert.ok(!fs.existsSync(it.file('packup')));
+
+  // What an agent is given to run and to read says it, too.
+  const whole = it.file(place).replaceAll('\\', '/'), skill = once['.claude/skills' + SKILL], [, command] = /`(node [^`]*)`/.exec(skill), says = (event, input) => shell(it, it.json('.claude/settings.json').hooks[event][0].hooks[0].command, input);
+  assert.ok(skill.includes(`The user's pages in ${whole}/, every one`) && !skill.includes('~/'));
+  assert.equal(shell(it, command), 'No problems.');
+  fs.mkdirSync(it.file(place + '/旅行'));
+  assert.ok(it.run('check'));
+  fs.writeFileSync(it.file(place + '/旅行/Bad.html'), '<div>');
+  // Some write all but plain letters in this way.
+  const plain = (all) => JSON.stringify(all).replace(/[^\x20-\x7e]/g, (one) => '\\u' + one.charCodeAt(0).toString(16).padStart(4, '0'));
+  assert.match(says('PostToolUse', plain({ hook_event_name: 'PostToolUse', session_id: 'a', tool_input: { file_path: whole + '/旅行/Bad.html' } })), /Bad\.html:1/);
+  assert.ok(JSON.parse(says('SessionStart', '{"hook_event_name":"SessionStart","session_id":"b"}')).hookSpecificOutput.additionalContext.startsWith(`The user's pages are in ${whole}/, `));
+  assert.match(it.run('check'), /Bad\.html/);
+
+  it.run('uninstall');
+  assert.deepEqual(files(it), before);
+  assert.ok(fs.existsSync(it.file(place + '/旅行/Bad.html')) && !fs.existsSync(it.file(place + '/.program')));
+  it.run('install');
+  assert.ok(fs.existsSync(it.file(place + '/.program/packup.mjs')), 'and here they are when it comes back');
+});
+
+test('pages are neither put among other things nor looked for in two places, and are found again where their folder was moved', async (t) => {
+  const it = homeWith(t, '别的/网页', '.claude', '别的/工作'), all = () => fs.readdirSync(it.file('.'), { recursive: true }).filter((one) => !/\.git\b/.test(one)).sort();
+  const refused = (why, ...words) => { const was = all(); assert.throws(() => it.run('install', ...words), why); assert.deepEqual(all(), was, 'nothing was changed'); };
+  refused(/There are other things in .*别的\. Name a folder/, it.file('别的'));
+  refused(/install en, install zh/, 'packup2');
+  it.run('install', it.file('别的/网页'));
+  assert.ok(await runsFor(it, '别的/网页'));
+  refused(/Your pages are in .*网页\. Move that folder to .*新 网页 yourself/, it.file('新 网页'));
+  // The program goes on where they were, until it finds out that they are not there.
+  fs.renameSync(it.file('别的/网页'), it.file('新 网页'));
+  it.run('install', it.file('新 网页'));
+  assert.ok(await runsFor(it, '新 网页'));
+  assert.ok(it.json('.claude/settings.json').hooks.SessionStart[0].hooks[0].command.includes('/新 网页/.program/') && it.json('.claude/settings.json').hooks.SessionStart.length === 1);
+  assert.ok(!fs.existsSync(it.file('别的/网页')));
+});
+
 // ---- what was called HTML Notebook until 0.7.0 ----
 
+const WAS = 'html-notebook';
 /** Its program, as far as it matters here: it ends for whoever shows the key that lies beside it now, and for nobody else. */
 const OLD = `import fs from 'node:fs'; import http from 'node:http';
 const config = () => { try { return JSON.parse(fs.readFileSync(new URL('server.json', import.meta.url), 'utf8')); } catch { return {}; } }, { port, key } = config();
 if (process.argv[2] === 'stop') await fetch('http://127.0.0.1:' + port + '/' + key).catch(() => {});
 else http.createServer((request, reply) => { reply.end(); if (request.url === '/' + config().key) process.exit(); }).listen(port, '127.0.0.1', () => console.log('listens'));`;
-/** Has all be in [it] as it is in the home [now], but under the old name, and its program run, which is given. */
-async function older(t, now, it) {
-  const old = (text) => text.replaceAll('packup.mjs', 'notebook.mjs').replaceAll('packup', 'html-notebook'), program = it.file('html-notebook/.program/');
+/** [says] as it was then. */
+const then = (says) => says.replaceAll('packup.mjs', 'notebook.mjs').replaceAll('packup', WAS);
+/** Has the agents in [it] have what those in the home [now] have, but as it was then. */
+function agentsThen(now, it) {
+  for (const name of Object.keys(files(it))) fs.unlinkSync(it.file(name));
   for (const [name, says] of Object.entries(files(now))) {
-    fs.mkdirSync(path.dirname(it.file(old(name))), { recursive: true });
-    fs.writeFileSync(it.file(old(name)), old(moved(says, now, it)));
+    fs.mkdirSync(path.dirname(it.file(then(name))), { recursive: true });
+    fs.writeFileSync(it.file(then(name)), then(moved(says, now, it)));
   }
-  fs.renameSync(it.file('packup'), it.file('html-notebook'));
+}
+/** Has all be in [it] as it is in the home [now], but as it was then, and its program run, which is given. */
+async function older(t, now, it) {
+  const program = it.file(WAS + '/.program/');
+  agentsThen(now, it);
   fs.writeFileSync(program + 'notebook.mjs', OLD);
-  fs.writeFileSync(program + 'server.json', JSON.stringify({ ...it.json('html-notebook/.program/server.json'), language: 'zh', login: 'x' }));
+  fs.writeFileSync(program + 'version', '0.6.1');
+  fs.writeFileSync(program + 'server.json', JSON.stringify({ ...it.json(WAS + '/.program/server.json'), language: 'zh', login: 'x' }));
   const runs = spawn(process.execPath, [program + 'notebook.mjs'], { stdio: ['ignore', 'pipe', 'inherit'] });
   t.after(() => runs.kill());
   await once(runs.stdout, 'data');
@@ -287,53 +358,61 @@ const moved = (says, from, to) => says.replaceAll(...[from, to].map((it) => it.f
 const theirs = (it) => Object.fromEntries(Object.entries(files(it)).filter(([name]) => !name.includes('.before-')));
 
 const AGENTS = ['.claude', '.codex', '.gemini/config', '.dsh', ...Object.values(OTHERS).map(([folder]) => folder)];
-for (const [how, { midway, ...env }] of Object.entries({ 'by whoever installs it': {}, 'by the plugin of DSH': { PACKUP_FOR: 'DSH' }, 'when it was ended midway before': { midway: true } })) test(`what was HTML Notebook is brought over, ${how}`, { timeout: 60_000 }, async (t) => {
+for (const [how, { midway, ...env }] of Object.entries({ 'for whoever installs it': {}, 'for the plugin of DSH': { PACKUP_FOR: 'DSH' }, 'when that was ended midway': { midway: true, PACKUP_FOR: 'DSH' } })) test(`what was HTML Notebook stays where it is and becomes Packup, ${how}`, { timeout: 60_000 }, async (t) => {
   // One that is here and had nothing of it gets something only from whoever installs it for all.
-  const it = home(t, ...AGENTS, '.qoder'), now = home(t, ...AGENTS, ...env.PACKUP_FOR ? [] : ['.qoder']), mine = { theirs: true, hooks: { PostToolUse: [{ hooks: [{ type: 'command', command: 'mine' }] }] } };
+  const it = homeWith(t, WAS, ...AGENTS, '.qoder'), now = homeWith(t, WAS, ...AGENTS, ...env.PACKUP_FOR ? [] : ['.qoder']), mine = { theirs: true, hooks: { PostToolUse: [{ hooks: [{ type: 'command', command: 'mine' }] }] } };
   fs.writeFileSync(now.file('.claude/settings.json'), JSON.stringify(mine));
   // One that is here only when it has settings.
   fs.writeFileSync(now.file('.gemini/settings.json'), '{}');
   now.run('install', 'zh');
-  const runs = await older(t, now, it), ended = once(runs, 'exit'), { port } = it.json('html-notebook/.program/server.json');
+  const runs = await older(t, now, it), ended = once(runs, 'exit'), { port } = it.json(WAS + '/.program/server.json');
   fs.rmSync(it.file('.qoder/skills'), { recursive: true, force: true });
-  const page = (root, box) => `\uFEFF<a href="${decodeURI(pathToFileURL(it.file(root)).href).replaceAll(' ', '%20')}/A%20b/two.html#x">x</a> <a href="A%20b/two.html">x</a> <a href="https://example.com/html-notebook/">~/html-notebook</a> ${box}\n<script src=".nav.js"></script>\n`;
-  fs.mkdirSync(it.file('html-notebook/A b'));
-  fs.writeFileSync(it.file('html-notebook/A b/two.html'), '<p id="x">x</p>');
-  fs.writeFileSync(it.file('html-notebook/one.html'), page('html-notebook', '<input type="checkbox" data-notebook="1" checked>'));
-  if (midway) {
-    fs.renameSync(it.file('html-notebook'), it.file('packup'));
-    fs.mkdirSync(it.file('html-notebook/.program'), { recursive: true });
-    fs.copyFileSync(it.file('packup/.program/server.json'), it.file('html-notebook/.program/server.json'));
-  }
+  const page = (box) => `\uFEFF<a href="${pathToFileURL(it.file(WAS)).href}/A%20b/two.html#x">x</a> <a href="A%20b/two.html">x</a> ${box}\n<script src=".nav.js"></script>\n`;
+  fs.mkdirSync(it.file(WAS + '/A b'));
+  fs.writeFileSync(it.file(WAS + '/A b/two.html'), '<p id="x">x</p>');
+  fs.writeFileSync(it.file(WAS + '/one.html'), page('<input type="checkbox" data-notebook="1" checked>'));
   Object.assign(it.env, env);
   delete it.env.PACKUP_LANG;
   assert.match(it.run('install'), /^HTML Notebook 改名叫 Packup 了/);
   await ended;
-  assert.ok(!fs.existsSync(it.file('html-notebook')) && !fs.existsSync(it.file('packup/.program/notebook.mjs')));
-  assert.deepEqual(it.json('packup/.program/server.json'), { port, key: 'k', language: 'zh' });
+  // Only the program had been exchanged.
+  if (midway) { agentsThen(now, it); it.run('install'); }
+  assert.ok(!fs.existsSync(it.file('packup')) && !fs.existsSync(it.file(WAS + '/.program/notebook.mjs')));
+  assert.equal(fs.readFileSync(it.file('.packup'), 'utf8'), it.file(WAS) + '\n');
+  assert.deepEqual(it.json(WAS + '/.program/server.json'), { port, key: 'k', language: 'zh' });
+  const version = await runsFor(it, WAS);
+  assert.ok(version);
   assert.deepEqual(theirs(it), Object.fromEntries(Object.entries(theirs(now)).map(([name, says]) => [name, moved(says, now, it)])), 'as if it had never had another name');
-  assert.equal(fs.readFileSync(it.file('packup/one.html'), 'utf8'), page('packup', '<input type="checkbox" checked data-packup="1">'));
+  assert.equal(fs.readFileSync(it.file(WAS + '/one.html'), 'utf8'), page('<input type="checkbox" checked data-packup="1">'));
   assert.match(it.run('check'), /没有问题/);
-  // An old plugin of DSH may put it here once more.
-  fs.mkdirSync(it.file('html-notebook/.program'), { recursive: true });
-  fs.writeFileSync(it.file('html-notebook/.program/notebook.mjs'), OLD);
-  assert.match(it.run('install'), /^你的网页：/, 'once');
-  assert.ok(fs.existsSync(it.file('html-notebook/.program/notebook.mjs')));
+  assert.doesNotMatch(it.run('install'), /HTML Notebook/, 'once');
+  await new Promise((done) => setTimeout(done, 500));
+  assert.equal(await runsFor(it, WAS), version, 'and it need not begin again');
   it.run('uninstall');
+  assert.deepEqual(Object.keys(theirs(it)), ['.claude/settings.json']);
   assert.deepEqual(it.json('.claude/settings.json'), mine);
 });
 
-test('what was HTML Notebook stays as it is where its folder cannot have the new name', { timeout: 60_000 }, async (t) => {
-  const it = home(t, '.claude'), now = home(t, '.claude'), windows = process.platform === 'win32';
-  now.run('install');
-  const runs = await older(t, now, it), before = files(it), stays = (why) => { assert.throws(() => it.run('install', 'en'), why); assert.deepEqual(files(it), before); assert.equal(runs.exitCode, null); };
-  fs.mkdirSync(it.file('packup'));
-  stays(/Nothing was changed: .*html-notebook has to be renamed to packup, but there is a folder of that name already\. /);
-  assert.deepEqual(fs.readdirSync(it.file('packup')), []);
-  fs.rmdirSync(it.file('packup'));
-  // On Windows because something is at work in it, elsewhere because nothing may be written beside it.
-  const busy = windows && spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { cwd: it.file('html-notebook'), stdio: 'ignore' });
-  if (!windows) fs.chmodSync(it.file('.'), 0o555);
-  try { stays(/Nothing was changed: .*html-notebook has to be renamed to packup, but some program has it open \(E\w+\)\. /); } finally { if (windows) { busy.kill(); await once(busy, 'exit'); } else fs.chmodSync(it.file('.'), 0o755); }
-  assert.match(it.run('install', 'en'), /^HTML Notebook is called Packup now/);
+test('every agent that had the old skill has the new one, also where that was behind a link', async (t) => {
+  for (const env of [{}, { PACKUP_FOR: 'DSH' }]) {
+    const it = homeWith(t, WAS, '.claude/skills/' + WAS, '.dsh/skills', '.qoder/skills/' + WAS, '.trae'), those = ['.claude', '.dsh', '.qoder', '.trae'].map((it) => it + '/skills/');
+    for (const folder of ['.claude', '.qoder']) fs.writeFileSync(it.file(folder + '/skills/' + WAS + '/SKILL.md'), 'old');
+    // The skill itself, and all skills.
+    fs.symlinkSync(it.file('.claude/skills/' + WAS), it.file('.dsh/skills/' + WAS), 'junction');
+    fs.symlinkSync(it.file('.qoder/skills'), it.file('.trae/skills'), 'junction');
+    fs.writeFileSync(it.file(WAS + '/.program/notebook.mjs'), '');
+    Object.assign(it.env, env);
+    it.run('install');
+    for (const skills of those) { assert.match(fs.readFileSync(it.file(skills + 'packup/SKILL.md'), 'utf8'), /^---\r?\nname: packup/, skills); assert.deepEqual(fs.readdirSync(it.file(skills)), ['packup'], skills); }
+  }
+});
+
+test('what was HTML Notebook can be taken off by the new one', async (t) => {
+  const it = homeWith(t, WAS, '.claude', '.codex'), now = homeWith(t, WAS, '.claude', '.codex');
+  now.run('install', 'zh');
+  const ended = once(await older(t, now, it), 'exit');
+  assert.match(it.run('uninstall'), /你的页面还在/);
+  await ended;
+  assert.deepEqual(theirs(it), {});
+  assert.deepEqual(fs.readdirSync(it.file(WAS)).filter((one) => one !== '.git' && one !== '.gitignore'), ['.nav.js', '.open.html', '欢迎.html']);
 });

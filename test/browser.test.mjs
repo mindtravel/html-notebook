@@ -7,7 +7,7 @@ import path from 'node:path';
 import test, {after, before} from 'node:test';
 import {pathToFileURL} from 'node:url';
 import * as playwright from 'playwright';
-import {running} from './running.mjs';
+import {NAME, running} from './running.mjs';
 
 process.env.PACKUP_LANG = 'en';
 const from = new URL('../src/', import.meta.url), {barOf} = await import('../src/pages.mjs');
@@ -20,14 +20,15 @@ const until = async so => { for (let i = 0; !await so(); i++) { assert.ok(i < 30
 
 test('a page opened as a file shows the folders and leads to every page', async () => {
   const place = await fs.mkdtemp(path.join(os.tmpdir(), '页面 '));
-  const root = path.join(place, 'packup');
+  // In one called the same, as a project in it is, too.
+  const root = path.join(place, NAME, NAME);
   try {
     const texts = {
       '工作/论文/开题': '<p>第一张</p>' + '<p>很长</p>'.repeat(200),
       '工作/论文/综述 100%#1': '<!doctype html><html><head><style>body{display:flex;margin:0}div,p{color:red;font-size:40px}</style></head><body><p>第二张</p></body></html>',
       '工作/会议/周会': '<p>第三张</p>',
       '日记': '<p>第四张</p>',
-      'packup/说明': '<p>第五张</p>',
+      [NAME + '/说明']: '<p>第五张</p>',
     };
     // Where nothing listens.
     await fs.mkdir(path.join(root, '.program'), {recursive: true});
@@ -76,7 +77,7 @@ test('a page opened as a file shows the folders and leads to every page', async 
     await page.getByText('第四张').waitFor();
     // A project may be called as the folder of all pages is.
     await step('Contents').click();
-    await folder('packup').click();
+    await folder(NAME).click();
     await link('说明').click();
     await page.getByText('第五张').waitFor();
     await step('Contents').click();
@@ -238,9 +239,8 @@ test('an open page follows its file', async () => {
 test('a link leads to what was moved since the page was opened', async () => {
   const long = '<p>很长</p>'.repeat(80), pages = await running({'工作/一': '<h1>一</h1><p><a href="二.html?a=1#x">二</a> <a href="三.html">三</a> <a href="四.html">四</a></p>', '工作/二': `<h1>二</h1>${long}<h2 id="x">下面</h2>${long}`, '工作/三': '<h1>三</h1>', '工作/四': '<h1>四</h1>'});
   const move = async (name, to) => { await fs.mkdir(path.dirname(pages.file(to)), {recursive: true}); await fs.rename(pages.file(name), pages.file(to)); };
-  const served = name => `http://127.0.0.1:${pages.port}/k1/packup/${name.split('/').map(encodeURIComponent).join('/')}.html`;
   try {
-    for (const address of [pages.address, served]) {
+    for (const address of [pages.address, pages.shown]) {
       const page = await browser.newPage(), link = name => page.getByRole('link', {name, exact: true});
       await page.goto(address('工作/一'));
       await move('工作/二', '别处/二 #2');
@@ -293,7 +293,7 @@ test('a link leads to what was moved since the page was opened', async () => {
 test('inside an app the program shows the page, and it is all there', async () => {
   // As in DSH: another place than the program's, and only a part of the window.
   let pages;
-  const app = http.createServer((request, reply) => reply.setHeader('Content-Type', 'text/html').end(`<iframe width=700 height=500 sandbox="allow-scripts allow-same-origin allow-popups" src="http://127.0.0.1:${pages.port}/k1/packup/${encodeURIComponent('工作')}/${encodeURIComponent('一')}.html"></iframe>`));
+  const app = http.createServer((request, reply) => reply.setHeader('Content-Type', 'text/html').end(`<iframe width=700 height=500 sandbox="allow-scripts allow-same-origin allow-popups" src="${pages.shown('工作/一')}"></iframe>`));
   await new Promise(done => app.listen(0, '127.0.0.1', done));
   pages = await running({'工作/一': `<h1>一</h1><p>甲</p><p>$x^2$</p><img src="图.svg"><a href="二.html">二</a> <a href="http://127.0.0.1:${app.address().port}/">外面</a>`, '工作/二': '<h1>二</h1>'});
   await fs.writeFile(path.join(pages.root, '工作/图.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>');
@@ -339,7 +339,7 @@ test('a file or a folder is opened where it lies', {skip: process.platform !== '
   const opened = async () => (await fs.readFile(kept, 'utf8').catch(() => '')).split('\n').filter(Boolean);
   try {
     // As a file, and as an app shows it.
-    for (const address of [pages.address('工作/一'), `http://127.0.0.1:${pages.port}/k1/packup/${encodeURIComponent('工作')}/${encodeURIComponent('一')}.html`]) {
+    for (const address of [pages.address('工作/一'), pages.shown('工作/一')]) {
       const page = await browser.newPage(), bar = page.locator('output'), link = name => page.getByRole('link', {name, exact: true});
       const opens = async (it, what, says) => { await fs.rm(kept, {force: true}); await it.click(); await page.locator('output', {hasText: says}).waitFor(); for (let i = 0; what && i < 40 && !(await opened()).length; i++) await page.waitForTimeout(25); assert.deepEqual(await opened(), what ? [what] : []); };
       await page.goto(address);
@@ -856,7 +856,7 @@ test('a click on a link to a script beside the page runs it', {skip: process.pla
   await put('坏.mjs', `throw Error('连不上')`);
   await put('自己.mjs', `import fs from 'node:fs'; fs.appendFileSync('次数', 'x'); console.log('跑了');`);
   try {
-    for (const address of [pages.address('群/清单'), `http://127.0.0.1:${pages.port}/k1/packup/${encodeURIComponent('群')}/${encodeURIComponent('清单')}.html`]) {
+    for (const address of [pages.address('群/清单'), pages.shown('群/清单')]) {
       await pages.put('群/清单', list.replace('id="words">', `id="words">脚本在 ${path.join(pages.root, '群/自己.mjs')} 里`));
       const page = await browser.newPage(), bar = page.locator('output'), says = text => page.locator('output', {hasText: text}).waitFor(), link = name => page.getByRole('link', {name, exact: true}), before = await ran();
       await page.goto(address);

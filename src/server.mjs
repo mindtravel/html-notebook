@@ -4,8 +4,9 @@ import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
-import { atHome, config, HERE, NODE, programAt, quietly, setPort, writeConfig, zh } from './base.mjs';
+import { join } from 'node:path';
+import { called, config, HERE, leading, NODE, programAt, quietly, setPort, writeConfig, zh } from './base.mjs';
+import { atHome } from './place.mjs';
 import { fileIn, typeOf } from './addresses.mjs';
 import { BAR, findPages, LOOK, writeBars } from './pages.mjs';
 import { check } from './check.mjs';
@@ -17,7 +18,7 @@ const reg = (what, ...words) => execFileSync('reg.exe', [what, ...LOGIN, ...word
 const command = (what) => `conhost.exe --headless "${NODE}" "${join(HERE, 'packup.mjs')}" ${what}`;
 /** Has Windows start it too whenever the person logs in. Whoever takes it out there is not overruled. */
 function login(root) {
-  // Only the pages in the person's home, whatever the surroundings call home: a copy to try something out is not started for ever.
+  // Only the person's own pages: a copy to try something out is not started for ever.
   if (process.platform !== 'win32' || !atHome(root)) return;
   const entry = command('start'), now = config(root);
   if (now.login === entry) return;
@@ -84,9 +85,9 @@ async function respond(root, server, request, reply) {
   }
   if (request.method === 'GET' && SCRIPTS.includes(url.pathname)) return say(200, readFileSync(join(HERE, url.pathname)), typeOf(url.pathname));
   // A page and what it shows, for an app that opens no files itself. The key is in the address, and with it in all the page leads to.
-  const own = `/${key}/${encodeURIComponent(basename(root))}/`;
-  if (request.method === 'GET' && url.pathname.startsWith(own)) {
-    const name = quietly(() => decodeURIComponent(url.pathname.slice(own.length)), ''), hidden = name.split(/[/\\]/).filter((it) => it.startsWith('.'));
+  const names = quietly(() => url.pathname.split('/').map(decodeURIComponent), []);
+  if (request.method === 'GET' && names[1] === key) {
+    const name = names.slice(leading(names, called(root))).join('/'), hidden = name.split(/[/\\]/).filter((it) => it.startsWith('.'));
     const file = hidden.every((it) => it === BAR || LOOK.test(it)) && fileIn(root, name);
     if (file) return say(200, readFileSync(file), typeOf(file));
   }

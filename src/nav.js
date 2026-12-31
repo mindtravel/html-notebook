@@ -5,11 +5,11 @@
   const known = Symbol.for('packup');
   if (window[known]) return window[known](port, key, packed);
   window[known] = (at, now, pages) => { port = at; key = now; if (pages !== packed) { packed = pages; fill(); } };
-  // What the program knows: where it is reached; what the folder is called, and its language; what a formula looks like, in what there is none, and what else may draw them; what a person fills in only for the moment; which files are run.
-  const programAt = {programAt}, { called, zh, formula, verbatim, others, passing, scripts } = {given};
+  // What the program knows: where it is reached; what the folder is called, how that is found in an address, and its language; what a formula looks like, in what there is none, and what else may draw them; what a person fills in only for the moment; which files are run.
+  const programAt = {programAt}, leading = {leading}, { called, zh, formula, verbatim, others, passing, scripts } = {given};
   const t = (en, cn) => zh ? cn : en;
-  const [whole] = location.href.split(/[?#]/), own = `/${encodeURIComponent(called)}/`, root = whole.slice(0, whole.indexOf(own) + own.length);
-  const here = decodeURIComponent(whole.slice(root.length)).replace(/\.html$/, ''), steps = here.split('/');
+  const whole = location.href.split(/[?#]/)[0].split('/'), names = whole.map(decodeURIComponent), depth = leading(names, called), root = whole.slice(0, depth).join('/') + '/';
+  const here = names.slice(depth).join('/').replace(/\.html$/, ''), steps = here.split('/');
   const safe = (text) => text.replace(/[&<>"]/g, (it) => `&#${it.charCodeAt(0)};`);
   const url = (path) => root + path.split('/').map(encodeURIComponent).join('/'), address = (page) => url(page) + '.html';
   const list = ([, ...inside], at) => inside.map((it) => typeof it === 'string'
@@ -132,7 +132,7 @@
 
   // The rest is the program's work: only it can write a file, or put one on the clipboard. The first conversation with an agent starts it.
   const [says, button, copy] = host.shadowRoot.querySelectorAll('output, output ~ button');
-  let closed = t('Packup is not running. Start it: node ~/packup/.program/packup.mjs start', '后台程序没开，和 agent 说句话再试');
+  let closed = t('Packup is not running. Say something to your agent, then try again', '后台程序没开，和 agent 说句话再试');
   // Or the page lets nothing in it connect to anything, and that holds for the bar, too.
   addEventListener('securitypolicyviolation', ({ blockedURI }) => {
     if (blockedURI.startsWith(programAt(port).slice(0, -1))) closed = t('This page forbids all connections (Content-Security-Policy): searching the text, editing and copying do not work here', '这一页自己禁止了联网（Content-Security-Policy），搜正文、编辑和复制在这里用不了');
