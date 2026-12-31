@@ -92,14 +92,19 @@ test('says what is wrong with what was written, to each AI in its own form', (t)
   it.put('读书/书单', '<p>一</p>');
   assert.equal(context(it.hook('claude', 'PostToolUse')), 'The folders have changed. new: 读书');
   assert.equal(it.hook('claude', 'PostToolUse'), '');
-  // A page that wants a program of its own may have its reasons: only once.
+  // A page that wants a program of its own, or keeps something in the browser, may have its reasons: only once.
   const calls = '<p>一</p>\n<button>Save</button>\n<script>\nconst at = "http://localhost:3000/";\ndocument.querySelector("button").onclick = () => fetch(at + "save", { method: "POST" });\n</script>';
   it.put('读书/书单', calls);
-  assert.match(it.run([]), /^读书\/书单\.html:4  no program of its own is needed: [^\n]+$/);
+  assert.match(it.run([]), /^读书\/书单\.html:4  it needs neither a program of its own nor a copy in the browser: [^\n]+$/);
   assert.equal(it.run([]), FINE);
   it.put('读书/书单', calls.replace('一', '二'));
   assert.equal(it.run([]), FINE);
-  it.put('读书/地址', '<p>http://localhost:3000/</p><script>const at = "http://localhost:3000/";</script><script>fetch("https://a.b/c")</script>');
+  for (const what of ['localStorage', 'sessionStorage', 'window.indexedDB']) {
+    it.put('读书/' + what, `<input>\n<script>\nconst kept = ${what};\n</script>`);
+    assert.match(it.run([]), RegExp(`^读书/${what}\\.html:3  it needs neither [^\\n]+$`));
+    assert.equal(it.run([]), FINE);
+  }
+  it.put('读书/地址', '<p>http://localhost:3000/ localStorage</p><script>const at = "http://localhost:3000/";</script><script>fetch("https://a.b/c")</script>');
   assert.equal(it.run([]), FINE);
   // Nor is what a script draws saved, unless it is only filled in for the moment.
   const draws = (what) => `<ul></ul><script>\nconst all = ['a', 'b'], u = document.querySelector('ul');\n${what}\n</script>`;

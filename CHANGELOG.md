@@ -6,6 +6,7 @@
 - The pages can lie in any folder: `npx mindtravel-packup install ~/Documents/Pages`.
 - In DSH your agent writes a page without asking you each time: the plugin lets it write in this one folder and nowhere else. On Windows that is true of the file tools of DSH; a command that changes something there still asks. DSH 0.2.2 or newer is needed.
 - There is no trash any more: a page that is deleted is deleted, and git still has it. A folder called `Trash` is one like any other.
+- An agent whose page keeps something in the browser (`localStorage`) is told, once, that what the controls hold is saved into the file by itself.
 - Fixed: with Node 20, installing it or starting its program could end midway without a word.
 
 ## 0.6.1 (2026-12-31)

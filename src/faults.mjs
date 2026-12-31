@@ -124,8 +124,8 @@ export function flaws(directory, source, links = []) {
     const [first] = scripts.map((it) => it.index + (where(it[0]) ?? NaN)).filter((at) => at >= 0);
     if (first !== undefined) found.push({ kind, once: true, line: lineOf(source, first), says });
   };
-  hint('program', (script) => /\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon)\b/.test(script) ? script.match(/\b(http|ws)s?:\/\/(localhost|127\.0\.0\.1)\b/i)?.index : undefined,
-    t('no program of its own is needed: what its controls hold is saved into the file by itself, and a click on a link to a script beside the page runs that; what it writes into the page is on the screen at once', '不用另起后台：控件的值会自动存进文件；链接到旁边的脚本，点了就运行，它改了页面文件，屏幕上马上就变'));
+  hint('program', (script) => script.match(/\b(localStorage|sessionStorage|indexedDB)\b/)?.index ?? (/\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon)\b/.test(script) ? script.match(/\b(http|ws)s?:\/\/(localhost|127\.0\.0\.1)\b/i)?.index : undefined),
+    t('it needs neither a program of its own nor a copy in the browser: what its controls hold is saved into the file by itself, and a click on a link to a script beside the page runs that; what it writes into the page is on the screen at once', '不用另起后台，也不用在浏览器里另存一份：控件的值会自动存进文件；链接到旁边的脚本，点了就运行，它改了页面文件，屏幕上马上就变'));
   hint('drawn', (script) => { const { length } = script.match(TAG)[0], made = parse(script.slice(length)).all.find(keeps); return made ? length + made.at : script.match(/\.type\s*=\s*["'`](checkbox|radio|range|number|date|text)\b|\bcreateElement\(\s*["'`]select\b/)?.index; },
     t('controls that a script draws are not saved; those that the user is to tick or fill in for good go into the HTML itself', '脚本画出来的控件存不住：要留住用户勾的、填的，就把控件直接写在 HTML 里'));
   return marked(source, found);
