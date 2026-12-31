@@ -50,6 +50,8 @@ export async function begin(root) {
     // Nor what has a git of its own.
     const left = (await run(root, ['ls-files', '-z', '-o', '--exclude-standard'])).toString().split('\0').filter((it) => it.endsWith('/') || it && leftOut(root, it));
     await run(root, ['add', '-A', '--pathspec-from-file=-', '--pathspec-file-nul'], ['.', ...left.map((it) => ':(exclude,literal)' + it)].join('\0'));
+    // Another conversation has begun it by now, and may have checked the pages since: what that has changed belongs to the next entry.
+    if (await begun()) return void await run(root, ['reset', '-q']);
     await run(root, [...NAME, 'commit', '-q', '-m', t('snapshot', '快照')]);
     return;
   } catch (problem) {

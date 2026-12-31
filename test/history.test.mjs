@@ -195,6 +195,18 @@ test('what somebody does in the very same moment stays as it is', async (t) => {
   assert.equal(most, 1, 'one at a time');
 });
 
+test('of two that begin the history in the same moment one does', async (t) => {
+  const it = await folder(t, { A: '<p>1</p>' }), { execFile } = childProcess;
+  fs.rmSync(it.file('.git'), { recursive: true, force: true, maxRetries: 20 });
+  // The other one has, and its check has written in the page since.
+  let other = () => { it.git('add', '-A'); it.git('commit', '-qm', 'other'); it.put('A', '<p>2</p>'); };
+  t.after(() => { childProcess.execFile = execFile; syncBuiltinESMExports(); });
+  childProcess.execFile = (file, words, ...more) => { if (words.includes('add')) { other?.(); other = null; } return execFile(file, words, ...more); };
+  syncBuiltinESMExports();
+  assert.equal(await first(it.root), '');
+  assert.deepEqual([it.log(), it.left()], [['a: other'], ['M A.html']]);
+});
+
 test('a page that two have written has the names of both, and one of which nobody has told waits for a minute', async (t) => {
   const it = await folder(t, { 'Work/Week': '<p>one</p>\n<p>two</p>', 'Work/Plan': '<p>1</p>', Index: '<p>1</p>', Other: '<p>1</p>' });
   it.person('Work/Week', '<p>ONE</p>\n<p>two</p>');
