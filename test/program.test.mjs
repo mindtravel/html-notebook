@@ -107,6 +107,35 @@ test('says what is wrong with what was written, to each AI in its own form', (t)
   assert.equal(it.run([]), FINE);
 });
 
+test('a snapshot leaves out what is big, and one that was ended midway does not stand in the way of the next', (t) => {
+  const it = library(t), video = it.file('一页.files/录像 [1].mp4'), lock = it.file('.git/index.lock');
+  const kept = () => it.git('-c', 'core.quotePath=false', 'ls-files').trim().split('\n'), many = () => +it.git('rev-list', '--count', 'HEAD');
+  // At most one is made every half hour.
+  const later = () => execFileSync('git', ['-C', it.root, '-c', 'user.name=a', '-c', 'user.email=a@localhost', 'commit', '-q', '--amend', '--no-edit'], { env: { ...process.env, GIT_COMMITTER_DATE: '2026-01-01T00:00:00Z' } });
+  it.put('一页', '<p>一</p>');
+  fs.mkdirSync(path.dirname(video));
+  fs.writeFileSync(video, Buffer.alloc(11 * 1024 * 1024));
+  fs.writeFileSync(it.file('一页.files/小的.png'), 'x');
+  it.hook('claude', 'SessionStart');
+  assert.deepEqual(kept(), ['.gitignore', '一页.files/小的.png', '一页.html']);
+  // The next one has the bar's line, which the page got only then.
+  later();
+  it.hook('claude', 'SessionStart');
+  later();
+  fs.appendFileSync(video, 'x');
+  it.hook('claude', 'SessionStart');
+  assert.equal(many(), 2, 'nothing else has changed');
+  it.put('一页', '<p>二</p>');
+  fs.writeFileSync(lock, '');
+  it.hook('claude', 'SessionStart');
+  assert.equal(many(), 2, 'somebody may be at it');
+  fs.utimesSync(lock, Date.now() / 1000 - 3600, Date.now() / 1000 - 3600);
+  it.hook('claude', 'SessionStart');
+  assert.equal(many(), 3);
+  assert.match(it.git('show', 'HEAD:一页.html'), /二/);
+  assert.deepEqual(kept(), ['.gitignore', '一页.files/小的.png', '一页.html']);
+});
+
 test('a link leads to a file or a folder that is there, or to a page still to come', (t) => {
   const it = library(t), local = (name) => pathToFileURL(it.file(name)).href;
   it.put('甲', '<p><a href="旧的.pdf">旧的</a></p>');
@@ -500,6 +529,31 @@ test('with a template called Default, a page that says nothing of its looks has 
     assert.equal(it.says('学习/再来'), '<p>庚</p>\n');
     right();
   }
+});
+
+test('the program finds the pages that say all the words, and the line that says them', async (t) => {
+  const it = library(t);
+  it.put('家/待办', '<h1>这周要做的</h1>\n<ul><li>买菜</li><li><label><input type="checkbox"> 明天，交<b>房</b>租！别忘了</label></li></ul>');
+  it.put('论文/实验', '<p>The cache of <i>K</i>V pairs</p>');
+  it.put('论文/综述', '<p>Why a KV\n  cache helps: R&amp;D says so</p><table><tr><td>甲</td><td>乙</td></tr></table>');
+  it.put('日记', '<style>.kv{}</style><script>"KV cache"</script><textarea>鱼 &lt;b&gt;</textarea><input value="虾"><input type="hidden" value="蟹"><!-- 贝 --><p title="螺">海边</p>');
+  it.put('Trash/旧的', '<p>交房租</p>');
+  it.run([]);
+  for (const [at, name] of ['日记', '论文/综述', '论文/实验', '家/待办'].entries()) fs.utimesSync(it.file(name + '.html'), 1_000 + at, 1_000 + at);
+  it.hook('claude', 'SessionStart');
+  for (let i = 0; i < 100 && !await it.page('who').catch(() => null); i++) await new Promise((done) => setTimeout(done, 30));
+  const find = async (words) => (await it.page('search', '日记', words)).found;
+  assert.deepEqual(await find('交房租'), [['家/待办', ' 明天，', '交房租', '！别忘了']], 'a word of which a part is bold is one word, and what was thrown away is not looked at');
+  assert.deepEqual(await find('kv  Cache'), [['论文/综述', 'Why a ', 'KV cache', ' helps: R&D says so'], ['论文/实验', 'The cache of ', 'KV', ' pairs']], 'first where they stand together, though it is older');
+  assert.deepEqual(await find('ach'), [['论文/实验', 'The ', 'cache', ' of KV pairs'], ['论文/综述', 'Why a KV ', 'cache', ' helps: R&D says so']], 'the last written first, and the whole word');
+  assert.deepEqual((await find('r&d')).map(([page]) => page), ['论文/综述']);
+  assert.deepEqual([await find('甲乙'), (await find('甲 乙')).length], [[], 1], 'two cells are not one word');
+  assert.deepEqual([(await find('<b>')).length, (await find('虾')).length], [1, 1], 'what is in a field');
+  for (const unseen of ['蟹', '贝', '螺', '.kv', 'nbsp', '没有的', '(*[\\', '', '  ']) assert.deepEqual(await find(unseen), [], unseen);
+  // It keeps what it has read, and sees what changed since.
+  it.put('日记', '<p>交房租</p>');
+  fs.renameSync(it.file('论文/实验.html'), it.file('论文/旧实验.html'));
+  assert.deepEqual([(await find('房租')).map(([page]) => page), (await find('pairs')).map(([page]) => page), await find('海边')], [['日记', '家/待办'], ['论文/旧实验'], []]);
 });
 
 test('the program in the background shows the pages, and writes and copies them for whoever has the key', async (t) => {

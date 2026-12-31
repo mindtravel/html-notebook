@@ -69,7 +69,8 @@ function read(source) {
     const named = it.parentElement.closest(CSS.escape(pieces[it.data.slice(1)].text.match(/[^<\/\s>]+/)[0]));
     while (named && it.parentElement !== named && !it.nextSibling) it.parentElement.after(it);
   }
-  const inner = (node) => [...node.childNodes].map(put).join('');
+  // What a template holds is no child of it.
+  const inner = (node) => [...(node.content?.childNodes ?? node.childNodes)].map(put).join('');
   function put(node) {
     if (node.nodeType === 3) return node.data.replaceAll(MARK, '&');
     if (node.nodeType === 8) return isEnd(node) ? pieces[node.data.slice(1)].text : `<!--${node.data}-->`;
@@ -850,15 +851,19 @@ export async function edit({ button, says, ask, controls, t: say }) {
   };
   const take = writable(win, file, controls, save, () => { says.value = t('This is for your agent: leave it a comment here', '这里用批注让 agent 改'); });
   const leave = (event) => { save(); if (left) event.preventDefault(); };
-  /** Escape ends it. And the keys for how words look are never the browser's, wherever they are pressed: it may open a side bar with them. */
+  /** Contents, or a folder, while it is open. */
+  const list = () => button.getRootNode().querySelector(':popover-open');
+  /** Escape ends it, unless it is there to close the list. And the keys for how words look are never the browser's, wherever they are pressed: it may open a side bar with them. */
   const keys = (event) => {
-    if (event.key === 'Escape') finish(button, says);
+    if (event.key === 'Escape' && !list()) finish(button, says);
     if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && /^[biu]$/i.test(event.key)) event.preventDefault();
   };
   view = { frame, save, saved: () => saving, close() { frame.remove(); page.style.scrollbarWidth = bar.style.paddingRight = ''; removeEventListener('beforeunload', leave); removeEventListener('blur', save); removeEventListener('keydown', keys, true); } };
   // The words of the last second are not kept yet.
   addEventListener('beforeunload', leave);
   for (const it of [win, window]) { it.addEventListener('blur', save); it.addEventListener('keydown', keys, true); }
+  // The browser itself closes the list only for a click into the page around this one.
+  win.addEventListener('focus', () => list()?.hidePopover());
 
   // The cursor goes to the words the person last clicked while reading; where the page has them more than once, to the nearest.
   win.focus();

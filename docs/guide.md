@@ -73,7 +73,7 @@ For an address anyone can open, have your agent put the page on GitHub Pages. Wh
 
 Pages are ordinary `.html` files in ordinary folders. There is no database and no account. Move, rename and delete them as you like; without HTML Notebook they still open in any browser.
 
-A git repository in the folder keeps a snapshot when a conversation begins, at most one every half hour, so an earlier version can be brought back.
+A git repository in the folder keeps a snapshot when a conversation begins, at most one every half hour, so an earlier version can be brought back. Files of more than 10 MB are left out.
 
 ## What works where
 

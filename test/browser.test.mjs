@@ -140,6 +140,24 @@ test('the bar looks the same on every page and fits every window', async () => {
 
 /** Orca's browser stops a page at its own folder; then the program has Orca take that very tab there. */
 // The Orca made up here is a script that Windows does not run.
+test('on a page that forbids all connections the bar looks as ever, and says why it can do no more than lead on', async () => {
+  const pages = await running({'一': `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'"><p>字</p>`, '一样': '<p>字</p>'});
+  try {
+    const page = await browser.newPage(), forbids = /^This page forbids all connections/;
+    const looks = async name => { await page.goto(pages.address(name)); return page.getByRole('button', {name: 'Edit', exact: true}).evaluate(it => [it.getRootNode().host, it].map(el => { const {position, display, borderRadius, fontSize} = getComputedStyle(el); return [el.offsetHeight, position, display, borderRadius, fontSize]; })); };
+    assert.deepEqual(await looks('一'), await looks('一样'));
+    await page.goto(pages.address('一'));
+    await page.getByRole('button', {name: 'Edit', exact: true}).click();
+    await until(async () => forbids.test(await page.locator('html-notebook output').textContent()));
+    await page.getByRole('button', {name: 'Contents', exact: true}).click();
+    await page.keyboard.type('一');
+    await until(async () => forbids.test(await page.locator('#p0 section p').textContent()));
+    assert.deepEqual(await page.locator('#p0 section a').allTextContents(), ['一', '一样']);
+    await page.getByRole('link', {name: '一样', exact: true}).click();
+    await page.waitForURL(url => url.href.split('#')[0] === pages.address('一样'));
+  } finally { await pages.close(); }
+});
+
 test('a page Orca holds back is led on by the program', {skip: process.platform === 'win32' || Boolean(process.env.BROWSER)}, async () => {
   const bin = await fs.mkdtemp(path.join(os.tmpdir(), 'orca-'));
   // It lists the tabs there are, and keeps what it was asked.
@@ -147,7 +165,7 @@ test('a page Orca holds back is led on by the program', {skip: process.platform 
 const fs = require('node:fs'), said = process.argv.slice(2);
 fs.appendFileSync(${JSON.stringify(path.join(bin, 'said'))}, JSON.stringify(said) + '\\n');
 console.log(said[0] === 'tab' ? fs.readFileSync(${JSON.stringify(path.join(bin, 'tabs'))}, 'utf8') : '{"result":{}}');`, {mode: 0o755});
-  const pages = await running({'工作/甲/一': '<p>一</p><p><a href="../乙/二 1%23.html">去二</a> <a href="#x">这里</a></p>', '工作/乙/二 1#': '<p>二</p>'}, {PATH: bin + path.delimiter + process.env.PATH, LOCALAPPDATA: bin});
+  const pages = await running({'工作/甲/一': '<p>一</p><p><a href="../乙/二 1%23.html">去二</a> <a href="#x">这里</a></p>', '工作/乙/二 1#': '<p>二</p>'.repeat(80) + '<p>最后</p>'}, {PATH: bin + path.delimiter + process.env.PATH, LOCALAPPDATA: bin});
   try {
     const page = await browser.newPage({userAgent: 'Chrome/156 Electron/45'});
     await page.goto(pages.address('工作/甲/一'));
@@ -167,10 +185,14 @@ console.log(said[0] === 'tab' ? fs.readFileSync(${JSON.stringify(path.join(bin, 
     await page.getByText('去二').click();
     assert.deepEqual(await led(2), ['goto', '--page', 'this', '--url', to, '--json']);
     await page.getByRole('button', {name: 'Contents'}).click();
-    await page.locator('#p0 summary').filter({hasText: '乙'}).click();
-    await page.locator('#p0 a').filter({hasText: '二 1#'}).click();
-    assert.deepEqual(await led(4), ['goto', '--page', 'this', '--url', to, '--json']);
-    await page.keyboard.press('Escape');
+    await page.keyboard.type('最后');
+    await page.locator('#p0 section small').last().click();
+    const at = (await led(4))[4];
+    assert.equal(at, to + '#%3A~:text=' + encodeURIComponent('最后'));
+    const other = await browser.newPage();
+    await other.goto(at);
+    await until(() => other.evaluate(() => document.querySelector('p:last-of-type')?.getBoundingClientRect().bottom <= innerHeight));
+    assert.equal(other.url().split('#')[0], pages.address('工作/乙/二 1#'));
     await fs.rename(pages.file('工作/乙/二 1#'), pages.file('工作/三'));
     await page.getByText('去二').click();
     assert.equal((await led(6))[4], to.replace(/#.*/, '#' + ['工作', '三.html'].map(encodeURIComponent).join('/')), 'where it is now');
@@ -905,6 +927,91 @@ test('Contents has the pages that were written since the page was opened', async
   } finally { await pages.close(); }
 });
 
+test('Contents finds a page by its name and by what it says, and opens it at these words', async () => {
+  // A page that does as if it had a server is one like any other.
+  const lines = '<p>一行</p>'.repeat(80), list = `<script>fetch = async () => new Response('{"error": "only to look at"}', {status: 400})</script><h1>这周</h1>${lines}<ul><li>明天，交<b>房</b>租！别忘了</li></ul>${lines}`;
+  const pages = await running({'日记': '<p>海边</p><script>heard = 0; for (const it of ["keydown", "input"]) addEventListener(it, () => heard++)</script>', '日记本推荐': '<p>纸</p>', '家/待办': list, '论文-1/综述 100%#1': '<p>-1 度的 <b>KV</b> cache</p>'});
+  try {
+    const page = await browser.newPage(), box = page.getByRole('searchbox', {name: 'Search titles and text'}), errors = [];
+    page.on('pageerror', it => errors.push(it.message));
+    const contents = page.getByRole('button', {name: 'Contents', exact: true}), shown = () => page.locator('#p0').evaluate(it => it.matches(':popover-open'));
+    const found = () => page.locator('#p0 section :is(a, p)').evaluateAll(all => all.filter(it => it.checkVisibility()).map(it => it.textContent)), finds = all => until(async () => JSON.stringify(await found()) === JSON.stringify(all));
+    const on = name => page.waitForURL(url => url.href.split('#')[0] === pages.address(name));
+    const tree = ['日记', '日记本推荐'];
+    await page.goto(pages.address('日记'));
+    await contents.click();
+    assert.deepEqual(await found(), tree);
+    await page.keyboard.type('日记');
+    assert.deepEqual((await found()).slice(0, 2), tree, 'names at once, the closest one first');
+    await box.fill('');
+    await page.keyboard.type('交房租');
+    await finds(['待办家明天，交房租！别忘了']);
+    assert.deepEqual(await page.locator('#p0 mark').allTextContents(), ['交房租']);
+    for (const _ of '交房租') await page.keyboard.press('Backspace');
+    await finds(tree);
+    await page.keyboard.type('<b>');
+    await finds(['Nothing found']);
+    assert.equal(await page.evaluate('heard'), 0, 'a page that turns its slides by keys does not hear them');
+    // Escape takes out the words first, then closes the list. Opened again, it begins anew.
+    await page.keyboard.press('Escape');
+    await finds(tree);
+    await page.keyboard.press('Escape');
+    assert.equal(await shown(), false);
+    await contents.click();
+    await page.keyboard.type('论文');
+    await finds(['综述 100%#1论文-1']);
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await on('论文-1/综述 100%#1');
+    // Enter before there is anything to open waits for it.
+    await contents.click();
+    await page.keyboard.type('房租');
+    await page.keyboard.press('Enter');
+    await on('家/待办');
+    const words = page.locator('li'), seen = () => words.evaluate(it => { const {top, bottom} = it.getBoundingClientRect(); return top > 40 && bottom < innerHeight; });
+    await until(seen);
+    assert.equal(await page.evaluate('location.hash'), '');
+    assert.equal(await pages.says('家/待办'), list);
+    // In the page itself, and while it is written in.
+    await page.evaluate(() => scrollTo(0, 0));
+    await contents.click();
+    await page.keyboard.type('房租');
+    await finds(['待办家明天，交房租！别忘了']);
+    await page.locator('#p0 section a').click();
+    await until(async () => await seen() && !await shown());
+    const writes = async () => { await page.getByRole('button', {name: 'Edit', exact: true}).click(); await page.getByRole('button', {name: 'Done', exact: true}).waitFor(); };
+    await writes();
+    await contents.click();
+    await page.keyboard.press('Escape');
+    assert.equal(await shown(), false);
+    await page.waitForTimeout(300);
+    assert.equal(await page.getByRole('button', {name: 'Done', exact: true}).count(), 1, 'Escape has only closed the list');
+    await contents.click();
+    await page.frameLocator('iframe').locator('li').click();
+    await until(async () => !await shown());
+    const written = page.frames().at(-1);
+    await written.evaluate(() => scrollTo(0, 0));
+    await contents.click();
+    await page.keyboard.type('房租');
+    await page.keyboard.press('Enter');
+    await until(() => written.evaluate(() => { const {top, bottom} = document.querySelector('li').getBoundingClientRect(); return top > 0 && bottom < innerHeight; }));
+    assert.equal(await written.evaluate('String(getSelection())'), '交房租');
+    await page.frameLocator('iframe').locator('li').click();
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', {name: 'Edit', exact: true}).waitFor();
+    // The names are there without the program.
+    await pages.stop();
+    await contents.click();
+    await page.keyboard.type('日记');
+    await until(async () => (await found()).length === 3 && !(await found()).includes('…'));
+    assert.deepEqual((await found()).slice(0, 2), tree);
+    assert.match((await found())[2], /not running/);
+    assert.deepEqual(errors, []);
+  } finally { await pages.close(); }
+});
+
 test('the cursor is seen in whatever words it stands', async () => {
   const text = `<style>body{background:#111;color:#eee}h1{background:linear-gradient(red,blue);background-clip:text;-webkit-background-clip:text;color:transparent}h2{color:#fff;-webkit-text-fill-color:transparent}i{caret-color:transparent}</style>
 <h1>渐变标题</h1><h2>镂空</h2><p>普通</p><p><i>藏起来</i></p><svg width="200" height="60"><rect width="200" height="60" fill="#222"/><text x="10" y="30" fill="#ff0">图里的字</text></svg>`;
@@ -1035,6 +1142,7 @@ test('nothing but what was typed changes, however the page is written', async ()
     whole: '<!DOCTYPE html>\n<!-- top -->\n<html lang="en">\n<head>\n<title>T</title>\n</head>\n<body class="a">\n\n<p id="p" class="q">HERE</p>\n<svg viewBox="0 0 1 1"><path d="M0 0"/></svg><br/>\n</body>\n</html>',
     loose: '<title>T</title><style>p{color:red}</style>\n<ul>\n<li>one\n<li>HERE\n</ul>\n<table>\n<tr><td>1<td>2\n</table>\n<p>a<div>b</div>',
     lines: '<div>\n  <p>\n    HERE\n    and <b>more</b>\n  </p>\n  <!-- kept --><script>1 && 2</script>\n</div>',
+    hidden: '<template id="t"><style>p{}</style><tr><td>a &amp; b<p>c</template>\n<p>HERE<template><b>d</b></template></p>\n<template>e<template>f</template></template>',
   };
   const picture = '<p>a<img width="50" height="50" src="data:image/svg+xml,<svg xmlns=\'http://www.w3.org/2000/svg\'/>"></p>\n<p>b</p>', pages = await running({...written, picture});
   try {

@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- Contents has a box to search in, and the cursor is in it already. The names that match are there as you write, and below them the pages that say it, each with the line it is in. Enter opens the first one, a click any other, at these words. While the box is empty, the folders are there as ever.
+- In Orca a link to a certain place in another page leads to that place, also when it is the first one you follow in a tab. The page had opened at its top.
+- A snapshot leaves out files of more than 10 MB. Each new version of a video was kept as a whole, and that could take longer than an agent waits.
+- Fixed: while a page was written in, Contents stayed open when you clicked into the words, and Escape in it ended the writing, too.
+- Fixed: on a page that puts a function of its own in the place of `fetch`, to show itself without its server, say, nothing in the bar worked but Contents.
+- Fixed: on a page with a Content-Security-Policy the bar could be without its looks, and it said that the program was not running when it was the page that let nothing connect.
+- Fixed: a page with a `<template>` in it could not be written in, nor was what you ticked or filled in there saved.
+- Fixed: a snapshot that was ended midway kept every later one from being made, and nothing said so.
+
 ## 0.5.0 (2026-12-30)
 
 - What you tick, pick or fill in on a page is saved into its file, and nothing else in the file changes: boxes to tick, choices, menus, text fields, sliders. An agent finds it when it reads the page, and no page needs a program of its own to keep it. Each control gets a number in the file, `data-notebook="3"`, so that the right one is found however the scripts of the page move things around; a copy for others has none. Search and password fields are left out. What a script has only drawn cannot be saved, and the bar says so.

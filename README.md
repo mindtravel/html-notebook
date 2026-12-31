@@ -34,7 +34,7 @@ HTML Notebook puts them in one local folder and adds what they were missing:
 
 - **Edit in place, layout intact.** Press **Edit** and change the words on the page itself. **Only the words you change are changed in the file**; its styles and structure stay as they were.
 - **One memory for every agent.** Claude Code, Codex, Antigravity and DSH read and write the same folder. What you worked out with one, another can look up and carry on with.
-- **Contents built in, always in step.** A bar at the top of every page takes you to any folder and page. When an agent updates the page you have open, it reloads by itself; when a file is moved, links and open pages follow.
+- **Contents built in, always in step.** A bar at the top of every page takes you to any folder and page, and in Contents you can search titles and text. When an agent updates the page you have open, it reloads by itself; when a file is moved, links and open pages follow.
 - **Share as a single file.** Press **Copy** and the whole page, pictures included, becomes one self-contained `.html` file that anyone can open.
 
 ## Open it where your agent is

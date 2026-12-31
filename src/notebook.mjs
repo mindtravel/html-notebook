@@ -16,7 +16,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const HERE = dirname(realpathSync(fileURLToPath(import.meta.url)));
 const PROGRAM = '.program', TRASH = ['Trash', '回收站'], TEMPLATES = ['Templates', '模板'], DEFAULTS = ['Default', '默认'], FILES = '.files', BAR = '.nav.js', ENTRY = '.open.html', LINE = `<script src="${BAR}"></script>`;
-const DAY = 24 * 60 * 60_000, KEPT = 7 * DAY, EVERY = 30 * 60_000;
+const DAY = 24 * 60 * 60_000, KEPT = 7 * DAY, EVERY = 30 * 60_000, BIG = 10 * 1024 * 1024;
 /** Said in the language it was installed in. */
 let language = process.env.HTML_NOTEBOOK_LANG;
 try { language ??= JSON.parse(readFileSync(join(HERE, 'server.json'), 'utf8')).language; } catch { /* Not installed. */ }
@@ -408,15 +408,19 @@ function writeLooks(root, now, templates, looks) {
 
 const git = (root, words, input = '') => execFileSync('git', ['-c', 'safe.directory=*', '-c', 'core.quotePath=false', '-c', 'core.autocrlf=false', '-C', root, ...words], { input, maxBuffer: 1 << 28, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
 
-/** Keeps everything as it is now, so that all can be brought back. */
+/** Keeps everything as it is now, so that all can be brought back, except what is [BIG]: a video would be kept anew as a whole each time it changes, and a hook is given only some seconds. */
 function snapshot(root) {
   quietly(() => {
     if (!existsSync(join(root, '.git'))) git(root, ['init', '-q']);
-    const ignored = join(root, '.gitignore');
+    const ignored = join(root, '.gitignore'), lock = join(root, '.git', 'index.lock');
     if (!existsSync(ignored)) writeFileSync(ignored, [BAR, `/${ENTRY}`, '.*.tmp', `/${PROGRAM}/`, ''].join('\n'));
     const last = +quietly(() => git(root, ['log', '-1', '--format=%ct']).toString(), 0) * 1000;
-    if (Date.now() - last < EVERY || !git(root, ['status', '--porcelain']).length) return;
-    git(root, ['add', '-A']);
+    if (Date.now() - last < EVERY) return;
+    // One that was ended midway has left it behind, and with it there git would never write again.
+    if (quietly(() => Date.now() - statSync(lock).mtimeMs > EVERY)) remove(lock);
+    const changed = git(root, ['status', '--porcelain', '-z', '-uall', '--no-renames']).toString().split('\0').filter(Boolean).map((it) => it.slice(3)), big = changed.filter((it) => quietly(() => statSync(join(root, it)).size > BIG));
+    if (changed.length === big.length) return;
+    git(root, ['add', '-A', '--pathspec-from-file=-', '--pathspec-file-nul'], ['.', ...big.map((it) => ':(exclude,literal)' + it)].join('\0'));
     git(root, ['-c', 'user.name=HTML Notebook', '-c', 'user.email=html-notebook@localhost', 'commit', '-q', '-m', t('snapshot', '快照')]);
   });
 }
@@ -924,14 +928,14 @@ function showLinked(root, address, runs) {
   return opens ? t(`Opened ${basename(path)}`, `已打开 ${basename(path)}`) : t(`${basename(path)} is selected in its folder`, `已在文件夹里选中 ${basename(path)}`);
 }
 
-/** Has Orca take the tab whose address ends in [mark] to the page [to], which it does not let the page itself do; answers what the bar is to say. */
-async function moveTab(root, { to, mark }) {
+/** Has Orca take the tab whose address ends in [mark] to the page [to], and there to the place [hash], which it does not let the page itself do; answers what the bar is to say. */
+async function moveTab(root, { to, hash = '', mark }) {
   if (typeof to !== 'string' || !/^#page-\w+$/.test(mark) || to.split('/').some((it) => it.startsWith('.')) || !fileIn(root, to)) return t('This page is gone', '这个页面不在了');
   const own = join(process.env.LOCALAPPDATA ?? '', 'Programs', 'orca', 'resources', 'bin', 'orca.exe');
   const orca = (...words) => new Promise((done, fail) => execFile(existsSync(own) ? own : 'orca', [...words, '--json'], { cwd: homedir(), windowsHide: true, timeout: 15_000, maxBuffer: BODY }, (problem, said) => problem ? fail(problem) : done(JSON.parse(said).result)));
   try {
     const { tabs } = await orca('tab', 'list', '--worktree', 'all');
-    await orca('goto', '--page', tabs.find((it) => it.url?.endsWith(mark)).browserPageId, '--url', `${pathToFileURL(join(root, ENTRY)).href}#${to.split('/').map(encodeURIComponent).join('/')}`);
+    await orca('goto', '--page', tabs.find((it) => it.url?.endsWith(mark)).browserPageId, '--url', `${pathToFileURL(join(root, ENTRY)).href}#${to.split('/').map(encodeURIComponent).join('/')}${hash.replace(':~', '%3A~')}`);
     return '';
   } catch { return t('Orca keeps this tab in its folder; open the page in a new tab', '这个标签页跳不过去，请新开一个标签页'); }
 }
@@ -958,6 +962,30 @@ function follow(root, place, address) {
   return !to || to === path && !outside(to) ? {} : { to: outside(to) ? pathToFileURL(resolve(root, to)).href : to.split('/').map(encodeURIComponent).join('/') };
 }
 
+/** What there is to read on a page that says [source], line by line. A word of which a part is bold, or a link, is one word. */
+const readable = (source) => decode(source.replace(/\s+/g, ' ').replace(TAGS, (tag, whole, end, name = whole) => {
+  name = name?.toLowerCase();
+  if (name === 'textarea') return ` ${tag.replace(/^<[^>]*>|<[^>]*>$/g, '')} `;
+  if (name === 'input') { const it = { name, attributes: attributes(tag) }; return keeps(it) && !/^(checkbox|radio|hidden)$/i.test(it.attributes.type) ? ` ${it.attributes.value ?? ''} ` : ' '; }
+  return /^t[dh]$/.test(name) ? ' ' : [BLOCKS, ENDS, EMPTY].some((it) => it.has(name)) ? '\n' : '';
+})).replace(/ +/g, ' ');
+// The words of every page as long as it stays as it is: to read them all takes longer than to look through them.
+let texts = new Map();
+/** The pages that say all of [words]: those that have them in one piece first, then the last written. Of each its path, and the line where it says them: what is before, the words up to where they end, what comes after. */
+function pagesWith(root, words) {
+  const all = words.toLowerCase().split(/\s+/).filter(Boolean), phrase = all.join(' ');
+  texts = new Map([...findPages(root).pages].filter(([place]) => !inTrash(place)).flatMap(([place, file]) => quietly(() => {
+    const now = stateOf(file), had = texts.get(place);
+    return [[place, unchanged(had, now) ? had : { ...now, text: readable(read(file)) }]];
+  }, [])));
+  return [...texts].flatMap(([place, { at: time, text }]) => {
+    const low = text.toLowerCase(), whole = low.includes(phrase), first = whole ? phrase : all[0];
+    if (!all.length || !all.every((it) => low.includes(it))) return [];
+    const at = low.indexOf(first), end = at + first.length, from = at - text.slice(Math.max(0, at - 30), at).match(/[\p{L}\p{N}]*$/u)[0].length, to = end + text.slice(end, end + 30).match(/^[\p{L}\p{N}]*/u)[0].length;
+    return [{ whole, time, it: [place.slice(0, -5), text.slice(Math.max(0, from - 20), from).split('\n').pop(), text.slice(from, to), text.slice(to, to + 60).split('\n')[0]] }];
+  }).sort((a, b) => b.whole - a.whole || b.time - a.time).map(({ it }) => it);
+}
+
 const GONE = t('This page is gone; reload and try again', '这个页面不在了，刷新后再试'), STALE = t('This page is out of date; reload and try again', '这一页是旧的，刷新后再试');
 /** What a page asks for: its words as they are in the file now, to have them written, or to be copied. */
 async function handle(root, what, place, sent) {
@@ -967,6 +995,7 @@ async function handle(root, what, place, sent) {
   if (what === 'follow') return follow(root, place, sent);
   if (what === 'show' || what === 'run') return { says: await showLinked(root, sent, what === 'run') };
   if (what === 'find') return { found: findPaths(JSON.parse(sent)) };
+  if (what === 'search') return { found: pagesWith(root, sent) };
   if (what === 'tidy') { check(root, false, true); return {}; }
   // One that is wrong stays as it is written.
   if (what === 'draw') return { drawn: JSON.parse(sent).map((it) => quietly(() => typeset(it), null)), looks: formulaLooks() };
