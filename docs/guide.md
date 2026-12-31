@@ -80,11 +80,11 @@ Pages are ordinary `.html` files in ordinary folders. There is no database and n
 
 ## Who changed what
 
-Ten seconds after somebody has finished writing, the program puts the change into the git repository in the folder by itself. Its author is you or the agent, and its message says which pages have changed. What the same one goes on to write within half an hour is added to that entry.
+Ten seconds after somebody has finished writing, the program puts the change into the git repository in the folder by itself. Its author is “User” or the name of the agent, and its message says which pages have changed. What the same one goes on to write within half an hour is added to that entry, unless the folder is connected to GitHub.
 
 `git log` shows it, or just ask your agent who has changed a page and what it said before. Pages that were deleted are in there, too, and can be brought back.
 
-The program knows your changes when you make them on the page itself, and those of an agent with automatic checks. Everything else, from an agent with only the skill, a script or another editor, is put down as somebody else's. Files of more than 10 MB are left out.
+The program knows your changes when you make them on the page itself, and those of an agent with automatic checks. Everything else, from an agent with only the skill, a script or another editor, has “Others” as its author. Files of more than 10 MB are left out.
 
 For a backup on GitHub, have your agent push the folder to a private repository of yours, and again when it should be brought up to date.
 
