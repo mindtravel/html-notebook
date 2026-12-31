@@ -2,7 +2,8 @@
 // says. Whoever added only this plugin, from a market for instance, has no such program yet, so it sees to that first.
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { place } from '../src/place.mjs';
@@ -37,6 +38,14 @@ const install = safely(async (root) => {
   }
 });
 
+/** The files the tool [name] of DSH is to write, by what is [sent] to it; none when it is not one for files. */
+const written = (name, sent) => name === 'apply_patch' ? [...sent.input.matchAll(/\*\*\* (?:(?:Add|Update|Delete) File|Move to): ([^\n]*)/g)].map(([, path]) => path.trimEnd()) : ['write', 'edit'].includes(name) ? [sent.file_path] : [];
+/** Whether [path], as such a tool is given it, is a page in the folder with these [names]. One with `..` in it may lead anywhere, and one that is a link may be anything. */
+const isPage = (path, names) => {
+  const file = path.replace(/^~(?=[\\/])/, homedir), [given, ...folders] = [file, ...names].map((it) => it.replaceAll('\\', '/').toLowerCase());
+  return given.endsWith('.html') && folders.some((it) => given.startsWith(it + '/') && !given.includes('/.', it.length)) && !lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink();
+};
+
 export function apply(ctx, { root: elsewhere } = {}) {
   const root = elsewhere ?? place(), program = join(root, '.program', 'packup.mjs'), begun = new WeakSet();
   const installed = elsewhere ? null : install(root);
@@ -68,21 +77,19 @@ export function apply(ctx, { root: elsewhere } = {}) {
     return said ? { ...decision, additionalContexts: [...decision.additionalContexts ?? [], said] } : decision;
   });
 
-  // The pages are written without the person being asked each time: a conversation may write in this one folder, as long as it is there. In one that may write
-  // in a folder that is gone, DSH refuses everything else as well, so each tool looks again first. Before 0.2.2 DSH has no such thing, and goes on asking.
+  // A page is written without the person being asked each time: a conversation may write in this folder while a tool of DSH for files writes pages there, and nothing else. No other
+  // tool begins meanwhile. The rest is still asked about, as some of it runs outside of DSH's sandbox: the program, what git starts, a script among the pages. Before 0.2.2 DSH has no
+  // such thing, and goes on asking.
   ctx.inject(['sandboxPolicy'], (scope) => {
-    const policy = scope.sandboxPolicy, allowed = new WeakMap();
+    const policy = scope.sandboxPolicy;
     if (!policy.registerWritableRoot) return;
-    const allow = safely((session, there = existsSync(program)) => {
-      const folder = there ? realpathSync.native(root) : undefined, had = allowed.get(session);
-      if (had?.folder === folder) return;
-      had?.end();
-      allowed.set(session, folder && { folder, end: policy.registerWritableRoot(session, folder) });
+    const allow = safely(({ agent, name, arguments: sent }) => {
+      const files = agent && existsSync(program) ? written(name, sent) : [], folder = files.length && realpathSync.native(root);
+      return folder && files.every((it) => isPage(it, [root, folder])) ? policy.registerWritableRoot(agent.session, folder) : null;
     });
-    const first = async ({ agent }) => { await installed; return allow(agent.session); };
-    scope.on('agent/created', first);
-    for (const agent of ctx.agents.list()) first({ agent });
-    scope.on('tools/pre-execute', async ({ agent }, next) => { if (agent) await allow(agent.session); return next(); });
-    scope.on('agent/disposed', ({ agent }) => allow(agent.session, false));
+    scope.on('tools/execute', async (exec, next) => {
+      const end = await allow(exec);
+      try { return await next(); } finally { end?.(); }
+    });
   });
 }

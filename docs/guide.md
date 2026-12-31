@@ -99,7 +99,7 @@ For a backup on GitHub, have your agent push the folder to a private repository 
 | Cursor, VS Code with GitHub Copilot, Windsurf (now Devin Desktop), Gemini CLI, Trae, Trae CN, CodeBuddy | Skill and automatic checks, made from their documentation and not yet tried in the programs themselves. VS Code has the checks only where there is a `~/.copilot`, and Windsurf only where there is Devin's own folder (`~/.config/devin`, on Windows `%APPDATA%\devin`); otherwise just the skill. In Trae, see that the hooks are on under Settings > Hooks; in CodeBuddy, approve them with `/hooks` |
 | Qoder, QoderWork, Kiro, Cline, Roo Code, OpenCode, Zed, JetBrains Junie, Kimi, Qwen Code, Kilo Code, Droid, OpenClaw | Only the skill: they are not told what is wrong with a page, nor what others have changed. Not yet tried in the programs themselves |
 | Doubao (desktop) | Add it by hand: on its page of skills choose to upload one, and give it a folder with [`SKILL.md`](../skill/SKILL.md) in it. It has to be able to reach the files and run commands on this computer |
-| DSH 0.3 and later | Add the plugin `mindtravel-packup` in DSH, that is all. Where Packup is not installed yet, it installs it, for DSH alone, and from then on an update of the plugin updates Packup. Skill, automatic checks, and DSH's own preview shows the pages with their bar. With the plugin, DSH may write in this folder without asking you each time, and only in this one; on Windows, a command that changes something there still asks |
+| DSH 0.3 and later | Add the plugin `mindtravel-packup` in DSH, that is all. Where Packup is not installed yet, it installs it, for DSH alone, and from then on an update of the plugin updates Packup. Skill, automatic checks, and DSH's own preview shows the pages with their bar. With the plugin, DSH writes a page in this folder without asking you each time; for a command that changes something there, and for a script, it still asks |
 | Other agents that can run commands | Many read `~/.agents/skills`, where the skill is put for those above that do. Otherwise give them [`skill/SKILL.md`](../skill/SKILL.md). They, too, have only the skill and are not told what is wrong with a page |
 
 ## Privacy and safety
@@ -107,7 +107,7 @@ For a backup on GitHub, have your agent push the folder to a private repository 
 - Packup itself sends nothing anywhere, and there is a backup on GitHub only if you want one. **An agent that reads a page sends it to its own provider**, as with any file.
 - A small program runs in the background and listens on `127.0.0.1` only. It shows, edits and copies pages only for whoever has the key in `~/packup`.
 - Pages are web pages: scripts in them run, and could use that key to change other pages or to run a script that lies in `~/packup`. Do not put pages or scripts you do not trust in it.
-- The installer adds a skill and hooks to the settings of the agents it finds, and keeps a copy of each settings file first (`*.before-packup`). On Windows it also has the small program start when you log in. The DSH plugin does the same and lets DSH write in this one folder without asking, but does not go into the settings of any other agent.
+- The installer adds a skill and hooks to the settings of the agents it finds, and keeps a copy of each settings file first (`*.before-packup`). On Windows it also has the small program start when you log in. The DSH plugin does the same and lets DSH write the pages in this one folder without asking, but does not go into the settings of any other agent.
 
 ## Update and remove
 

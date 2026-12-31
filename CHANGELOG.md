@@ -4,7 +4,7 @@
 
 - HTML Notebook is called Packup now and has a new icon. `npx mindtravel-packup install` takes over what you have: your pages stay in the folder they are in. In DSH, add the plugin `mindtravel-packup` and remove `html-notebook`.
 - The pages can lie in any folder: `npx mindtravel-packup install ~/Documents/Pages`.
-- In DSH your agent writes a page without asking you each time: the plugin lets it write in this one folder and nowhere else. On Windows that is true of the file tools of DSH; a command that changes something there still asks. DSH 0.2.2 or newer is needed.
+- In DSH your agent writes a page without asking you each time. A command that changes something in the folder, and a script, still ask, on every system. DSH 0.2.2 or newer is needed.
 - The welcome page is a short film now: eight screens, in English or Chinese, show what Packup does. The last one has the sentence for your agent, copied with one click.
 - The history says who has changed what. Ten seconds after you or an agent has written something it is kept in git, under your name or the agent's, and called by the pages it is about. What the same one writes within half an hour is one entry, as long as the folder is not connected to GitHub or the like. Until now there were only snapshots of everything, when a conversation began, and nobody could tell whose anything was.
 - An agent that has to do with the pages again is told what you and the other agents have changed there since: who, on which page, what it said and what it says now.
