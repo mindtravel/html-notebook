@@ -13,6 +13,10 @@ export const NAME = '我的 pages & 笔记';
 /** Where the program that listens at [port] shows [file] to an app: by its whole path, as our plugin asks for it in DSH. */
 export const shown = (port, key, file) => `http://127.0.0.1:${port}/${[key, ...file.split(path.sep)].filter(Boolean).map(encodeURIComponent).join('/')}`;
 
+// Whatever ends these tests midway: a program that is left behind would keep whoever waits for their last word waiting for ever.
+const servers = new Set();
+process.on('exit', () => servers.forEach(it => it.kill()));
+
 /** A folder of pages with the program beside them running, as it does in the background. */
 export async function running(pages, env = {}) {
   const place = await fs.mkdtemp(path.join(os.tmpdir(), '页面 ')), root = path.join(place, NAME), program = path.join(root, '.program');
@@ -28,6 +32,7 @@ export async function running(pages, env = {}) {
   let server;
   const serve = async () => {
     server = spawn(process.execPath, [path.join(program, 'packup.mjs'), 'serve'], {stdio: 'inherit', env: {...process.env, ...env}});
+    servers.add(server);
     const listens = async () => fetch(`http://127.0.0.1:${JSON.parse(await fs.readFile(path.join(program, 'server.json'), 'utf8')).port}/edit.js`).then(async it => (await it.text()).includes('export'), () => false);
     for (let i = 0; i < 200 && !await listens(); i++) await new Promise(done => setTimeout(done, 25));
   };
