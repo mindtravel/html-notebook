@@ -24,6 +24,8 @@ export function snapshot(root) {
     const changed = git(root, ['status', '--porcelain', '-z', '-uall', '--no-renames']).toString().split('\0').filter(Boolean).map((it) => it.slice(3)), big = changed.filter((it) => quietly(() => statSync(join(root, it)).size > BIG));
     if (changed.length === big.length) return;
     git(root, ['add', '-A', '--pathspec-from-file=-', '--pathspec-file-nul'], ['.', ...big.map((it) => ':(exclude,literal)' + it)].join('\0'));
+    // Another conversation that began at the same moment may have made it meanwhile.
+    if (!due()) return;
     git(root, ['-c', 'user.name=HTML Notebook', '-c', 'user.email=html-notebook@localhost', 'commit', '-q', '-m', t('snapshot', '快照')]);
     return;
   } catch (problem) {
