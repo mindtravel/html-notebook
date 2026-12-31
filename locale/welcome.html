@@ -1,23 +1,1125 @@
+<!-- [[这一页只是 Packup 的使用介绍，里面的例子都是演示，不是用户的内容。|This page only shows how Packup works. The examples in it are made up; they are not the user’s content.]] -->
 <!doctype html>
-<html>
+<html lang="[[zh-CN|en]]">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>[[欢迎使用 Packup|Welcome to Packup]]</title>
 <style>
-body { max-width: 44rem; margin: 0 auto; padding: 1.5rem; font: 16px/1.75 system-ui, sans-serif; color: #2a2018; }
-blockquote { margin: 1em 0; padding: .7em 1.1em; border-left: 3px solid #f0ad45; background: #fff6e6; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: #fff6e6; color: #2a2018; font: clamp(15px, min(1.3vw, 2.1vh), 19.5px)/1.65 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; overflow-x: hidden; }
+  .screen { display: none; }
+  .btn-primary { padding: 10px 24px; border: 0; border-bottom: 3px solid #c98a2c; border-radius: 9px; background: #f0ad45; color: #2a2018; font-family: inherit; cursor: pointer; transition: transform .12s, background .15s; }
+  .btn-primary:hover { background: #f5b958; } .btn-primary:active { transform: translateY(2px); }
+  .dots { position: fixed; z-index: 40; left: 50%; bottom: 14px; display: flex; gap: 8px; transform: translateX(-50%); }
+  .dot { width: 9px; height: 9px; padding: 0; border: 0; border-radius: 50%; background: #2a201826; cursor: pointer; } .dot.on { background: #f0ad45; transform: scale(1.25); }
+
+  /* A screen is a film: a picture, and below it one sentence at a time. */
+  .film { --warm: radial-gradient(75vmax 60vmax at 50% 40%, #fffaf1, #ffebc6); --cold: radial-gradient(75vmax 60vmax at 50% 40%, #c6d1db, #97a8b7); }
+  .film:is(.on, .off) { position: fixed; inset: 0; display: block; overflow: clip; background: var(--warm); }
+  .film.off { z-index: 1; pointer-events: none; }
+  .film .ground { position: absolute; inset: 0; visibility: hidden; }
+  .beat { position: absolute; inset: 0; visibility: hidden; }
+  .say { position: absolute; z-index: 2; left: 50%; top: 0; width: max-content; margin: 0; isolation: isolate; text-align: center; font-weight: 800; line-height: 1.32; letter-spacing: .01em; white-space: nowrap; }
+  .say b { position: relative; font-weight: inherit; }
+  .say b::before { content: ''; position: absolute; z-index: -1; inset: auto -.08em .05em; height: .4em; border-radius: .12em; background: #ffcd5e; transform: scaleX(var(--mark, 1)); transform-origin: 0 50%; }
+  .cold:not([data-warm]) .say b::before { background: #fff; }
+  .say.two span { display: block; }
+  #mark { position: fixed; z-index: 40; left: 0; top: 0; opacity: 0; color: #2a2018; font-size: 100px; font-weight: 800; line-height: 1.32; letter-spacing: .01em; white-space: nowrap; transform-origin: 0 0; pointer-events: none; }
+  #mark::before { content: ''; position: absolute; z-index: -1; inset: -.28em -.6em; border-radius: .5em; background: linear-gradient(#ffd27a, #f0ad45); box-shadow: inset 0 .03em 0 #ffe9bd, 0 calc(.12em * (1 - var(--down, 0))) 0 #b87a1e, 0 .3em .7em #0006; opacity: var(--key, 0); }
+  html:not([data-step="1"]) #mark { display: none; }
+  .pic { position: absolute; left: 50%; width: 0; height: 0; visibility: visible; isolation: isolate; line-height: 1.4; text-align: left; }
+  .pic > * { position: absolute; left: 0; top: 0; translate: -50% -50%; margin: 0; }
+  .pic svg { display: block; width: 100%; height: 100%; overflow: visible; }
+  .pic.stage { left: 0; width: 100%; height: var(--stage); }
+  .pic.stage > * { translate: none; }
+  .pic svg.logo { border-radius: 50%; background: #fff; } .pic svg.logo use { transform: scale(.58); transform-origin: 50% 50%; }
+  .hand { z-index: 9; width: 3.9em; height: 4.7em; translate: none !important; transform-origin: 0 0; pointer-events: none; }
+  .hand > svg { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 .2em .3em #0004); }
+  .hand b { position: absolute; left: 1.55em; top: 1.6em; padding: 0 .55em; border-radius: 0 .7em .7em .7em; background: #f0ad45; box-shadow: 0 .2em .6em #2a201840; color: #2a2018; font-size: 2em; font-weight: 800; line-height: 1.6; white-space: nowrap; }
+  .hand.ai b { background: #fff; }
+  .hand b svg { width: 1.2em; height: 1.2em; margin: .2em -.12em; }
+  .hand::before { content: ''; position: absolute; left: -3em; top: -3em; width: 6em; height: 6em; border: .45em solid #f0ad45; border-radius: 50%; opacity: calc(1 - var(--ring, 1)); scale: calc(.25 + var(--ring, 1)); }
+  .film .next { position: absolute; left: 50%; bottom: 5.4vh; translate: -50%; visibility: hidden; }
+  .film .next button { font-size: 19px; padding: 11px 30px; }
+  .film .next .hand { position: absolute; left: 82%; top: 60%; font-size: 12px; }
+  .film .next .hand b { left: 1.75em; top: .3em; }
+  html.early > packup-bar { translate: 0 var(--fall, -120%); }
+
+  /* The page that is put together on the first screen. */
+  .paper { width: 42em; height: 34em; padding: 2.4em 3em; border-radius: 1.1em; background: #fffdf9; box-shadow: 0 0 0 1px #2a201812, 0 1.8em 4em #2a201830; overflow: hidden; }
+  .paper h4 { margin: 0 0 .35em; font-size: 2.9em; font-weight: 800; line-height: 1.3; white-space: nowrap; }
+  .paper .bars { display: block; width: 100%; height: 13.5em; margin-bottom: 1.4em; }
+  .paper .bars text { font: 700 15px system-ui, "Microsoft YaHei", sans-serif; fill: #8c7862; text-anchor: middle; }
+  .paper p { margin: 0 0 .35em; font-size: 2.1em; font-weight: 500; line-height: 1.5; white-space: nowrap; }
+  .paper .day { font-weight: 800; }
+  @media (max-width: 640px) {
+    .paper { width: 28.5em; height: 31em; padding: 2em 2em; } .paper h4 { font-size: 2.5em; } .paper .bars { height: 12em; } .paper .bars text { font-size: 17px; } .paper p { font-size: 1.62em; }
+  }
+
+  /* The stage: behind, a whole window of some other app; before it a page of ours, with the real bar at its top. --frame, --cut and --edge are what that leaves free above, on the left and on the right. */
+  @property --top { syntax: '<length>'; inherits: true; initial-value: 0px; }
+  @property --left { syntax: '<length-percentage>'; inherits: true; initial-value: 0px; }
+  @property --right { syntax: '<length>'; inherits: true; initial-value: 0px; }
+  html { --bar: 40px; }
+  html:not(:has(> packup-bar)) { --bar: 0px; }
+  html.split, .stage { --frame: 48px; --cut: 40%; --edge: 22px; }
+  html.split { --top: var(--frame); --left: var(--cut); --right: var(--edge); }
+  html > packup-bar { top: var(--top); left: var(--left); right: var(--right); }
+  html.split > packup-bar { overflow: clip; border-radius: 10px 10px 0 0; }
+  @media (prefers-reduced-motion: no-preference) { html:not([data-editing]) { transition: --top .5s cubic-bezier(.65, 0, .35, 1), --left .5s cubic-bezier(.65, 0, .35, 1), --right .5s cubic-bezier(.65, 0, .35, 1); } }
+  .stage > :is(section, article) { box-sizing: border-box; overflow: hidden; font-family: system-ui, "Microsoft YaHei", sans-serif; }
+  .stage > article { z-index: 5; inset: var(--top) var(--right) 14px var(--left); border-radius: 10px; background: #fffdf9; box-shadow: 0 0 0 1px #2a20181f, 0 6px 26px #2a201838; }
+  .stage > section { left: 8px; top: 8px; bottom: 10px; width: calc(var(--cut) - 20px); border-radius: 12px; background: var(--face, #fff); box-shadow: 0 0 0 1px #2a201833, 0 10px 34px #2a20182b, 0 0 56px rgb(42 32 24 / calc(var(--lift, 0) * .55)); color: #1f1b16; font-size: clamp(16px, 2.06vw, 22px); font-weight: 500; line-height: 1.5; }
+  .stage > section > header { position: absolute; inset: 0 0 auto; display: flex; align-items: center; gap: 8px; box-sizing: border-box; height: calc(var(--frame) - 8px); padding: 0 14px; background: var(--head, #ece7dd); font-size: 16px; font-weight: 600; white-space: nowrap; }
+  .stage > section > header::before { content: ''; width: 47px; height: 11px; margin-right: 4px; background: radial-gradient(circle at 5.5px 50%, #2a20182e 5px, #0000 5.6px) 0 0 / 18px 100%; }
+  .stage > section > header svg { width: 28px; height: 28px; }
+  .stage > .ai > header { gap: 10px; border-bottom: 1px solid #2a201817; font-size: 22px; font-weight: 700; }
+  .stage > section.ai { --from: 60px; --side: calc(100% - var(--cut) + 6px); right: 8px; bottom: 0; width: auto; display: flex; flex-flow: column wrap; align-content: start; gap: .75em 3em; padding: var(--from) var(--side) 16px calc(var(--aside) + 14px); transform-origin: 60% 100%; }
+  .stage > section.ai:not(.on) { visibility: hidden; }
+  .stage > .ai > aside { box-sizing: border-box; }
+  .stage > .ai:not([data-ai="claude"]) > aside { position: absolute; left: 0; top: calc(var(--frame) - 8px); bottom: 0; width: var(--aside); padding: calc(var(--from) - var(--frame) + 4px) 7px 0; border-right: 1px solid #2a201814; background: var(--dim); }
+  .stage aside i { display: flex; align-items: center; gap: 7px; box-sizing: border-box; height: 30px; padding: 0 8px; border-radius: 8px; }
+  .stage aside i::before { content: ''; flex: none; width: 11px; height: 11px; border-radius: 3.5px; background: var(--line); }
+  .stage aside i::after { content: ''; width: 100%; height: 8px; border-radius: 4px; background: var(--line); }
+  .stage aside i:nth-of-type(3n+2)::after { width: 60%; }
+  .stage > .ai > .new { position: absolute; left: calc((var(--aside) + var(--cut)) / 2); top: 44%; width: 58px; height: 58px; margin: -29px; visibility: hidden; }
+  .stage :is(.you, .it) { position: relative; box-sizing: border-box; margin: 0; }
+  .stage .you { align-self: flex-end; max-width: 94%; padding: .38em .85em; border-radius: 1.1em 1.1em .3em 1.1em; background: var(--mine); text-wrap: balance; }
+  .stage .it { width: 100%; list-style: none; }
+  .stage > .ai > :is(.you, .it, .box) { opacity: var(--in, 1); }
+  .stage .it > .own { position: absolute; left: 0; top: .1em; width: 1.3em; height: 1.3em; }
+  .stage .it + .it > .own { display: none; }
+  .stage .link { color: #2563eb; white-space: nowrap; text-decoration: underline; text-decoration-thickness: .07em; text-underline-offset: .22em; }
+  .stage .link::before { content: ''; display: inline-block; width: 1.15em; height: 1.15em; margin-right: .12em; vertical-align: -.2em; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.35' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9.25 2.25H5A1.25 1.25 0 0 0 3.75 3.5v9A1.25 1.25 0 0 0 5 13.75h6a1.25 1.25 0 0 0 1.25-1.25V5.25zM9.25 2.25v3h3'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.35' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9.25 2.25H5A1.25 1.25 0 0 0 3.75 3.5v9A1.25 1.25 0 0 0 5 13.75h6a1.25 1.25 0 0 0 1.25-1.25V5.25zM9.25 2.25v3h3'/%3E%3C/svg%3E") center / contain no-repeat; }
+  .stage .box { display: flex; align-items: flex-end; box-sizing: border-box; width: 100%; margin: auto 0 0; }
+  .stage :not([data-ai="claude"]) > .box::before { content: '+'; width: 30px; height: 30px; border-radius: 50%; color: #6b6b70; font: 400 25px/28px system-ui, sans-serif; text-align: center; }
+  .stage :not([data-ai="claude"]) > .box::after { content: '↑'; width: 30px; height: 30px; margin-left: auto; border-radius: 50%; background: var(--send); color: #fff; font: 700 18px/30px system-ui, sans-serif; text-align: center; }
+  .stage > [data-ai="claude"] { --aside: 0px; --face: #fbf2e6; --head: #eccab5; --mine: #f3e2d0; --line: #2a201821; color: #3b3229; font-family: ui-monospace, "Cascadia Mono", Consolas, Menlo, "Microsoft YaHei", monospace; }
+  .stage > [data-ai="claude"] > header { font-family: system-ui, "Microsoft YaHei", sans-serif; }
+  .stage > [data-ai="claude"] > aside { position: relative; width: 100%; height: 40px; margin-bottom: .3em; padding-left: 64px; }
+  .stage > [data-ai="claude"] > aside svg { position: absolute; left: 2px; top: 3px; width: 50px; height: 34px; }
+  .stage > [data-ai="claude"] > aside i { width: 70%; height: 20px; padding: 0; } .stage > [data-ai="claude"] > aside i::before, .stage > [data-ai="claude"] > aside i:nth-of-type(n+3) { display: none; }
+  .stage [data-ai="claude"] .you { align-self: auto; width: 100%; max-width: none; padding: .35em .7em .35em 1.75em; border-radius: 6px; color: #6b5f4e; }
+  .stage [data-ai="claude"] :is(.you, .box)::before { content: '>'; position: absolute; left: .7em; color: #8c7862; }
+  .stage [data-ai="claude"] .it { padding-left: 1.75em; }
+  .stage [data-ai="claude"] .it::before { content: ''; position: absolute; left: .6em; top: .47em; width: .58em; height: .58em; border-radius: 50%; background: #d97757; }
+  .stage [data-ai="claude"] .box { position: relative; align-items: center; height: 2.5em; padding-left: 1.75em; border: solid #cbbfa8; border-width: 1px 0; }
+  .stage [data-ai="claude"] .box::after { content: ''; width: .55em; height: 1.15em; background: #8c7862; }
+  .stage > [data-ai="gpt"] { --aside: 74px; --head: #fff; --dim: #ececef; --mine: #e9e9ec; --line: #00000021; --send: #161616; }
+  .stage [data-ai="gpt"] aside i:nth-of-type(n+3)::before { display: none; }
+  .stage [data-ai="gpt"] aside i:nth-of-type(3) { margin-top: 14px; background: #0000000f; }
+  .stage [data-ai="gpt"] .box { height: 64px; padding: 9px; border-radius: 20px; background: #fff; box-shadow: 0 0 0 1px #0000001c, 0 -20px 0 #f1f1f3; }
+  .stage > [data-ai="deepseek"] { --aside: 92px; --face: #f7f9ff; --head: #b4c5ff; --dim: #d9e3ff; --mine: #d3deff; --line: #1b2b6326; --send: #4d6bfe; color: #22283b; }
+  .stage [data-ai="deepseek"] aside i:nth-of-type(1) { height: 34px; margin-bottom: 12px; border: 1px solid #1b2b6321; background: #fff; }
+  .stage [data-ai="deepseek"] aside i:nth-of-type(5) { background: #1b2b6312; }
+  .stage [data-ai="deepseek"] .it { padding-left: 1.75em; }
+  .stage [data-ai="deepseek"] .box { height: 88px; padding: 11px; border-radius: 22px; background: linear-gradient(var(--line) 0 0) 18px 20px / 46% 8px no-repeat #fff; box-shadow: 0 0 0 1px #1b2b6321, 0 8px 24px #4d6bfe1f; }
+  .stage [data-ai="deepseek"] .box::before { background: #f1f4fb; }
+  .stage > .page { padding: calc(var(--bar) + 3em) 4em 0; font-size: min((60vw - 18px) / 50, (var(--stage, 70vh) - var(--frame) - var(--bar)) / 40); }
+  .stage .page h4 { margin: 0 0 .45em; font-size: 2.9em; font-weight: 800; line-height: 1.3; white-space: nowrap; }
+  .stage .page .bars { height: 17em; margin-bottom: 1.6em; }
+  .stage .page .bars text { font: 700 15px system-ui, "Microsoft YaHei", sans-serif; fill: #8c7862; text-anchor: middle; }
+  .stage .page p { width: max-content; margin: 0 0 .35em; font-size: 2.1em; font-weight: 500; line-height: 1.5; white-space: nowrap; }
+  .stage .page .day { font-weight: 800; }
+  .stage .hand { font-size: .72em; }
+  .stage .hand.ai b { padding: .22em .3em; background: #fff; }
+  .stage .hand.ai b svg { width: 1.16em; height: 1.16em; filter: none; }
+  @media (max-width: 639.98px) {
+    html.split, .stage { --frame: 44px; --cut: 16px; --edge: 16px; }
+    .stage > article { bottom: 45%; }
+    .stage > section { top: calc(55% + 10px); right: 8px; width: auto; }
+    .stage > section.ai { --from: calc(var(--stage, 70vh) * .55 + 4px); --side: 14px; top: 8px; gap: clamp(6px, 3vh - 12px, 9px); padding-bottom: clamp(4px, 5vh - 24px, 12px); }
+    .stage > .ai:not([data-ai="claude"]) { --aside: 62px; } .stage > [data-ai="claude"] > aside { display: none; }
+    .stage > .ai > .new { left: calc(50% + var(--aside) / 2); top: 74%; width: 48px; height: 48px; margin: -24px; }
+    .stage [data-ai] .box { height: 46px; padding-block: 8px; background-size: 0; } .stage [data-ai="gpt"] .box { box-shadow: 0 0 0 1px #0000001c; }
+    .stage > .page { padding: calc(var(--bar) + 1.5em) 2em 0; font-size: min((100vw - 32px) / 31, (var(--stage, 70vh) * .55 - var(--frame) - var(--bar)) / 25); }
+    .stage .page h4 { font-size: 2.3em; } .stage .page .bars { height: 10em; margin-bottom: .8em; } .stage .page .bars text { font-size: 19px; } .stage .page p { font-size: 1.62em; }
+  }
+
+  /* Screen 1 */
+  #s1 .say i { font-style: normal; }
+  #s1 .heap { width: 0; height: 0; translate: none; }
+  #s1 .heap > * { position: absolute; left: 0; top: 0; translate: -50% -50%; filter: drop-shadow(0 .3em .5em #2a201833); }
+  #s1 .doc { width: 8.1em; height: 10.5em; } #s1 .img { width: 11.1em; height: 7.9em; } #s1 .talk { width: 11em; height: 7.4em; }
+  #s1 .lid { width: 44.6em; height: 8.6em; border-radius: 1.3em 1.3em .4em .4em; background: linear-gradient(#5a4939, #3a2d22 85%); box-shadow: inset 0 -.28em 0 #816950, 0 .45em .8em #000a; }
+  #s1 .base { width: 43em; height: 13.6em; border-radius: .2em .2em 1.3em 1.3em; background: linear-gradient(#33281e, #18110c); }
+  #s1 .base svg { position: absolute; left: 50%; top: 4em; width: 8.4em; height: 8.4em; margin-left: -4.2em; }
+  #s1 .in { width: 43em; height: 2.6em; clip-path: polygon(3.5% 0, 96.5% 0, 100% 100%, 0 100%); background: #0d0805; }
+  #s1 .floor { width: 50em; height: 2.4em; background: radial-gradient(closest-side, #14202c8c, #14202c00); }
+  #s1 .lock { width: 6.6em; height: 6.6em; filter: drop-shadow(0 .25em .3em #000a); }
+  #s1 .mate { z-index: 3; width: 7.6em; height: 7.6em; }
+  #s1 .mate > svg { box-shadow: 0 .4em 1.2em #2a201840; }
+  #s1 .ask { position: absolute; left: 50%; bottom: 100%; width: 2em; height: 2em; margin: 0 0 .2em -1em; border-radius: 50%; background: #fff; box-shadow: 0 .15em .4em #2a201840; color: #2a2018; font-size: 2.4em; font-weight: 800; line-height: 2em; text-align: center; }
+  #s1 .ask svg { position: absolute; inset: 0; padding: .42em; box-sizing: border-box; border-radius: 50%; background: #4a6b5d; opacity: var(--yes, 0); }
+  #s1 .frame { z-index: 3; width: 42em; height: 21.9em; border: .35em solid #f0ad45; border-radius: 1.4em; box-sizing: border-box; }
+  #s1 .sheet { z-index: 1; box-sizing: border-box; width: 100vw; padding: calc(var(--bar, 0px) + .8em) 0 0 max(50vw - 13.5em, 345px); translate: -50% 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; }
+  #s1 .sheet::before { content: ''; position: absolute; z-index: -1; inset: var(--from, 0); rotate: var(--lean, 0deg); background: #fffdf9; box-shadow: 0 0 0 1px #2a201812, 0 1em 2.4em #2a201824; }
+  #s1 .sheet > * { width: max-content; }
+  #s1 .sheet h4 { margin-bottom: .2em; }
+  #s1 .sheet .bars { width: 28em; height: 10.5em; margin: 0 0 .5em; } #s1 .sheet .bars text { font-size: 17px; }
+  #s1 .copy { z-index: 2; } #s1 .piece { filter: drop-shadow(0 .3em .5em #2a201833); }
+  @media (max-width: 839px) { #s1 .sheet { padding-left: calc(50vw - 17em); } }  @media (max-width: 640px) {
+    #s1 :is(.heap, .copy) { font-size: .94em; }
+    #s1 .lid { width: 27em; height: 9.6em; } #s1 .base { width: 25.6em; height: 16.4em; } #s1 .base svg { top: 4.6em; width: 9em; height: 9em; margin-left: -4.5em; } #s1 .in { width: 25.6em; } #s1 .floor { width: 30em; } #s1 .lock { width: 6.2em; height: 6.2em; }
+    #s1 .mate { width: 6.2em; height: 6.2em; } #s1 .ask { font-size: 2.2em; }
+    #s1 .frame { width: 26em; height: 26.6em; }
+    #s1 .sheet { padding-left: 2em; } #s1 .sheet .bars { width: 20em; height: 7.5em; margin-bottom: .5em; } #s1 .sheet .bars text { font-size: 20px; }
+  }
+
+  /* Screen 2 */
+  #s2 .ai { font-size: clamp(16px, min(2.06vw, (var(--stage, 70vh) - 130px) / 15), 22px); }
+  #s2 .plan span { display: flex; justify-content: space-between; padding: .2em 0; }
+  #s2 .plan span + span { border-top: 1px solid #2a20181f; }
+  @media (max-width: 639.98px) { #s2 .ai { font-size: clamp(13px, (var(--stage, 70vh) * .45 - 54px) / 10.5, 16px); } #s2 .plan span { padding: 0; } }
+
+  /* Screen 3 */
+  #s3 .page > * { opacity: var(--open, 1); translate: 0 calc((var(--open, 1) - 1) * 26px); }
+  #s3 .result { display: inline-block; }
+  #s3 .line.writing { outline: 1.5px solid #f0ad45; outline-offset: 4px; border-radius: 5px; }
+  #s3 .writing .day::after { content: ''; display: inline-block; width: 2px; height: 1.1em; margin: 0 -1px; vertical-align: -.17em; background: #2a2018; }
+
+  /* Screen 4 */
+  #s4 .day { margin: 0 -.1em; padding: 0 .1em; border-radius: .2em; background: rgb(255 205 94 / var(--lit, 0)); }
+
+  /* Screen 5 */
+  #s5 { --who: radial-gradient(circle at 50% 39%, #fff 18%, #0000 20%), radial-gradient(34% 32% at 50% 92%, #fff 96%, #0000); }
+  #s5 [data-ai="chat"] { --aside: 60px; --face: #eeeff1; --head: #fafafa; --line: #0000001f; right: 8px; bottom: 0; display: flex; flex-flow: column; align-items: flex-start; gap: 16px; width: auto; padding: 66px calc(100% - var(--cut) + 6px) 0 calc(var(--aside) + 14px); transform-origin: 60% 100%; }
+  #s5 [data-ai="chat"]::after { content: ''; position: absolute; inset: auto 0 0 var(--aside); height: 74px; border-top: 1px solid #0000001a; background: radial-gradient(circle at 23px 20px, var(--line) 7px, #0000 7.6px), radial-gradient(circle at 48px 20px, var(--line) 7px, #0000 7.6px), radial-gradient(circle at 73px 20px, var(--line) 7px, #0000 7.6px), #fff; }
+  #s5 [data-ai="chat"] > header { border-bottom: 1px solid #0000001a; font-size: 22px; font-weight: 700; }
+  #s5 aside { position: absolute; inset: calc(var(--frame) - 8px) auto 0 0; box-sizing: border-box; width: var(--aside); padding-top: 6px; border-right: 1px solid #00000014; background: #e1e3e6; overflow: hidden; }
+  #s5 aside i { height: 50px; padding: 0 13px; border-radius: 0; }
+  #s5 aside i:first-child { background: #00000012; }
+  #s5 aside i::before, #s5 .they::before { box-sizing: border-box; width: 34px; height: 34px; border-radius: 50%; background: var(--who) var(--skin, #aab4be); }
+  #s5 aside i:nth-of-type(4n+3) { --skin: #c3a98d; } #s5 aside i:nth-of-type(4n+4) { --skin: #93a8a0; } #s5 aside i:first-child, #s5 .they { --skin: #34858c; }
+  #s5 aside i::after { display: none; }
+  #s5 .they { position: relative; margin: 0 0 0 42px; padding: .4em .8em; border-radius: 4px 14px 14px; background: #fff; }
+  #s5 .they::before { content: ''; position: absolute; left: -42px; top: 1px; }
+  #s5 .file { display: flex; align-self: flex-end; align-items: center; gap: 10px; box-sizing: border-box; max-width: 100%; margin: 0; padding: 10px 13px 10px 11px; border-radius: 14px 4px 14px 14px; background: #ffe7b8; font-size: .94em; font-weight: 600; line-height: 1.3; }
+  #s5 .file svg { flex: none; width: 34px; height: 42px; }
+  #s5 .sheet { top: calc(var(--top) + var(--bar)); z-index: 7; padding-top: 3em; }
+  #s5 .twin { z-index: 6; left: 18px; top: var(--frame); bottom: 14px; width: calc(var(--cut) - 30px); background: #fffdf9; }
+  #s5 .twin .page { padding: calc(40px + 4.6em) 3em 0; font-size: min((40vw - 30px) / 42, (var(--stage, 70vh) - var(--frame) - 40px) / 40); }
+  #s5 .twin .page .bars text { font-size: 21px; }
+  #s5 .stage > .hand b { background: #34858c; color: #fff; } #s5 .stage > .hand::before { border-color: #34858c; }
+  @media (max-width: 639.98px) {
+    #s5 [data-ai="chat"] { --aside: 58px; top: 8px; gap: 10px; padding: calc(var(--stage, 70vh) * .55 + 6px) 14px 0 calc(var(--aside) + 12px); }
+    #s5 [data-ai="chat"]::after { height: 44px; }
+    #s5 aside { padding-top: calc(var(--stage, 70vh) * .55 - var(--frame) + 4px); }
+    #s5 .sheet { padding-top: 1.5em; }
+    #s5 .twin { left: 16px; right: 16px; top: calc(55% + 10px); bottom: 8px; width: auto; }
+    #s5 .twin > header { height: 28px; }
+    #s5 .twin .page { padding: calc(28px + .9em) 2em 0; font-size: min((100vw - 32px) / 31, (var(--stage, 70vh) * .55 - var(--frame) - 40px) / 25); }
+    #s5 .twin .page .bars text { font-size: 19px; }
+  }
+
+  /* Screen 6 */
+  #s6 .desk { inset: 8px 8px 0; border-radius: 12px; background: radial-gradient(120% 60% at 20% 112%, #8fb0b8 60%, #0000 60.4%), radial-gradient(130% 66% at 78% 122%, #a3c0c6 60%, #0000 60.4%), linear-gradient(#d9e6ea, #b9cfd6); box-shadow: 0 0 0 1px #2a201826, 0 10px 34px #2a20182b; }
+  #s6 .desk p { display: flex; align-items: center; gap: 8px; box-sizing: border-box; height: calc(var(--frame) - 8px); margin: 0; padding: 0 14px; color: #2a2018; font: 600 16px system-ui, "Microsoft YaHei", sans-serif; }
+  #s6 .desk p svg { width: 22px; height: 18px; }
+  #s6 .net { position: absolute; left: calc((100% + 16px) * .2 - 8px); top: 60%; width: 8.4em; height: 7em; margin: -3.5em -4.2em; }
+  #s6 .net .on { stroke: color-mix(in srgb, #fffaf1 calc(var(--on, 1) * 100%), #6f858c); } #s6 .net .slash { stroke-dasharray: 1.2; stroke-dashoffset: var(--off, 0); }
+  #s6 .stage > section { left: 24px; top: calc(var(--frame) + 44px); bottom: auto; width: calc(var(--cut) - 42px); padding: 45px 9px 7px; }
+  #s6 section p { display: flex; align-items: center; gap: .5em; box-sizing: border-box; height: 30px; margin: 0; padding: 0 9px; border-radius: 7px; background: rgb(240 173 69 / calc(var(--lit, 0) * .42)); font-size: clamp(16px, 2.06vw, 19px); white-space: nowrap; }
+  #s6 section p::after { content: ''; width: 3.6em; height: 8px; margin-left: auto; border-radius: 4px; background: #2a201817; }
+  #s6 section p svg { flex: none; width: 24px; height: 19px; }
+  #s6 .page::before { position: absolute; inset: calc(var(--bar) + 3em) 4em auto; opacity: var(--wait, 1); }
+  @media (max-width: 639.98px) {
+    #s6 .stage > section { top: calc(55% + 12px); left: 20px; right: auto; width: 62%; padding: calc(var(--frame) - 4px) 6px 8px; }
+    #s6 .page::before { inset: calc(var(--bar) + 1.5em) 2em auto; }
+    #s6 .net { left: 83%; top: 78%; width: 72px; height: 60px; margin: -30px -36px; }
+  }
+
+  /* Screen 7 */
+  #s6 .page::before, #s7 .page::before { --bar1: linear-gradient(#2a201812 0 0); content: ''; display: block; height: 40em; background: var(--bar1) 0 0 / 46% 3em, var(--bar1) 0 7em / 92% 1.5em, var(--bar1) 0 10.6em / 84% 1.5em, var(--bar1) 0 14.2em / 90% 1.5em, var(--bar1) 0 24em / 88% 1.5em, var(--bar1) 0 27.6em / 92% 1.5em, var(--bar1) 0 31.2em / 58% 1.5em; background-repeat: no-repeat; }
+
+  /* Screen 8 */
+  #s8 .fold { position: fixed; inset: 0; width: 100%; height: 100%; translate: none; pointer-events: none; }
+  #s8 .send { translate: none; }
+  #s8 .send .quote { width: [[23.6em|32em]]; padding: 1em [[1.2em|1.4em]]; border-radius: .8em; background: #2f251c; box-shadow: 0 1.2em 2.6em #2a201840; color: #fff8ea; font-size: [[2.2em|1.6em]]; font-weight: 600; line-height: 1.7;[[| text-wrap: pretty;]] word-break: keep-all; align-content: center; }
+  #s8 .send .quote span { display: inline-block; }
+  #s8 .send .copy { min-width: 10.5em; padding: .6em 1.6em; font-size: 2.2em; font-weight: 800; white-space: nowrap; transition: background .15s; }
+  #s8 .send .copy.done { background: #2f251c; border-color: #1a130e; color: #ffd98a; }
+  #s8 .send.copied:not(.other) .quote { opacity: .5 !important; transition: opacity .3s .3s; }
+  #s8 .send.copied .hand { display: none; }
+  #s8 .send .left { position: fixed; left: 0; top: auto; bottom: 14px; translate: none; display: flex; align-items: center; gap: .5em; padding: .5em 1em .5em .7em; border-radius: 0 .7em .7em 0; background: #f0ad45; box-shadow: 0 .4em 1.2em #2a201838; color: #2a2018; font-size: min(25px, 3vh, (50vw - [[64px|88px]]) / [[14.8|17.8]]); font-weight: 800; white-space: nowrap; visibility: hidden; }
+  #s8 .send .left svg { width: 1.35em; height: 1.1em; }
+  #s8 .send.copied .left { visibility: visible; animation: send-left .5s .15s cubic-bezier(.2, 1.4, .4, 1) backwards, send-nudge 1.5s .9s ease-in-out infinite; }
+  @keyframes send-left { from { transform: translateX(-110%); } }
+  @keyframes send-nudge { 0%, 60%, 100% { transform: none; } 75% { transform: translateX(-9px); } }
+  #s8 .more { translate: -50% 0; display: flex; flex-wrap: wrap; align-items: start; justify-content: center; gap: 10px 12px; width: max-content; max-width: 94vw; color: #8c7862; font-size: max(16px, 1.22em); }
+  #s8 .more b { padding: .51em 0; font-weight: inherit; }
+  #s8 .more small { display: block; margin-top: .35em; font-size: inherit; text-align: center; }
+  #s8 .tool { display: flex; align-items: center; gap: .5em; margin: auto; padding: .4em .95em; border: 0; border-radius: .7em; background: #fffdf9; box-shadow: 0 0 0 1px #2a201820, 0 2px 8px #2a201814; color: #2a2018; font: inherit; font-size: 1.1em; font-weight: 700; cursor: pointer; }
+  #s8 .tool:hover { background: #fff; box-shadow: 0 0 0 1.5px #f0ad45, 0 3px 10px #2a201820; }
+  #s8 .tool.on { box-shadow: 0 0 0 2px #f0ad45; }
+  #s8 .tool svg { width: 1.3em; height: 1.3em; }
+  @media (max-width: 639.98px) { #s8 .send .quote { width: [[17.6em|21.5em]]; padding: .9em 1.1em; font-size: [[1.65em|1.35em]]; } #s8 .send .copy { font-size: 1.75em; } #s8 .send .left { bottom: 34px; font-size: min(4.6vw, 3vh); } #s8 .more { font-size: 13.5px; } }
+  @media (prefers-reduced-motion: reduce) { #s8 .send.copied .left { animation: none; } }
 </style>
 </head>
 <body>
-<h1>Packup</h1>
-<p>[[这里的每个页面都是普通的 HTML 文件，这一页也是：点右上角的「编辑」，直接在上面改字。|Every page here is an ordinary HTML file. This is one of them: press <b>Edit</b> at the top right and write in it.]]</p>
-<h2>[[把已有的东西放进来|Bring in what you have]]</h2>
-<p>[[把这句话发给你的 agent：|Send this to your agent:]]</p>
-<blockquote>[[用 packup 把我的项目、记忆和习惯整理进来，一个项目一个文件夹。先列清单给我看，我同意后再写，原件不动。|Use the packup skill to bring in my projects, memories and habits, one folder per project. Show me a list first, write only what I agree to, and leave the originals as they are.]]</blockquote>
-<h2>[[用起来|Good to know]]</h2>
-<ul>
-<li>[[顶上的目录栏能打开每个文件夹。|The bar at the top opens every folder.]]</li>
-<li>[[打开着的页面会跟着文件走：agent 改了就自动刷新，搬了家也跟着去。|A page that is open follows its file: written by an agent it reloads, moved it goes along.]]</li>
-<li>[[页面和普通文件一样移动、改名、删除，页面之间的链接会自动改好。|Pages are moved, renamed and deleted like any other file. The links between them follow.]]</li>
-</ul>
+<svg width="0" height="0" style="position: absolute" aria-hidden="true">
+  <symbol id="logo" viewBox="8 8 112 112">
+    <linearGradient id="logo-iv" x1="34" y1="24" x2="70" y2="104" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff"></stop><stop offset=".62" stop-color="#faf4e8"></stop><stop offset="1" stop-color="#e6dccb"></stop></linearGradient>
+    <linearGradient id="logo-1"><stop offset="0" stop-color="#ffe5a4"></stop><stop offset="1" stop-color="#ffcf6e"></stop></linearGradient><linearGradient id="logo-2" x2="0" y2="1"><stop offset="0" stop-color="#f7b749"></stop><stop offset="1" stop-color="#e8982a"></stop></linearGradient><linearGradient id="logo-3" x1="1" x2="0"><stop offset="0" stop-color="#d07d1a"></stop><stop offset="1" stop-color="#b4620e"></stop></linearGradient>
+    <rect x="8" y="8" width="112" height="112" rx="28" fill="#1d1611"></rect>
+    <path d="M32 48L56 24V101a3 3 0 0 1-3 3H35a3 3 0 0 1-3-3Z" fill="url(#logo-iv)"></path><path d="M32 48L56 24V48Z" fill="#fff"></path><path d="M56 24H80L104 48H56Z" fill="url(#logo-1)"></path><path d="M80 48H104V64L80 88Z" fill="url(#logo-2)"></path><path d="M104 64L80 88H56V64Z" fill="url(#logo-3)"></path>
+  </symbol>
+  <symbol id="arrow" viewBox="0 0 23 28"><path d="M2 2v20l5.2-4.6 3.4 8 3.8-1.6-3.4-7.8H18z" fill="#1d1712" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"></path></symbol>
+  <symbol id="claude" viewBox="0 0 24 24"><path d="M4.709 15.955l4.72-2.647.08-.23-.08-.128H9.2l-.79-.048-2.698-.073-2.339-.097-2.266-.122-.571-.121L0 11.784l.055-.352.48-.321.686.06 1.52.103 2.278.158 1.652.097 2.449.255h.389l.055-.157-.134-.098-.103-.097-2.358-1.596-2.552-1.688-1.336-.972-.724-.491-.364-.462-.158-1.008.656-.722.881.06.225.061.893.686 1.908 1.476 2.491 1.833.365.304.145-.103.019-.073-.164-.274-1.355-2.446-1.446-2.49-.644-1.032-.17-.619a2.97 2.97 0 01-.104-.729L6.283.134 6.696 0l.996.134.42.364.62 1.414 1.002 2.229 1.555 3.03.456.898.243.832.091.255h.158V9.01l.128-1.706.237-2.095.23-2.695.08-.76.376-.91.747-.492.584.28.48.685-.067.444-.286 1.851-.559 2.903-.364 1.942h.212l.243-.242.985-1.306 1.652-2.064.73-.82.85-.904.547-.431h1.033l.76 1.129-.34 1.166-1.064 1.347-.881 1.142-1.264 1.7-.79 1.36.073.11.188-.02 2.856-.606 1.543-.28 1.841-.315.833.388.091.395-.328.807-1.969.486-2.309.462-3.439.813-.042.03.049.061 1.549.146.662.036h1.622l3.02.225.79.522.474.638-.079.485-1.215.62-1.64-.389-3.829-.91-1.312-.329h-.182v.11l1.093 1.068 2.006 1.81 2.509 2.33.127.578-.322.455-.34-.049-2.205-1.657-.851-.747-1.926-1.62h-.128v.17l.444.649 2.345 3.521.122 1.08-.17.353-.608.213-.668-.122-1.374-1.925-1.415-2.167-1.143-1.943-.14.08-.674 7.254-.316.37-.729.28-.607-.461-.322-.747.322-1.476.389-1.924.315-1.53.286-1.9.17-.632-.012-.042-.14.018-1.434 1.967-2.18 2.945-1.726 1.845-.414.164-.717-.37.067-.662.401-.589 2.388-3.036 1.44-1.882.93-1.086-.006-.158h-.055L4.132 18.56l-1.13.146-.487-.456.061-.746.231-.243 1.908-1.312-.006.006z" fill="#D97757"></path></symbol>
+  <symbol id="deepseek" viewBox="0 0 24 24"><path d="M23.748 4.482c-.254-.124-.364.113-.512.234-.051.039-.094.09-.137.136-.372.397-.806.657-1.373.626-.829-.046-1.537.214-2.163.848-.133-.782-.575-1.248-1.247-1.548-.352-.156-.708-.311-.955-.65-.172-.241-.219-.51-.305-.774-.055-.16-.11-.323-.293-.35-.2-.031-.278.136-.356.276-.313.572-.434 1.202-.422 1.84.027 1.436.633 2.58 1.838 3.393.137.093.172.187.129.323-.082.28-.18.552-.266.833-.055.179-.137.217-.329.14a5.526 5.526 0 01-1.736-1.18c-.857-.828-1.631-1.742-2.597-2.458a11.365 11.365 0 00-.689-.471c-.985-.957.13-1.743.388-1.836.27-.098.093-.432-.779-.428-.872.004-1.67.295-2.687.684a3.055 3.055 0 01-.465.137 9.597 9.597 0 00-2.883-.102c-1.885.21-3.39 1.102-4.497 2.623C.082 8.606-.231 10.684.152 12.85c.403 2.284 1.569 4.175 3.36 5.653 1.858 1.533 3.997 2.284 6.438 2.14 1.482-.085 3.133-.284 4.994-1.86.47.234.962.327 1.78.397.63.059 1.236-.03 1.705-.128.735-.156.684-.837.419-.961-2.155-1.004-1.682-.595-2.113-.926 1.096-1.296 2.746-2.642 3.392-7.003.05-.347.007-.565 0-.845-.004-.17.035-.237.23-.256a4.173 4.173 0 001.545-.475c1.396-.763 1.96-2.015 2.093-3.517.02-.23-.004-.467-.247-.588zM11.581 18c-2.089-1.642-3.102-2.183-3.52-2.16-.392.024-.321.471-.235.763.09.288.207.486.371.739.114.167.192.416-.113.603-.673.416-1.842-.14-1.897-.167-1.361-.802-2.5-1.86-3.301-3.307-.774-1.393-1.224-2.887-1.298-4.482-.02-.386.093-.522.477-.592a4.696 4.696 0 011.529-.039c2.132.312 3.946 1.265 5.468 2.774.868.86 1.525 1.887 2.202 2.891.72 1.066 1.494 2.082 2.48 2.914.348.292.625.514.891.677-.802.09-2.14.11-3.054-.614zm1-6.44a.306.306 0 01.415-.287.302.302 0 01.2.288.306.306 0 01-.31.307.303.303 0 01-.304-.308zm3.11 1.596c-.2.081-.399.151-.59.16a1.245 1.245 0 01-.798-.254c-.274-.23-.47-.358-.552-.758a1.73 1.73 0 01.016-.588c.07-.327-.008-.537-.239-.727-.187-.156-.426-.199-.688-.199a.559.559 0 01-.254-.078c-.11-.054-.2-.19-.114-.358.028-.054.16-.186.192-.21.356-.202.767-.136 1.146.016.352.144.618.408 1.001.782.391.451.462.576.685.914.176.265.336.537.445.848.067.195-.019.354-.25.452z" fill="#4D6BFE"></path></symbol>
+  <symbol id="gpt" viewBox="0 0 24 24"><path d="M9.205 8.658v-2.26c0-.19.072-.333.238-.428l4.543-2.616c.619-.357 1.356-.523 2.117-.523 2.854 0 4.662 2.212 4.662 4.566 0 .167 0 .357-.024.547l-4.71-2.759a.797.797 0 00-.856 0l-5.97 3.473zm10.609 8.8V12.06c0-.333-.143-.57-.429-.737l-5.97-3.473 1.95-1.118a.433.433 0 01.476 0l4.543 2.617c1.309.76 2.189 2.378 2.189 3.948 0 1.808-1.07 3.473-2.76 4.163zM7.802 12.703l-1.95-1.142c-.167-.095-.239-.238-.239-.428V5.899c0-2.545 1.95-4.472 4.591-4.472 1 0 1.927.333 2.712.928L8.23 5.067c-.285.166-.428.404-.428.737v6.898zM12 15.128l-2.795-1.57v-3.33L12 8.658l2.795 1.57v3.33L12 15.128zm1.796 7.23c-1 0-1.927-.332-2.712-.927l4.686-2.712c.285-.166.428-.404.428-.737v-6.898l1.974 1.142c.167.095.238.238.238.428v5.233c0 2.545-1.974 4.472-4.614 4.472zm-5.637-5.303l-4.544-2.617c-1.308-.761-2.188-2.378-2.188-3.948A4.482 4.482 0 014.21 6.327v5.423c0 .333.143.571.428.738l5.947 3.449-1.95 1.118a.432.432 0 01-.476 0zm-.262 3.9c-2.688 0-4.662-2.021-4.662-4.519 0-.19.024-.38.047-.57l4.686 2.71c.286.167.571.167.856 0l5.97-3.448v2.26c0 .19-.07.333-.237.428l-4.543 2.616c-.619.357-1.356.523-2.117.523zm5.899 2.83a5.947 5.947 0 005.827-4.756C22.287 18.339 24 15.84 24 13.296c0-1.665-.713-3.282-1.998-4.448.119-.5.19-.999.19-1.498 0-3.401-2.759-5.947-5.946-5.947-.642 0-1.26.095-1.88.31A5.962 5.962 0 0010.205 0a5.947 5.947 0 00-5.827 4.757C1.713 5.447 0 7.945 0 10.49c0 1.666.713 3.283 1.998 4.448-.119.5-.19 1-.19 1.499 0 3.401 2.759 5.946 5.946 5.946.642 0 1.26-.095 1.88-.309a5.96 5.96 0 004.162 1.713z" fill="#0d0d0d" fill-rule="evenodd"></path></symbol>
+  <symbol id="lock" viewBox="0 0 24 24"><path d="M7 10.500V7.500a5 5 0 0 1 10 0v3" fill="none" stroke="#c9b99f" stroke-width="2.400" stroke-linecap="round"></path><rect x="4" y="10.200" width="16" height="11.300" rx="2.600" fill="#f0ad45"></rect><path d="M12 14.300v3" stroke="#2a2018" stroke-width="2.200" stroke-linecap="round"></path></symbol>
+  <symbol id="f-data" viewBox="0 0 76 99"><path d="M5 1h46l24 24v69a4 4 0 0 1-4 4H5a4 4 0 0 1-4-4V5a4 4 0 0 1 4-4z" fill="#f6f8fa" stroke="#7d90a1" stroke-opacity=".5"></path><path d="M51 1v20a4 4 0 0 0 4 4h20z" fill="#c9d4dd"></path><path d="M13 19h26M13 31h34" stroke="#a9b7c3" stroke-width="4" stroke-linecap="round"></path><path d="M19.670 82V66.670M38 82V60.670" stroke="#a9b7c3" stroke-width="10.670"></path><path d="M56.330 82V48.670" stroke="#8296a7" stroke-width="10.670"></path><path d="M10 82h56" stroke="#7d90a1" stroke-opacity=".6"></path></symbol>
+  <symbol id="f-text" viewBox="0 0 76 99"><path d="M5 1h46l24 24v69a4 4 0 0 1-4 4H5a4 4 0 0 1-4-4V5a4 4 0 0 1 4-4z" fill="#f6f8fa" stroke="#7d90a1" stroke-opacity=".5"></path><path d="M51 1v20a4 4 0 0 0 4 4h20z" fill="#c9d4dd"></path><path d="M13 19h24" stroke="#93a5b4" stroke-width="5.500" stroke-linecap="round"></path><path d="M13 36h48M13 48h42M13 60h49M13 72h36M13 84h44" stroke="#b7c3cd" stroke-width="4" stroke-linecap="round"></path></symbol>
+  <symbol id="f-image" viewBox="0 0 104 74"><rect x="1" y="1" width="102" height="72" rx="5" fill="#f6f8fa" stroke="#7d90a1" stroke-opacity=".5"></rect><path d="M8 8h88v58H8z" fill="#cdd8e1"></path><circle cx="28" cy="25" r="7" fill="#f6f8fa"></circle><path d="M8 66l28-27 17 16 20-22 23 24v9z" fill="#93a5b4"></path></symbol>
+  <symbol id="f-talk" viewBox="0 0 104 70"><path d="M9 1h86a8 8 0 0 1 8 8v40a8 8 0 0 1-8 8H30L15 69V57H9a8 8 0 0 1-8-8V9a8 8 0 0 1 8-8z" fill="#f6f8fa" stroke="#7d90a1" stroke-opacity=".5"></path><path d="M14 18h70M14 30h76M14 42h42" stroke="#a9b7c3" stroke-width="4.500" stroke-linecap="round"></path></symbol>
+</svg>
+<div id="mark" aria-hidden="true"><b>Packup</b></div>
+<svg width="0" height="0" style="position: absolute" aria-hidden="true">
+  <linearGradient id="s6-face" x2="0" y2="1"><stop offset="0" stop-color="#fbcb72"></stop><stop offset="1" stop-color="#f0ad45"></stop></linearGradient>
+  <symbol id="s6-dir" viewBox="0 0 110 86"><path d="M7 6h32c4 0 6 2 8 4l5 6h51a7 7 0 0 1 7 7v54a7 7 0 0 1-7 7H7a7 7 0 0 1-7-7V13a7 7 0 0 1 7-7z" fill="#d6902a"></path><path d="M7 27h96a7 7 0 0 1 7 7v43a7 7 0 0 1-7 7H7a7 7 0 0 1-7-7V34a7 7 0 0 1 7-7z" fill="url(#s6-face)"></path><path d="M3 32q1-4 4-4h96q3 0 4 4" fill="none" stroke="#ffe2a8" stroke-width="2"></path></symbol>
+</svg>
+
+<!-- Each .beat is one sentence and what it changes in the picture. data-show: how many seconds it stays when it has been read; data-lead: how many the picture is ahead of it. -->
+<main>
+  <section class="screen film" id="s1">
+    <i class="ground"></i>
+    <div class="beat" data-mark><p class="say">[[<span>你好，</span><span>我是 <b>Packup</b></span>|<span>Hi, I’m <b>Packup</b></span>]]</p></div>
+    <div class="beat cold" data-show="1.55"><p class="say">[[<span>用 AI 越久，</span><span>东西<b>越乱</b></span>|<span>The longer you use AI,</span> <span>the <b>messier</b> it gets</span>]]</p>
+      <div class="pic" data-draw="s1">
+        <article class="paper sheet"><h4>[[实验结果对比|Results]]</h4>
+          <div><svg class="bars" viewBox="0 0 360 135"><rect x="38" y="62" width="64" height="46" rx="5" fill="#f3d9a4"></rect><rect x="148" y="44" width="64" height="64" rx="5" fill="#f3d9a4"></rect><rect x="258" y="8" width="64" height="100" rx="5" fill="#f0ad45"></rect><path d="M12 108h336" stroke="#2a2018" stroke-opacity=".3" stroke-width="2"></path><text x="70" y="129">[[第 1 轮|Round 1]]</text><text x="180" y="129">[[第 2 轮|Round 2]]</text><text x="290" y="129">[[第 3 轮|Round 3]]</text></svg></div>
+          <p>[[第 3 轮最好。|Round 3 is best.]]</p></article>
+        <i class="floor"></i><i class="in"></i>
+        <div class="heap">
+          <svg class="doc"><use href="#f-text"></use></svg><svg class="img"><use href="#f-image"></use></svg><svg class="doc"><use href="#f-data"></use></svg><svg class="img"><use href="#f-image"></use></svg><svg class="doc"><use href="#f-text"></use></svg>
+          <svg class="talk"><use href="#f-talk"></use></svg><svg class="doc"><use href="#f-text"></use></svg><svg class="talk"><use href="#f-talk"></use></svg><svg class="doc"><use href="#f-data"></use></svg>
+          <svg class="doc"><use href="#f-data"></use></svg><svg class="doc"><use href="#f-text"></use></svg><svg class="talk"><use href="#f-talk"></use></svg>
+        </div>
+        <div class="base"><svg class="logo"><use href="#gpt"></use></svg></div><i class="lid"></i><svg class="lock"><use href="#lock"></use></svg>
+        <i class="frame"></i>
+        <div class="mate"><svg class="logo"><use href="#deepseek"></use></svg><p class="ask">?<svg viewBox="0 0 24 24"><path d="M4 12.500l5.500 5.500L20 7" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"></path></svg></p></div>
+      </div></div>
+    <div class="beat same cold" data-show="1.7"><p class="say">[[<span>AI 记了什么，</span><span>你<b>看不见</b></span>|<span>You <b>can’t see</b></span> <span>what AI remembers</span>]]</p></div>
+    <div class="beat same cold" data-show="1.45"><p class="say">[[<span>换个 AI，</span><span>又得<b>从头说</b></span>|<span>Switch AI,</span> <span>and you <b>start all over</b></span>]]</p></div>
+    <div class="beat same cold" data-lead=".85" data-show="2.4" data-warm=".57"><p class="say">[[<span>用 <i>Packup</i>，</span><span><b>一键理清</b></span>|<span>With <i>Packup</i>,</span> <span>it’s <b>sorted in one go</b></span>]]</p></div>
+    <div class="beat same" data-show="1.2"><p class="say">[[<span>写成网页，你<b>看得见</b>，</span><span>AI 也<b>接得上</b></span>|<span>Web pages <b>you can see</b>,</span> <span>and any AI can <b>carry on</b></span>]]</p></div>
+    <div class="beat same" data-show="1"><p class="say">[[<span>原来的文件，</span><span><b>一点不动</b></span>|<span>Your files stay</span> <span><b>exactly as they are</b></span>]]</p></div>
+    <div class="next"><button class="btn-primary">[[下一步|Next]]</button><div class="hand you"><svg><use href="#arrow"></use></svg><b>[[你|You]]</b></div></div>
+  </section>
+
+  <section class="screen film" id="s2">
+    <i class="ground"></i>
+    <div class="beat" data-show="2.4"><p class="say">[[<span>项目和习惯，</span><span><b>马上归类</b></span>|<span>Projects and habits,</span> <span><b>filed right away</b></span>]]</p>
+      <div class="pic stage" data-draw="s2stage">
+        <section class="ai" data-ai="gpt">
+          <p class="you">[[把我的项目和习惯整理进来|Bring in my projects and habits]]</p>
+          <p class="it plan"><span><b>[[跑实验|Experiments]]</b>[[ 3 页| 3 pages]]</span><span><b>[[复习备考|Exam prep]]</b>[[ 2 页| 2 pages]]</span><span><b>[[日常习惯|Habits]]</b>[[ 1 页| 1 page]]</span></p>
+          <p class="it">[[这样放，可以吗？|File them like this?]]</p>
+          <p class="you">[[可以|Yes]]</p>
+        </section>
+        <article class="page"></article>
+      </div></div>
+    <div class="beat same" data-show="3.3"><p class="say">[[<span><b>先问你</b>，</span><span>再动手</span>|<span>It <b>asks first</b>,</span> <span>then acts</span>]]</p></div>
+    <div class="next"><button class="btn-primary">[[下一步|Next]]</button><div class="hand you"><svg><use href="#arrow"></use></svg><b>[[你|You]]</b></div></div>
+  </section>
+
+  <section class="screen film" id="s3">
+    <i class="ground"></i>
+    <div class="beat" data-show="3.6"><p class="say">[[<span>记下的事情，</span><span><b>打开就看</b></span>|<span><b>Open it</b>, and</span> <span>everything noted is there</span>]]</p>
+      <div class="pic stage" data-draw="s3stage">
+        <section class="ai" data-ai="gpt"><p class="you">[[周五下午复盘|Review on Friday]]</p><p class="it">[[写好了。|Done.]]</p></section>
+        <article class="page"><h4>[[实验结果对比|Results]]</h4>
+          <svg class="bars" viewBox="0 0 360 135"><rect x="38" y="62" width="64" height="46" rx="5" fill="#f3d9a4"></rect><rect x="148" y="44" width="64" height="64" rx="5" fill="#f3d9a4"></rect><rect x="258" y="8" width="64" height="100" rx="5" fill="#f0ad45"></rect><path d="M12 108h336" stroke="#2a2018" stroke-opacity=".3" stroke-width="2"></path><text x="70" y="129">[[第 1 轮|Round 1]]</text><text x="180" y="129">[[第 2 轮|Round 2]]</text><text x="290" y="129">[[第 3 轮|Round 3]]</text></svg>
+          <p class="line">[[第 3 轮最好<span class="result">，<b class="day">周五</b>下午复盘。</span>|Round 3 is best <span class="result">— review on <b class="day">Friday</b>.</span>]]</p>
+        </article>
+        <div class="hand ai"><svg><use href="#arrow"></use></svg><b></b></div>
+      </div></div>
+    <div class="beat same" data-show="5"><p class="say">[[<span>写成网页，</span><span>和 AI <b>一起修改</b></span>|<span>Written as web pages</span> <span>you and AI <b>edit together</b></span>]]</p></div>
+    <div class="next"><button class="btn-primary">[[下一步|Next]]</button><div class="hand you"><svg><use href="#arrow"></use></svg><b>[[你|You]]</b></div></div>
+  </section>
+
+  <section class="screen film" id="s4">
+    <i class="ground"></i>
+    <div class="beat" data-show="2.4"><p class="say">[[<span>所有 AI</span> <span><b>都能共享</b></span>|<span><b>Shared</b> by</span> <span>all your AIs</span>]]</p>
+      <div class="pic stage" data-draw="s4stage">
+        <section class="ai" data-ai="gpt"><p class="you">[[周五下午复盘|Review on Friday]]</p><p class="it">[[写好了。|Done.]]</p></section>
+        <section class="ai" data-ai="deepseek"><p class="you">[[复盘是哪天？|When is the review?]]</p><p class="it">[[周四下午。|On Thursday.]]</p></section>
+        <section class="ai" data-ai="claude"><p class="you">[[复盘完了，设置要调整|Review done, the setup needs adjusting]]</p></section>
+        <article class="page"><h4>[[实验结果对比|Results]]</h4>
+          <svg class="bars" viewBox="0 0 360 135"><rect x="38" y="62" width="64" height="46" rx="5" fill="#f3d9a4"></rect><rect x="148" y="44" width="64" height="64" rx="5" fill="#f3d9a4"></rect><rect x="258" y="8" width="64" height="100" rx="5" fill="#f0ad45"></rect><path d="M12 108h336" stroke="#2a2018" stroke-opacity=".3" stroke-width="2"></path><text x="70" y="129">[[第 1 轮|Round 1]]</text><text x="180" y="129">[[第 2 轮|Round 2]]</text><text x="290" y="129">[[第 3 轮|Round 3]]</text></svg>
+          <p>[[第 3 轮最好，<b class="day">周四</b>下午复盘。|Round 3 is best — review on <b class="day">Thursday</b>.]]</p>
+          <p class="more">[[实验设置需要调整，再跑第 4 轮。|Adjust the setup, then run round 4.]]</p>
+        </article>
+        <div class="hand ai"><svg><use href="#arrow"></use></svg><b></b></div>
+      </div></div>
+    <div class="beat same" data-show="2.6"><p class="say">[[<span>换个 AI，</span><span><b>直接接着写</b></span>|<span>Switch AI, and</span> <span>it just <b>carries on</b></span>]]</p></div>
+    <div class="next"><button class="btn-primary">[[下一步|Next]]</button><div class="hand you"><svg><use href="#arrow"></use></svg><b>[[你|You]]</b></div></div>
+  </section>
+
+  <section class="screen film" id="s5">
+    <i class="ground"></i>
+    <div class="beat" data-lead=".7" data-show="2.4"><p class="say">[[<span>想发给谁，</span><span><b>一键复制</b></span>|<span>Want to send it?</span> <span><b>One click</b> copies it</span>]]</p>
+      <div class="pic stage" data-draw="s5">
+        <section class="ai" data-ai="claude"></section>
+        <section data-ai="chat"><header>[[导师|Advisor]]</header>
+          <p class="they">[[结果发我看看|Can you send me the results?]]</p>
+          <p class="file"><svg viewBox="0 0 34 42"><path d="M4 .75h17.500l11.750 11.750V38a3.250 3.250 0 0 1-3.250 3.250H4A3.250 3.250 0 0 1 .75 38V4A3.250 3.250 0 0 1 4 .75z" fill="#fffdf9" stroke="#e2a03c" stroke-width="1.500"></path><path d="M21.500 .75v8.500a3.250 3.250 0 0 0 3.250 3.250h8.500z" fill="#f0ad45"></path><path d="M7.500 34v-7h4.500v7zM14.750 34V23h4.500v11zM22 34V17h4.500v17z" fill="#f0ad45"></path></svg><span>[[实验结果对比|Results]]<wbr>.html</span></p>
+        </section>
+        <article class="page"><h4>[[实验结果对比|Results]]</h4>
+          <svg class="bars" viewBox="0 0 360 135"><rect x="38" y="62" width="64" height="46" rx="5" fill="#f3d9a4"></rect><rect x="148" y="44" width="64" height="64" rx="5" fill="#f3d9a4"></rect><rect x="258" y="8" width="64" height="100" rx="5" fill="#f0ad45"></rect><path d="M12 108h336" stroke="#2a2018" stroke-opacity=".3" stroke-width="2"></path><text x="70" y="129">[[第 1 轮|Round 1]]</text><text x="180" y="129">[[第 2 轮|Round 2]]</text><text x="290" y="129">[[第 3 轮|Round 3]]</text></svg>
+          <p>[[第 3 轮最好，<b class="day">周四</b>下午复盘。|Round 3 is best — review on <b class="day">Thursday</b>.]]</p>
+          <p>[[实验设置需要调整，再跑第 4 轮。|Adjust the setup, then run round 4.]]</p>
+        </article>
+        <div class="hand"><svg><use href="#arrow"></use></svg><b>[[导师|Advisor]]</b></div>
+      </div></div>
+    <div class="beat same" data-show="1.9"><p class="say">[[<span>带图带排版，</span><span><b>对方打开就能看</b></span>|<span>Pictures, layout and all:</span> <span>they <b>just open it</b></span>]]</p></div>
+    <div class="next"><button class="btn-primary">[[下一步|Next]]</button><div class="hand you"><svg><use href="#arrow"></use></svg><b>[[你|You]]</b></div></div>
+  </section>
+
+  <section class="screen film" id="s6">
+    <i class="ground"></i>
+    <div class="beat" data-show="1.1"><p class="say">[[<span>本地存储，</span><span><b>尊重隐私</b></span>|<span>Kept on your computer,</span> <span><b>private</b></span>]]</p>
+      <div class="pic stage" data-draw="s6disk">
+        <div class="desk"><p><svg viewBox="0 0 24 20"><path d="M2 1.5h20v13H2zM12 14.5v4M7 18.5h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"></path></svg>[[你的电脑|Your computer]]</p>
+          <svg class="net" viewBox="0 0 130 108"><mask id="s6-cut" maskUnits="userSpaceOnUse" x="0" y="0" width="130" height="108"><path d="M0 0h130v108H0z" fill="#fff"></path><path class="slash" pathLength="1" d="M20 102L110 8" stroke="#000" stroke-width="30"></path></mask><path class="on" mask="url(#s6-cut)" d="M10 40a78 78 0 0 1 110 0M29 60a51 51 0 0 1 72 0M47 79a25 25 0 0 1 36 0M65 97h.1" fill="none" stroke-width="13" stroke-linecap="round"></path><path class="slash" pathLength="1" d="M20 102L110 8" fill="none" stroke="#3b3229" stroke-width="10" stroke-linecap="round"></path></svg>
+        </div>
+        <section><header>packup</header>
+          <p><svg><use href="#s6-dir"></use></svg>[[跑实验|Experiments]]</p><p><svg><use href="#s6-dir"></use></svg>[[复习备考|Exam prep]]</p><p><svg><use href="#s6-dir"></use></svg>[[日常习惯|Habits]]</p>
+        </section>
+        <article class="page"><h4>[[实验结果对比|Results]]</h4>
+          <svg class="bars" viewBox="0 0 360 135"><rect x="38" y="62" width="64" height="46" rx="5" fill="#f3d9a4"></rect><rect x="148" y="44" width="64" height="64" rx="5" fill="#f3d9a4"></rect><rect x="258" y="8" width="64" height="100" rx="5" fill="#f0ad45"></rect><path d="M12 108h336" stroke="#2a2018" stroke-opacity=".3" stroke-width="2"></path><text x="70" y="129">[[第 1 轮|Round 1]]</text><text x="180" y="129">[[第 2 轮|Round 2]]</text><text x="290" y="129">[[第 3 轮|Round 3]]</text></svg>
+          <p>[[第 3 轮最好，<b class="day">周四</b>下午复盘。|Round 3 is best — review on <b class="day">Thursday</b>.]]</p>
+          <p>[[实验设置需要调整，再跑第 4 轮。|Adjust the setup, then run round 4.]]</p>
+        </article>
+      </div></div>
+    <div class="beat same" data-show="1.5"><p class="say">[[<span>就是你电脑上的</span><span><b>一个文件夹</b></span>|<span>Just <b>a folder</b></span> <span>on your computer</span>]]</p></div>
+    <div class="beat same" data-show="1.6"><p class="say">[[<span>不用账号，</span><span><b>断网</b>也能打开</span>|<span>No account,</span> <span>and it opens <b>offline</b></span>]]</p></div>
+    <div class="next"><button class="btn-primary">[[下一步|Next]]</button><div class="hand you"><svg><use href="#arrow"></use></svg><b>[[你|You]]</b></div></div>
+  </section>
+
+  <section class="screen film" id="s7">
+    <i class="ground"></i>
+    <div class="beat" data-show="1.7"><p class="say">[[<span>平时照常聊，</span><span><b>AI 自己会记</b></span>|<span>Just chat as usual,</span> <span><b>AI takes the notes</b></span>]]</p>
+      <div class="pic stage" data-draw="s7keep">
+        <section class="ai" data-ai="deepseek">
+          <p class="you">[[第 4 轮跑完了，比第 3 轮好|Round 4 is done, better than round 3]]</p>
+          <p class="it">[[好，下一轮接着用这组参数。|Good, the next round keeps these parameters.]]</p>
+          <p class="it">[[记下了：|Noted: ]]<span class="link">[[第 4 轮结果|Round 4]].html</span></p>
+        </section>
+        <article class="page"></article>
+      </div></div>
+    <div class="next"><button class="btn-primary">[[下一步|Next]]</button><div class="hand you"><svg><use href="#arrow"></use></svg><b>[[你|You]]</b></div></div>
+  </section>
+
+  <section class="screen film" id="s8" data-own-next>
+    <i class="ground"></i>
+    <div class="beat" data-lead="2.25" data-show="2.4"><p class="say">[[<span><b>现在开始吧</b></span>|<span><b>Let’s get started</b></span>]]</p>
+      <div class="pic" data-draw="s8">
+        <svg class="fold" aria-hidden="true">
+          <defs>
+            <radialGradient id="s8-sheet" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1"><stop offset="0" stop-color="#fffaf1"></stop><stop offset="1" stop-color="#ffebc6"></stop></radialGradient>
+            <linearGradient id="s8-back" gradientUnits="userSpaceOnUse" x1="8" y1="-88" x2="80" y2="104"><stop offset="0" stop-color="#ffcf6e"></stop><stop offset="1" stop-color="#eda63a"></stop></linearGradient>
+            <linearGradient id="s8-1" href="#logo-1" gradientUnits="userSpaceOnUse" x1="56" x2="104" y1="0" y2="0"></linearGradient>
+            <linearGradient id="s8-2" href="#logo-2" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="48" y2="88"></linearGradient>
+            <linearGradient id="s8-3" href="#logo-3" gradientUnits="userSpaceOnUse" x1="104" x2="56" y1="0" y2="0"></linearGradient>
+            <linearGradient id="s8-dusk"><stop offset="0" stop-color="#5a3408" stop-opacity=".6"></stop><stop offset=".4" stop-color="#5a3408" stop-opacity=".22"></stop><stop offset="1" stop-color="#5a3408" stop-opacity="0"></stop></linearGradient>
+            <linearGradient id="s8-under-v" href="#s8-dusk" gradientUnits="userSpaceOnUse" x1="56" x2="70" y1="0" y2="0"></linearGradient>
+            <linearGradient id="s8-under-1" href="#s8-dusk" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="48" y2="62"></linearGradient>
+            <linearGradient id="s8-under-3" href="#s8-dusk" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="64" y2="52"></linearGradient>
+          </defs>
+          <rect fill="#1d1611"></rect><g></g><use href="#logo"></use>
+        </svg>
+        <div class="pic send">
+          <p class="quote">[[<span>用 Packup 把我的项目、</span><span>记忆和习惯整理进来，</span><span>一个项目一个文件夹。</span><span>先列清单给我看，</span><span>我同意后再写，</span><span>原件不动。</span>|Organize my projects, memories, and habits into <span>Packup —</span> one folder per project. Show me the plan first and wait for my approval before writing. Do not touch my original files.]]</p>
+          <button class="btn-primary copy" type="button">[[复制这句话|Copy this]]</button>
+          <div class="hand you"><svg><use href="#arrow"></use></svg><b>[[你|You]]</b></div>
+          <p class="left"><svg viewBox="0 0 40 32"><path d="M16 4L4 16l12 12M5 16h31" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"></path></svg><span>[[去左边粘贴，发出去|Paste it in the chat and send]]</span></p>
+        </div>
+        <p class="more"><b>[[其他功能|More]]</b>
+          <span><button class="tool" type="button" data-say="[[把我的 Packup 备份到 GitHub 私有仓库。|Back up my Packup to a private GitHub repository.]]"><svg viewBox="0 0 24 24"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"></path></svg>[[GitHub 备份|Back up to GitHub]]</button><small>[[联网仅使用 GitHub|It goes online only for GitHub]]</small></span></p>
+      </div></div>
+  </section>
+</main>
+
+<nav class="dots">
+  <button class="dot" data-to="1" title="[[1. 一键理清|1. Sorted in one go]]"></button>
+  <button class="dot" data-to="2" title="[[2. 马上归类|2. Filed right away]]"></button>
+  <button class="dot" data-to="3" title="[[3. 打开就看|3. Open it, and it’s there]]"></button>
+  <button class="dot" data-to="4" title="[[4. 所有 AI 都能共享|4. Shared by all your AIs]]"></button>
+  <button class="dot" data-to="5" title="[[5. 一键复制|5. One click copies it]]"></button>
+  <button class="dot" data-to="6" title="[[6. 尊重隐私|6. Kept private]]"></button>
+  <button class="dot" data-to="7" title="[[7. AI 自己会记|7. AI takes the notes]]"></button>
+  <button class="dot" data-to="8" title="[[8. 现在开始吧|8. Let’s get started]]"></button>
+</nav>
+
+<script>
+(function () {
+  // The film. A picture is worked out from the time alone, in units of `u` pixels from its middle, which is `mid` pixels below the top of the window. At its end it stops.
+  const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+  const part = (t, from, long) => clamp((t - from) / long);
+  const mix = (a, b, k) => a + (b - a) * k;
+  const ease = (k) => (k < .5 ? 4 * k ** 3 : 1 - (2 - 2 * k) ** 3 / 2);
+  const spring = (t, f = 2.2, z = .75) => {
+    if (t <= 0) return 0;
+    const w = 2 * Math.PI * f, d = w * Math.sqrt(1 - z * z);
+    return 1 - Math.exp(-z * w * t) * (Math.cos(d * t) + z * w / d * Math.sin(d * t));
+  };
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, editing = 'editing' in document.documentElement.dataset;
+  let u = 1, mid = 0, narrow = false;
+  const put = (el, x = 0, y = 0, s = 1, r = 0, o = 1) => {
+    const hide = o < .004;
+    if (el.hid !== hide) { el.hid = hide; el.style.visibility = hide ? 'hidden' : ''; }
+    if (hide) return;
+    el.style.opacity = o > .996 ? '' : o;
+    el.style.transform = `translate(${x * u}px, ${y * u}px) rotate(${r}deg) scale(${s})`;
+  };
+  const walk = (hand, t, from, path, taps = [], to = Infinity) => {
+    let [, , x, y] = path[0];
+    for (const [at, long, toX, toY] of path) { const k = ease(part(t, at - long, long || .001)); x = mix(x, toX, k); y = mix(y, toY, k); }
+    const last = taps.findLast((at) => at <= t) ?? -9, next = taps.find((at) => at > t) ?? Infinity;
+    const down = Math.max(part(t, next - .08, .08), 1 - spring(t - last, 2.4, .7));
+    hand.style.setProperty('--ring', part(t, last, .4));
+    put(hand, x, y, 1 - .18 * down, -6 * down, Math.min(part(t, from, .15), 1 - part(t, to, .2)));
+  };
+  const pictures = {};
+  const sign = {
+    el: document.getElementById('mark'),
+    corner: () => ({ x: 22 + sign.el.offsetWidth * (narrow ? .1 : .12), y: narrow ? 26 : 30, size: narrow ? 20 : 24, o: .7 }),
+    at: (word) => { const { left, top, width, height } = word.getBoundingClientRect(); return { x: left + width / 2, y: top + height / 2, size: parseFloat(getComputedStyle(word).fontSize), o: 1 }; },
+    fly(a, b, k, { key = 0, down = 0 } = {}) {
+      sign.el.style.transform = `translate(${mix(a.x, b.x, k)}px, ${mix(a.y, b.y, k)}px) scale(${a.size * (b.size / a.size) ** k / 100 * (1 - .06 * down)}) translate(-50%, -50%)`;
+      sign.el.style.opacity = mix(a.o, b.o, k);
+      sign.el.style.setProperty('--key', key); sign.el.style.setProperty('--down', down);
+    },
+  };
+  const films = new Map(), SWAP = .16, LEAVE = .65;
+  const makeFilm = (screen) => {
+    let at = .1;
+    const pics = [], beats = [...screen.querySelectorAll('.beat')].map((el) => {
+      const say = el.querySelector(':scope > .say'), pic = el.querySelector(':scope > .pic'), hello = 'mark' in el.dataset, same = el.classList.contains('same');
+      const from = at, out = from + Number(el.dataset.lead || 0), up = out + .55 + say.textContent.replace(/[^\p{L}\p{N}]/gu, '').length * [[.06|.04]], to = at = up + (hello ? LEAVE : Number(el.dataset.show || 0));
+      if (same) { const last = pics.at(-1); last.to = to; last.then.push({ from, up }); if (pic) last.els.push(pic); }
+      else if (pic) { const stays = pic.classList.contains('stage'); pics.push({ els: [pic], draw: pictures[pic.dataset.draw](pic, screen), stays, from: stays && !pics.length ? 0 : from, up, to, then: [] }); }
+      return { el, say, from, out, up, to, hello, cold: el.classList.contains('cold') };
+    });
+    const last = beats.at(-1), end = last.to + 1.1, ground = screen.querySelector('.ground'), next = 'ownNext' in screen.dataset ? null : screen.querySelector('.next');
+    const hello = beats.find((b) => b.hello), name = hello?.say.querySelector('b');
+    const turns = [];
+    for (const b of beats) {
+      if (b.cold !== (turns.at(-1)?.cold ?? false)) turns.push({ at: b.from - .4, cold: b.cold, y: 0 });
+      if (b.el.dataset.warm) turns.push({ at: b.from + Number(b.el.dataset.warm), cold: false, y: 10 });
+    }
+    let cap = 0;
+    const layout = () => {
+      const W = innerWidth, H = innerHeight;
+      narrow = W < 640; cap = H * .8;
+      document.documentElement.style.setProperty('--stage', Math.round(H * .7) + 'px');
+      for (const b of beats) {
+        const most = Math.min(b.hello ? (narrow ? 46 : 66) : narrow ? [[34|30]] : [[50|40]], H * .07);
+        const fit = () => { b.say.style.fontSize = '100px'; return Math.min(most, W * .92 / b.say.offsetWidth * 100); };
+        b.say.classList.remove('two');
+        let px = fit();
+        if (px < most * .8) { b.say.classList.add('two'); px = b.hello ? fit() : Math.min(fit(), (H * .246 - 68) / 2.64); }
+        b.say.style.fontSize = px + 'px'; b.px = px;
+        b.say.style.transform = `translate(-50%, ${(b.hello ? H * .46 : Math.min(cap, H * .946 - 62 - b.say.offsetHeight / 2)) - b.say.offsetHeight / 2}px)`;
+      }
+      mid = H * .385;
+      u = narrow ? Math.min(W * .96 / 30, H * .63 / 44) : Math.min(W * .96 / 60, H * .63 / 40);
+      for (const el of pics.flatMap((it) => it.els)) { el.style.fontSize = u + 'px'; el.style.top = el.classList.contains('stage') ? 0 : mid + 'px'; }
+    };
+    const draw = (t) => {
+      if (calm) { const b = beats.find((it) => t < it.to); t = (!b ? end : b.hello ? b.up : b.to) - .03; }
+      for (const b of beats) {
+        const o = ease(part(t, b.out + SWAP, .3)) * (b === last ? 1 : 1 - part(t, b.hello ? b.up : b.to, SWAP));
+        b.say.style.visibility = o ? 'visible' : 'hidden'; b.say.style.opacity = o;
+        b.say.style.setProperty('--mark', ease(part(t, b.out + .4, .45)));
+      }
+      if (hello && t < hello.up) { name.style.visibility = ''; sign.el.style.opacity = 0; } else {
+        let k = 1, from = sign.corner();
+        if (hello) { name.style.visibility = 'hidden'; k = ease(part(t, hello.up, LEAVE)); from = sign.at(name); }
+        sign.fly(sign.corner(), from, 1 - k);
+      }
+      for (const pic of pics) {
+        const gone = pic === pics.at(-1) ? 0 : part(t, pic.to, SWAP), seen = t >= pic.from && gone < 1;
+        for (const el of pic.els) { el.style.display = seen ? '' : 'none'; el.style.opacity = (pic.stays ? 1 : part(t, pic.from + SWAP, .3)) * (1 - gone); }
+        if (!seen) continue;
+        const steps = pic.then.map((it) => ({ from: t - it.from, up: t - it.up }));
+        pic.draw(t - pic.up, steps[0] ?? { from: -Infinity, up: -Infinity }, steps);
+      }
+      const turn = turns.findLastIndex((it) => t >= it.at), color = (i) => (i >= 0 && turns[i].cold ? 'var(--cold)' : 'var(--warm)');
+      screen.style.background = color(turn - 1);
+      ground.style.visibility = turn < 0 ? 'hidden' : 'visible';
+      if (turn >= 0) {
+        ground.style.background = color(turn);
+        const k = ease(part(t, turns[turn].at, .8));
+        ground.style.clipPath = k < 1 ? `circle(${k * Math.hypot(innerWidth, innerHeight) * .62}px at 50% ${mid + turns[turn].y * u}px)` : '';
+      }
+      if (!next) return;
+      const d = t - last.to, k = ease(part(d, 0, .3)), old = u;
+      next.style.visibility = d > 0 ? 'visible' : 'hidden';
+      next.style.opacity = k; next.style.transform = `translateY(${(1 - k) * 14}px)`;
+      u = 1; walk(next.querySelector('.hand'), d, .15, [[0, 0, 150, 90], [.75, .55, 0, 0]], [.8]); u = old;
+    };
+    return { layout, draw, end };
+  };
+  let playing = 0, shown = null;
+  const play = (screen) => {
+    cancelAnimationFrame(playing);
+    const old = shown; shown = screen;
+    screen.classList.remove('off'); for (const it of screen.getAnimations()) it.cancel();
+    if (old && old !== screen && !calm && !editing) { old.classList.add('off'); old.animate({ opacity: [1, 0] }, 220).onfinish = () => old.classList.remove('off'); }
+    if (!films.has(screen)) films.set(screen, makeFilm(screen));
+    const film = films.get(screen);
+    let t = 0, last = 0;
+    const frame = (now) => { t += Math.min(now - (last || now), 60) / 1000; last = now; film.draw(t); if (t < film.end) playing = requestAnimationFrame(frame); };
+    film.layout();
+    if (editing) return film.draw(film.end);
+    film.draw(0);
+    onresize = () => { film.layout(); film.draw(t); };
+    playing = requestAnimationFrame(frame);
+  };
+
+  // From one screen to another.
+  const $ = (id) => document.getElementById(id);
+  const screens = [...document.querySelectorAll('.screen')], dots = [...document.querySelectorAll('.dot')];
+  const entering = {}, leaving = {};
+  let here = 0;
+  function go(n) {
+    leaving[here]?.(); here = n;
+    document.documentElement.dataset.step = n;
+    history.replaceState(history.state, '', '#s' + n);
+    cancelAnimationFrame(playing); onresize = null;
+    screens.forEach((s, i) => s.classList.toggle('on', i + 1 === n));
+    dots.forEach((d, i) => d.classList.toggle('on', i + 1 === n));
+    if (screens[n - 1].classList.contains('film')) play(screens[n - 1]);
+    entering[n]?.();
+  }
+  dots.forEach((d) => d.addEventListener('click', () => go(Number(d.dataset.to))));
+  document.addEventListener('click', (e) => { if (e.target.closest('.next button')) go(Math.min(here + 1, screens.length)); });
+
+  // The real bar plays along: it shows some examples and is pressed by a pointer. All of that is only on the screen, and is over as soon as the person presses it, or turns to another screen.
+  const bar = (() => {
+    const host = () => document.querySelector('html > packup-bar');
+    const make = (tag, ...inside) => { const it = document.createElement(tag); it.append(...inside); return it; };
+    const sheet = new CSSStyleSheet(), lower = new CSSStyleSheet(), looks = new CSSStyleSheet();
+    sheet.replaceSync('#p0:popover-open { display: block; } [over]:not(.done) { background: var(--faint); }');
+    lower.replaceSync('div { top: calc(44px + var(--top, 0px)); max-height: min(75vh, 100% - 56px - var(--top, 0px)); }');
+    looks.replaceSync(`
+      .guide { position: fixed; inset: 0; width: auto; height: auto; margin: 0; padding: 0; border: 0; overflow: visible; background: none; line-height: 1.4; pointer-events: none; }
+      .guide > * { position: absolute; left: 0; top: 0; }
+      .guide > i { box-sizing: border-box; border: 3px solid #f0ad45; }
+      .guide > .hand.left b { left: auto; right: 1.65em; top: 1.75em; border-radius: .7em 0 .7em .7em; }`);
+    let want = {}, on = null, away = false;
+    const begin = () => {
+      const top = host()?.shadowRoot, panel = top?.getElementById('p0'), button = top?.querySelector('output ~ button');
+      if (!panel || panel.matches(':popover-open') || button.className !== 'edit') return null;
+      top.adoptedStyleSheets = [...top.adoptedStyleSheets, sheet];
+      panel.inert = true; panel.popover = 'manual';
+      return { top, panel, button, word: button.textContent, says: top.querySelector('output'), said: '', copied: '', menu: top.querySelector('.menu'), real: [...top.querySelectorAll('nav > span, nav > b')], line: [], list: null, open: false, path: '', done: false };
+    };
+    const unsay = () => { if (on.says.value === on.copied) on.says.value = on.said; on.copied = ''; };
+    const end = () => {
+      cancelAnimationFrame(turning); turning = 0;
+      Object.assign(ring, NEW); Object.assign(tip, NEW);
+      if (guide?.matches(':popover-open')) guide.hidePopover();
+      if (!on) return;
+      if (on.copied) unsay();
+      const { top, panel, button, word, real, line, list, over } = on;
+      on = null;
+      if (panel.matches(':popover-open')) panel.hidePopover();
+      over?.removeAttribute('over'); list?.remove(); panel.lastChild.hidden = false;
+      for (const it of line) it.remove();
+      for (const it of real) it.hidden = false;
+      if (button.className === 'done') { button.className = 'edit'; button.textContent = word; }
+      panel.inert = false; panel.setAttribute('popover', '');
+      top.adoptedStyleSheets = top.adoptedStyleSheets.filter((it) => it !== sheet);
+    };
+    const fill = (into, items, falls) => {
+      let at = into.localName === 'details' ? into.children[1] : into.firstChild;
+      for (const it of items) {
+        const folder = Array.isArray(it), [name, pages] = folder ? it : [it], tag = folder ? 'details' : 'a';
+        const had = [...into.children].find((el) => el.localName === tag && el.called === name), row = had ?? Object.assign(make(tag, folder ? make('summary', name) : name), { called: name });
+        if (row === at) at = at.nextSibling; else into.insertBefore(row, at ?? null);
+        if (!had && falls) row.animate([{ opacity: 0, translate: '0 -9px', background: '#f0ad4500' }, { opacity: 1, translate: '0 0', background: '#f0ad4559', offset: .35 }, { background: '#f0ad4559', offset: .7 }, { background: '#f0ad4500' }], { duration: 1100, easing: 'ease-out' });
+        if (folder) { row.open = !!pages?.length; fill(row, pages ?? [], falls && had); }
+      }
+      while (at) { const next = at.nextSibling; at.remove(); at = next; }
+    };
+    const pathOf = (row) => { const names = []; for (let it = row; it.called; it = it.parentElement) names.unshift(it.called); return names.join('/'); };
+    const NEW = { key: '', at: -9, tap: -9, x: 0, y: 0, o: 0, x0: 0, y0: 0, o0: 0 }, ring = { ...NEW }, tip = { ...NEW };
+    let guide = null, turning = 0;
+    if (!editing) {
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, looks];
+      guide = Object.assign(make('div'), { className: 'guide', popover: 'manual', ariaHidden: 'true', innerHTML: '<i></i><div class="hand you"><svg><use href="#arrow"></use></svg><b>[[你|You]]</b></div>' });
+      document.body.append(guide);
+    }
+    const find = (what) => (/^\.(edit|done)$/.test(what) ? on.button : what[0] === '.' ? on.top.querySelector(what) : [...(on.list ?? on.panel).querySelectorAll('summary, a')].find((it) => it.textContent === what && it.checkVisibility()));
+    const press = () => { if (tip.key && tip.o > .5) tip.tap = performance.now() / 1000; };
+    const place = () => {
+      cancelAnimationFrame(turning); turning = 0;
+      const now = performance.now() / 1000, el = on && want.point ? find(want.point) : null, box = el?.getBoundingClientRect(), there = box?.width ? want.point : '';
+      const gone = (from, long) => (calm ? 1 : part(now, from, long)), [circle, hand] = guide.children;
+      for (const [it, key] of [[ring, there], [tip, want.hand ? there : '']]) if (it.key !== key) Object.assign(it, { key, at: now, x0: it.x, y0: it.y, o0: it.o });
+      if (!there && !ring.o && !tip.o) { if (guide.matches(':popover-open')) guide.hidePopover(); return; }
+      if (!guide.matches(':popover-open')) guide.showPopover();
+      const old = !calm && ring.o0 && now < ring.at + .15;
+      if (there && !old) {
+        const gap = mix(14, 4, ease(gone(ring.at + .4, .25)));
+        Object.assign(circle.style, { width: box.width + 2 * gap + 'px', height: box.height + 2 * gap + 'px', borderRadius: gap + 6 + 'px', transform: `translate(${box.left - gap}px, ${box.top - gap}px)` });
+      }
+      ring.o = old ? ring.o0 * (1 - part(now, ring.at, .15)) : there ? gone(ring.at + .4, .2) : 0;
+      circle.style.opacity = ring.o;
+      if (tip.key) {
+        let x = box.right - 11, y = box.bottom - 7;
+        if (el.localName !== 'button') { const words = document.createRange(); words.selectNodeContents(el); x = words.getBoundingClientRect().right - 5; }
+        if (!tip.o0) { tip.x0 = x + clamp(innerWidth / 2 - x, -90, 90); tip.y0 = y + 100; }
+        const k = ease(gone(tip.at, .55));
+        tip.x = mix(tip.x0, x, k); tip.y = mix(tip.y0, y, k);
+      }
+      tip.o = tip.key ? mix(tip.o0, 1, gone(tip.at, .18)) : tip.o0 * (1 - gone(Math.max(tip.at, tip.tap + .35), .2));
+      const down = calm ? 0 : 1 - spring(now - tip.tap, 2.4, .7), size = .72 * u;
+      guide.style.fontSize = size + 'px';
+      hand.classList.toggle('left', tip.x + 6 * size > innerWidth);
+      hand.style.opacity = tip.o; hand.style.transform = `translate(${tip.x}px, ${tip.y}px) rotate(${-6 * down}deg) scale(${1 - .18 * down})`; hand.style.setProperty('--ring', calm ? 1 : part(now, tip.tap, .4));
+      const over = tip.key && gone(tip.at, .55) > .8 ? el : null;
+      if (on && on.over !== over) { on.over?.removeAttribute('over'); over?.setAttribute('over', ''); on.over = over; }
+      if (now < Math.max(tip.at, ring.at, tip.tap) + 1) turning = requestAnimationFrame(place);
+    };
+    const show = () => {
+      if (editing || away || !on && !(Object.values(want).some(Boolean) && (on = begin()))) return;
+      const { panel, button, real } = on, path = want.path?.join('/') ?? '';
+      if (want.folders) {
+        if (!on.list) { on.list = make('section'); panel.lastChild.before(on.list); panel.lastChild.hidden = true; }
+        fill(on.list, want.folders, on.open && !calm);
+      }
+      if (path !== on.path) {
+        press(); on.path = path;
+        for (const it of on.line.splice(0)) it.remove();
+        for (const it of real) it.hidden = !!path;
+        if (path) {
+          const steps = make('bdi', ...want.path.slice(0, -1).map((name) => make('span', make('button', make('bdi', name)), '/')));
+          steps.dir = 'ltr'; on.line = [make('span', steps), make('b', want.path.at(-1))]; on.line[0].inert = true;
+          real[0].before(...on.line);
+        }
+      }
+      for (const it of on.list?.querySelectorAll('a') ?? []) it.toggleAttribute('autofocus', !!path && pathOf(it) === path);
+      if (!!want.open !== on.open) {
+        press(); on.open = !!want.open;
+        if (on.open) { panel.showPopover(); if (guide.matches(':popover-open')) { guide.hidePopover(); guide.showPopover(); } } else panel.hidePopover();
+      }
+      if (on.open) panel.style.setProperty('--at', on.menu.getBoundingClientRect().left + 'px');
+      if (!!want.done !== on.done) { press(); on.done = !!want.done; button.className = on.done ? 'done' : 'edit'; button.textContent = on.done ? '[[完成|Done]]' : on.word; }
+      if (!want.copied !== !on.copied) { if (want.copied) { press(); on.said = on.says.value; on.says.value = on.copied = '[[已复制，可以直接粘贴|Copied, ready to paste]]'; } else unsay(); }
+      place();
+    };
+    const ask = (more) => { Object.assign(want, more); show(); };
+    const stop = () => {
+      want = {}; end();
+      if (away) return;
+      away = true;
+      const film = films.get(screens[here - 1]);
+      if (!film) return;
+      cancelAnimationFrame(playing);
+      (onresize = () => { film.layout(); film.draw(film.end); })();
+    };
+    if (!editing) document.addEventListener('click', (event) => { if (event.target === host()) stop(); }, true);
+    document.addEventListener('DOMContentLoaded', () => { const top = host()?.shadowRoot; if (top) top.adoptedStyleSheets = [...top.adoptedStyleSheets, lower]; show(); });
+    let covered = false;
+    if (!editing) new MutationObserver(() => {
+      const root = document.documentElement, now = !!root.querySelector(':scope > iframe');
+      if (now === covered) return;
+      covered = now;
+      root.classList.toggle('split', !now && !!screens[here - 1].querySelector('.stage'));
+    }).observe(document.documentElement, { childList: true });
+    const turnTo = go;
+    go = (n) => { want = {}; end(); away = false; turnTo(n); };
+    return {
+      folders: (folders) => ask({ folders }), open: (open = true) => ask({ open }), path: (...names) => ask({ path: names.length ? names : null }),
+      point: (point, hand = true) => ask({ point, hand }), editing: (done = true) => ask({ done }), copied: (copied = true) => ask({ copied }), reset: () => { want = {}; end(); },
+      get here() { return !editing && !!host(); },
+    };
+  })();
+  if (editing) {
+    history.replaceState = () => {};
+    queueMicrotask(() => go(Number(parent.document.documentElement.dataset.step) || 1));
+  }
+
+  // What is the same in the windows of all apps, and how one takes the place of another.
+  const AIS = { claude: 'Claude Code', gpt: 'Codex', deepseek: 'DeepSeek' };
+  const logo = (name, as = '') => `<svg class="${as}" viewBox="0 0 24 24"><use href="#${name}"></use></svg>`;
+  const crab = '<svg viewBox="0 4.9 24 15.2"><path fill="#d97757" fill-rule="evenodd" d="M21 10.95h3v3.1h-3v3.03h-1.49V20H18v-2.92h-1.49V20H15v-2.92H9V20H7.49v-2.92H6V20H4.49v-2.92H3v-3.03H0v-3.1h3V5h18zm-15 0h1.49V8.1H6zm10.51 0H18V8.1h-1.49z"></path></svg>';
+  const stage = {
+    ai(pic, name) {
+      if (pic.ai === name) return;
+      pic.ai = name;
+      for (const el of pic.querySelectorAll('section.ai')) el.classList.toggle('on', el.dataset.ai === name);
+      for (const el of pic.querySelectorAll('.hand.ai b')) el.innerHTML = logo(name);
+    },
+    swap(pic, t, ...turns) {
+      turns.forEach(([name, at], i) => {
+        const el = pic.querySelector(`section[data-ai="${name}"]`), rise = (at) => spring(t - at, 1.1, .86), up = i ? rise(at) : 1, down = i + 1 < turns.length ? Math.min(1, rise(turns[i + 1][1])) : 0;
+        el.style.zIndex = i;
+        el.style.visibility = up && down < .86 ? 'visible' : 'hidden';
+        el.style.opacity = 1 - part(down, .4, .46);
+        el.style.transform = `translateY(${(1 - up) * innerHeight + down * 140}px) rotate(${(1 - up) * 3}deg) scale(${1 - .08 * down})`;
+        el.style.setProperty('--lift', Math.min(1, 3 * Math.max(1 - up, down)));
+        el.style.setProperty('--in', part(up, .75, .25));
+      });
+      stage.ai(pic, turns.findLast(([, at], i) => !i || t >= at)[0]);
+    },
+    talk(el, t, at) {
+      el.querySelectorAll('.you, .it').forEach((it, i) => {
+        const k = ease(part(t, at[i] ?? -1, .3));
+        if (!i) for (const big of el.querySelectorAll('.new')) { big.style.visibility = k < 1 ? 'visible' : ''; big.style.opacity = 1 - k; }
+        it.style.visibility = k ? '' : 'hidden'; it.style.opacity = k; it.style.translate = `0 ${(1 - k) * 12}px`;
+      });
+    },
+    at(el, x = .5, y = .6) {
+      const it = el.getBoundingClientRect(), o = document.querySelector('.screen.on .stage').getBoundingClientRect();
+      return [(it.left + it.width * x - o.left) / u, (it.top + it.height * y - o.top) / u];
+    },
+    write(line, k) {
+      const long = line.textContent.length, done = Math.round(k * long);
+      line.style.visibility = done ? '' : 'hidden';
+      line.style.clipPath = done < long ? `inset(-1em ${100 - done / long * 100}% -1em -1em)` : '';
+      return stage.at(line, done / long, .72);
+    },
+  };
+  for (const pic of document.querySelectorAll('.pic.stage')) {
+    const all = pic.querySelectorAll('section.ai');
+    for (const el of all) {
+      const ai = el.dataset.ai, terminal = ai === 'claude';
+      if (ai === 'deepseek') for (const it of el.querySelectorAll('.it')) it.insertAdjacentHTML('afterbegin', logo(ai, 'own'));
+      el.insertAdjacentHTML('afterbegin', `<header>${logo(ai)}${AIS[ai]}</header><aside>${terminal ? crab : ''}${'<i></i>'.repeat(7)}</aside>${terminal ? '' : logo(ai, 'new')}`);
+      if (!el.querySelector('.box')) el.insertAdjacentHTML('beforeend', '<div class="box"></div>');
+    }
+    if (all.length) stage.ai(pic, all[0].dataset.ai);
+  }
+  const turnTo = go;
+  go = (n) => {
+    const on = (n) => screens[n - 1]?.querySelector('.pic.stage'), now = on(n), comes = now && !on(here) && !calm && !editing;
+    document.documentElement.classList.toggle('split', !!now);
+    turnTo(n);
+    if (comes) for (const el of now.querySelectorAll('section')) el.animate([{ transform: 'translateY(100vh) rotate(3deg)' }, { transform: 'none' }], { duration: 600, easing: 'cubic-bezier(.2, .8, .3, 1)' });
+  };
+
+  // Screen 1
+  {
+  const root = document.documentElement;
+  const PAGES = [[9, '[[跑实验|Experiments]]', '[[实验结果对比|Results]]'], [8, '[[跑实验|Experiments]]', '[[参数记录|Parameters]]'], [1, '[[跑实验|Experiments]]', '[[实验照片|Photos]]'], [6, '[[复习备考|Exam prep]]', '[[高数错题|Math mistakes]]'], [4, '[[复习备考|Exam prep]]', '[[单词表|Word list]]'], [7, '[[日常习惯|Habits]]', '[[写作习惯|Writing style]]']];
+  const listOf = (many) => { const all = []; for (const [, folder, page] of PAGES.slice(0, many)) { if (all.at(-1)?.[0] !== folder) all.push([folder, []]); all.at(-1)[1].push(page); } return all; };
+  const soft = (k) => (1 - Math.cos(Math.PI * k)) / 2;
+  entering[1] = () => { if (!editing) { root.classList.add('early'); root.style.removeProperty('--fall'); } };
+  leaving[1] = () => { root.classList.remove('early'); };
+  pictures.s1 = (pic, screen) => {
+    const one = (q) => pic.querySelector(q);
+    const heap = one('.heap'), papers = [...heap.children], lid = one('.lid'), base = one('.base'), inner = one('.in'), floor = one('.floor'), lock = one('.lock'), sheet = one('.sheet'), mate = one('.mate'), ask = one('.ask'), frame = one('.frame'), word = screen.querySelector('.say i');
+    const copy = (i, ...names) => { const el = papers[i].cloneNode(true); el.classList.add('copy', ...names); mate.before(el); return el; };
+    const rest = editing ? [] : PAGES.slice(1).map(([i]) => copy(i));
+    const three = editing ? [] : [9, 10, 11].map((i) => copy(i, 'piece')), pieces = [[11, 'h4'], [9, 'div'], [10, 'p']].map(([i, q]) => [i, sheet.querySelector(q), three[i - 9]]);
+    const wide = {
+      heap: [[-13.2, 14.2, -20], [-6.8, 14.8, 5], [0, 14, -6], [6.8, 14.8, -7], [13.2, 14.2, 18], [-9.8, 10.8, -11], [-3.2, 10.2, 8], [3.6, 11.1, 5], [9.8, 10.2, -12], [-5.8, 7.4, -8], [1, 6.7, 6], [6.9, 7.6, -5]],
+      top: -1.1, key: 5.6, wait: [27.5, 13], meet: [26, -8.9], sheet: -1.2, frame: 10.55,
+    };
+    const slim = {
+      heap: [[-5.8, 15.4, -15], [.3, 16.6, 5], [6, 15.2, 13], [-6.2, 10.9, 8], [1.2, 11.5, -7], [6.2, 10.5, -9], [-6.2, 6.2, -10], [0, 6.8, 7], [6.2, 5.8, 9], [-3.8, 1.9, -7], [2.6, 1.3, 6], [6.2, 2.4, -4]],
+      top: -4.4, key: 3.9, wait: [13, 17], meet: [10.6, -10], sheet: -5.6, frame: 8.4,
+    };
+    const FIRST = 104, ROW = 30, ICON = 69;
+    const RISE = -.52, NEXT = .1, LONG = .6, BAR = .3, LIST = .7, EACH = .16, FLY = .5;
+    return (t, _, [hide, again, tidy, meet, keep]) => {
+      const it = narrow ? slim : wide, PRESS = .42, open = tidy.from - PRESS, read = tidy.up, dock = meet.up + .3, last = part(keep.up, 0, .3), quiet = mix(1, .4, last);
+      papers.forEach((el, i) => { const [x, y, r] = it.heap[i], k = ease(part(t, i * .035, .45)); put(el, x, mix(-50, y, k), 1, r, k ? 1 : 0); });
+      const back = part(open, .35, .35);
+      heap.style.opacity = mix(mix(1, .13, back), 1, last);
+      const shut = soft(part(hide.up, 0, .85)) - soft(part(open, .04, .52)), high = lid.offsetHeight / u, deep = base.offsetHeight / u;
+      const seam = it.top + high, line = (innerHeight * .725 - mid) / u, low = (line - seam + 2) * (1 - shut), cut = `inset(-9em -9em ${seam + deep + low - line}em -9em)`;
+      put(lid, 0, seam - high / 2 - (mid / u + seam + 1) * (1 - shut), 1, 0, shut ? 1 : 0);
+      put(base, 0, seam + deep / 2 + low, 1, 0, shut ? 1 : 0); base.style.clipPath = cut;
+      put(inner, 0, seam - .6 + low, 1, 0, shut ? 1 : 0); inner.style.visibility = seam + low < line ? '' : 'hidden';
+      put(floor, 0, line, 1, 0, part(shut, 0, .3));
+      put(lock, 0, seam + .5, mix(1.6, 1, ease(part(hide.up, .82, .18))), 0, part(hide.up, .82, .1) * (1 - part(open, 0, .08)));
+      word.style.visibility = read < 0 ? 'hidden' : '';
+      if (read >= 0) sign.el.style.opacity = 0;
+      else if (tidy.from > 0) {
+        const key = { x: innerWidth / 2, y: mid + (seam + .6) * u, size: it.key * u, o: 1 }, come = ease(part(tidy.from, 0, .36)), fall = ease(part(open, .08, .52));
+        const look = { key: part(come, .5, .4) * (1 - part(open, .42, .24)), down: part(open, -.08, .08) * (1 - part(open, .05, .1)) };
+        if (fall) sign.fly(key, sign.at(word), fall, look); else sign.fly(sign.corner(), key, come, look);
+      }
+      const lit = open > .35 ? 1 : 0, tall = mid + it.sheet * u;
+      sheet.style.height = tall + 'px'; put(sheet, 0, -mid / u, 1, 0, lit * quiet);
+      pieces.forEach(([i, el, paper], n) => {
+        if (!paper) return put(el);
+        const s = read - RISE - n * NEXT, k = ease(part(s, 0, LONG)), [x, y, r] = it.heap[i], lean = r * (1 - k), size = getComputedStyle(paper), w = parseFloat(size.width) / u, h = parseFloat(size.height) / u;
+        const toW = el.offsetWidth / u, toH = el.offsetHeight / u, toX = (el.offsetLeft - innerWidth / 2) / u + toW / 2, toY = (el.offsetTop - mid) / u + toH / 2;
+        if (i !== 9) {
+          const X = mix(x, toX, k), Y = mix(y, toY, k);
+          put(paper, X, Y, [mix(1, (toW + 1.5) / w, k), mix(1, toH / h, k)], lean, lit * (1 - part(s, .4, .2)));
+          put(el, X - toX, Y - toY, mix(.5, 1, k), lean, part(s, .42, .18));
+          return;
+        }
+        const sx = .79 * w / toW, sy = .455 * h / toH, big = [mix(1, 1 / sx, k), mix(1, 1 / sy, k)], low = .192 * h, a = r * Math.PI / 180, b = lean * Math.PI / 180;
+        const X = mix(x - Math.sin(a) * low, toX, k), Y = mix(y + Math.cos(a) * low, toY, k), left = innerWidth / 2 + (x - w / 2) * u, top = mid + (y - h / 2) * u;
+        put(el, X - toX, Y - toY, [sx * big[0], sy * big[1]], lean, lit);
+        put(paper, X + Math.sin(b) * low * big[1], Y - Math.cos(b) * low * big[1], big, lean, lit * (1 - part(k, .05, .4)));
+        sheet.style.setProperty('--from', [top, innerWidth - left - w * u, tall - top - h * u, left].map((it) => it * (1 - k) + 'px').join(' ')); sheet.style.setProperty('--lean', lean + 'deg');
+      });
+      const land = 1 - (1 - part(read, BAR, .28)) ** 2, listed = read > LIST, there = bar.here ? null : sign.at(word);
+      root.classList.toggle('early', land < 1); root.style.setProperty('--fall', `${-120 * (1 - land)}%`);
+      rest.forEach((el, n) => {
+        const [from, folder] = PAGES[n + 1], [x, y, r] = it.heap[from], s = read - LIST - n * EACH, k = ease(part(s, .06, FLY - .06));
+        const row = n + 1 + new Set(PAGES.slice(0, n + 2).map((it) => it[1])).size, [toX, toY] = there ? [there.x, there.y] : [ICON, FIRST + row * ROW];
+        put(el, mix(x, (toX - innerWidth / 2) / u, k), mix(y, (toY - mid) / u, k), mix(1, .14, k ** 3), r * (1 - k), s < FLY ? .8 * part(s, 0, .1) : 0);
+      });
+      if (listed) bar.folders(listOf(1 + clamp(Math.floor((read - LIST - FLY) / EACH) + 1, 0, rest.length)));
+      bar.open(listed && meet.from < 0);
+      if (read > BAR) bar.path('[[跑实验|Experiments]]', '[[实验结果对比|Results]]'); else bar.path();
+      bar.point(read > BAR && meet.from < 0 ? '.menu' : null, false);
+      const come = ease(part(again.up, 0, .6)), go = ease(part(dock, 0, .55)), edge = innerWidth / u / 2 + 6;
+      put(mate, mix(mix(edge, it.wait[0], come), it.meet[0], go), mix(it.wait[1], it.meet[1], go), 1, 0, come ? quiet * mix(1, .3, back * (1 - part(dock, -.1, .25))) : 0);
+      put(ask, 0, 0, mix(.4, 1, spring(again.up - .55)), 0, part(again.up, .55, .12)); ask.style.setProperty('--yes', part(dock, .55, .2));
+      put(frame, 0, it.frame, mix(1.3, 1, ease(part(keep.up, 0, .35))), 0, part(keep.up, 0, .2));
+    };
+  };
+  }
+
+  // Screen 2
+  {
+  pictures.s2stage = (pic) => {
+    const talk = pic.querySelector('.ai'), rows = [...pic.querySelectorAll('.plan span')], names = rows.map((row) => row.querySelector('b').textContent);
+    const PLAN = .85, ROW = .18, YES = 1.05, THEN = .5, EACH = .3;
+    return (t, { up: b }) => {
+      stage.talk(talk, t, [0, PLAN, t - b, t - b + YES]);
+      rows.forEach((row, i) => { row.style.opacity = part(t, PLAN + i * ROW, .25); });
+      const many = clamp(Math.floor((b - YES - THEN) / EACH) + 1, 0, names.length);
+      bar.folders(['[[欢迎|Welcome]]', ...names.slice(0, many).map((it) => [it])]); bar.path('[[欢迎|Welcome]]'); bar.open(true);
+    };
+  };
+  }
+
+  // Screen 3
+  {
+  pictures.s3stage = (pic) => {
+    const FOLDERS = [['[[跑实验|Experiments]]', ['[[实验结果对比|Results]]', '[[参数记录|Parameters]]']], ['[[复习备考|Exam prep]]'], ['[[日常习惯|Habits]]'], ['[[旅行计划|Travel plans]]'], ['[[读书笔记|Reading notes]]']];
+    const page = pic.querySelector('.page'), talk = pic.querySelector('.ai'), line = pic.querySelector('.result'), day = line.querySelector('.day'), pen = pic.querySelector('.hand.ai');
+    const MENU = .75, PICK = 2.4;
+    const WRITE = .55, WROTE = 1.4, EDIT = 2.7, DELETE = 3.15, TYPE = 3.45, DONE = 4.2;
+    return (t, then) => {
+      const you = then.up;
+      const still = calm && then.from < 0 && bar.here, open = still || !bar.here ? 1 : ease(part(t, PICK + .05, .4));
+      page.style.setProperty('--open', bar.here || calm ? open : ease(part(t, 0, .4)));
+      bar.folders(FOLDERS);
+      if (still || t > PICK) bar.path('[[跑实验|Experiments]]', '[[实验结果对比|Results]]'); else bar.path();
+      bar.open(still || t > MENU && t < PICK);
+      bar.editing(you > EDIT && you < DONE);
+      bar.point(still || t > PICK - .75 && t < PICK ? '[[实验结果对比|Results]]' : t > 0 && t < PICK ? '.menu' : you > EDIT - .75 && you < DONE + .35 ? '.edit' : null);
+      stage.talk(talk, you, [0, WROTE + .1]);
+      put(pen, ...stage.write(line, part(you, WRITE, WROTE - WRITE)), 1, 0, part(you, WRITE - .2, .2) * (1 - part(you, WROTE + .25, .2)));
+      line.parentElement.classList.toggle('writing', you > EDIT && you < DONE);
+      if (!editing) day.textContent = [[you < DELETE ? '周五' : you < TYPE ? '周' : '周四'|you < DELETE ? 'Friday' : you < TYPE ? 'Friday'.slice(0, (TYPE - you) / .05) : 'Thursday'.slice(0, 1 + (you - TYPE) / .06)]];
+    };
+  };
+  }
+
+  // Screen 4
+  {
+  pictures.s4stage = (pic) => {
+    const [, asked, goes] = pic.querySelectorAll('.ai'), said = goes.querySelector('.you'), day = pic.querySelector('.day'), more = pic.querySelector('.more'), pen = pic.querySelector('.hand.ai');
+    const ASK = .5, TELL = 1.15, COME = .55, WRITE = .9, LONG = .95;
+    return (t, { from: a, up: b }) => {
+      bar.path('[[跑实验|Experiments]]', '[[实验结果对比|Results]]');
+      stage.swap(pic, t, ['gpt'], ['deepseek', 0], ['claude', t - b]);
+      stage.talk(asked, t, [ASK, TELL]);
+      day.style.setProperty('--lit', part(t, TELL, .2) * (1 - part(a, 0, .3)));
+      const [x, y] = stage.at(said, .3), [toX, toY] = stage.write(more, part(b, WRITE, LONG)), k = ease(part(b, COME, WRITE - COME));
+      put(pen, mix(x, toX, k), mix(y, toY, k), 1, 0, part(b, COME - .1, .15));
+    };
+  };
+  }
+
+  // Screen 5
+  {
+  pictures.s5 = (pic) => {
+    const [chat, file, page, hand] = ['[data-ai="chat"]', '.file', '.page', '.hand'].map((it) => pic.querySelector(it)), icon = file.querySelector('svg'), list = document.createElement('aside');
+    list.innerHTML = '<i></i>'.repeat(3); chat.append(list);
+    const sheet = page.cloneNode(true), twin = document.createElement('section'), title = document.createElement('header');
+    title.textContent = file.textContent; twin.append(title, page.cloneNode(true));
+    sheet.classList.add('sheet'); twin.className = 'twin';
+    for (const it of [sheet, twin]) { it.ariaHidden = 'true'; it.inert = true; page.after(it); }
+    const middle = (el) => [(el.offsetLeft + el.offsetWidth / 2) / u, (el.offsetTop + el.offsetHeight / 2) / u];
+    const COME = [[-1.75|-2.39]], PRESS = .62, LIFT = .85, LAND = 1.55, TAP = .46;
+    return (t, { from: a, up: b }) => {
+      bar.path('[[跑实验|Experiments]]', '[[实验结果对比|Results]]');
+      bar.copied(t >= PRESS && a < 0);
+      bar.point(t >= 0 && t < PRESS + .1 ? '.copy' : null);
+      stage.swap(pic, t, ['claude'], ['chat', COME]);
+      const [x, y] = stage.at(icon, .5, .5), small = icon.clientWidth, [fromX, fromY] = middle(sheet), k = ease(part(t, LIFT, LAND - LIFT)), arc = Math.sin(Math.PI * k);
+      put(sheet, (x - fromX) * k, (y - fromY) * k - 6 * arc, (small / sheet.offsetWidth) ** k, -6 * arc, part(t, LIFT, .01) * (1 - part(t, LAND - .06, .1)));
+      const open = ease(part(t, LAND - .06, .32));
+      file.style.visibility = open ? '' : 'hidden'; file.style.clipPath = open < 1 ? `inset(0 ${(1 - open) * (file.offsetWidth - small - 22)}px 0 0 round 14px 4px 14px 14px)` : '';
+      const [toX, toY] = middle(twin), grown = spring(b - TAP - .08, 1.3, .86);
+      walk(hand, b, 0, [[0, 0, x + 6, y + 13], [TAP - .06, TAP - .06, x + 1, y + 1]], [TAP], TAP + .3);
+      put(twin, (x - toX) * (1 - grown), (y - toY) * (1 - grown), mix(small / twin.offsetWidth, 1, grown), 0, part(b, TAP + .08, .08));
+      list.style.opacity = 1 - grown;
+    };
+  };
+  }
+
+  // Screen 6
+  {
+  pictures.s6disk = (pic) => {
+    const win = pic.querySelector('section'), net = pic.querySelector('.net'), page = pic.querySelector('.page'), dirs = [...win.querySelectorAll('p')];
+    return (t, then, [{ up: b }, { up: c }]) => {
+      win.style.opacity = part(t, 0, .12); win.style.scale = mix(.8, 1, spring(t, 2, .8));
+      const TWIN = (i) => .2 + .15 * i;
+      dirs.forEach((dir, i) => { const k = calm ? 0 : part(b, TWIN(i), 1.1); dir.style.setProperty('--lit', Math.min(1, k * 6, (1 - k) * 2.5)); });
+      bar.folders(dirs.filter((dir, i) => b >= TWIN(i)).map((dir) => [dir.textContent.trim()]));
+      bar.open(b >= 0 && c < .4);
+      const cut = ease(part(c, 0, .28)), k = ease(part(c, .4, .4));
+      net.style.setProperty('--off', 1.3 * (1 - cut)); net.style.setProperty('--on', 1 - cut); net.style.scale = 1 + .3 * Math.sin(Math.PI * part(c, 0, .4));
+      bar.path(...(k ? ['[[跑实验|Experiments]]', page.querySelector('h4').textContent] : []));
+      page.style.setProperty('--wait', 1 - k);
+      for (const it of page.children) { it.style.opacity = k; it.style.translate = `0 ${(1 - k) * 1.4}em`; }
+    };
+  };
+  }
+
+  // Screen 7
+  {
+  pictures.s7keep = (pic) => {
+    const ai = pic.querySelector('.ai');
+    return (t) => {
+      stage.talk(ai, t, [-9, -9, 0]);
+      const more = t >= .45 ? ['[[第 4 轮结果|Round 4]]'] : [];
+      bar.folders([['[[跑实验|Experiments]]', ['[[实验结果对比|Results]]', '[[参数记录|Parameters]]', ...more]], ['[[复习备考|Exam prep]]'], ['[[日常习惯|Habits]]']]);
+      bar.path(...(more.length ? ['[[跑实验|Experiments]]', ...more] : []));
+      bar.open(true);
+    };
+  };
+  }
+
+  // Screen 8
+  {
+  const s8 = $('s8');
+  const turn = ([x, y, z = 0], [ax, ay, nx, ny], a) => {
+    const d = (x - ax) * nx + (y - ay) * ny, far = d * Math.cos(a) - z * Math.sin(a);
+    return [x + (far - d) * nx, y + (far - d) * ny, d * Math.sin(a) + z * Math.cos(a)];
+  };
+  const R = Math.SQRT1_2, C = [44, 36, R, R], D = [92, 36, -R, R], E = [92, 76, -R, -R];
+  const FOLDS = [[0, .4], [.36, .36], [.68, .36], [.98, .36], [1.26, .36]], FOLDED = 1.85;
+  const folding = (svg) => {
+    const [, rect, g, logo] = svg.children, sheet = svg.querySelector('#s8-sheet'), pool = [];
+    const paint = (faces) => {
+      faces.forEach(([d, fill, o = 1], i) => {
+        const it = pool[i] ??= g.appendChild(document.createElementNS(svg.namespaceURI, 'path'));
+        it.setAttribute('d', o > .004 ? d : ''); it.setAttribute('fill', fill); it.setAttribute('opacity', o);
+      });
+      for (const it of pool.slice(faces.length)) it.setAttribute('d', '');
+    };
+    const place = (it, x, y, width, height) => { for (const [k, v] of Object.entries({ x, y, width, height })) it.setAttribute(k, v); };
+    return (s, size, y) => {
+      const W = innerWidth, H = innerHeight, half = size / 2, done = s >= FOLDED;
+      logo.style.display = done ? '' : 'none'; rect.style.display = g.style.display = done ? 'none' : '';
+      if (done) return place(logo, W / 2 - half, y - half, size, size);
+      const wide = W / 216, high = H / 192, all = Math.sqrt(wide * high);
+      const [a, b, c, d, e] = FOLDS.map(([from, long]) => { const it = part(s, from, long); return Math.PI * mix(it, ease(it), .35); });
+      const aim = ease(part(s, .6, .62)), go = ease(part(s, .85, FOLDED - .85)), even = ease(part(s, 0, FOLDS[2][0]));
+      const K = (all * Math.min(1, W / 235 / all, .9 * high / all) ** ease(part(s, 0, .8))) ** (1 - go) * (size / 112) ** go, lean = (wide / high) ** ((1 - even) / 2), kx = K * lean, ky = K / lean;
+      const x0 = W / 2 - mix(44, 64, aim) * kx, y0 = mix(H / 2, y, go) - mix(8, 64, aim) * ky;
+      g.setAttribute('transform', `matrix(${kx} 0 0 ${ky} ${x0} ${y0})`);
+      const far = 1.9 * Math.max(W, H) / K, cx = (W / 2 - x0) / kx, cy = (H / 2 - y0) / ky;
+      const shape = (points) => 'M' + points.map(([x, y, z = 0]) => { const f = far / (far - z); return `${(cx + (x - cx) * f).toFixed(2)} ${(cy + (y - cy) * f).toFixed(2)}`; }).join('L') + 'Z';
+      const panel = (l, r) => [[l, -88], [r, -88], [r, 104], [l, 104]];
+      sheet.setAttribute('gradientTransform', `translate(44 ${(.4 * H - H / 2) / high + 8}) scale(${.75 * Math.max(W, H) / wide} ${.6 * Math.max(W, H) / high})`);
+      const shut = ease(part(s, 1.1, FOLDED - 1.1));
+      place(rect, mix(-2, W / 2 - half, shut), mix(-2, y - half, shut), mix(W + 4, size, shut), mix(H + 4, size, shut)); rect.setAttribute('rx', size / 4 * Math.min(1, 4 * shut));
+      const over = (it) => it > Math.PI / 2, seam = (it) => .5 * Math.max(0, Math.cos(it)), leaf = (d, fill, dark) => [[d, fill], [d, '#8a4a0a', dark]];
+      const dim = (it) => Math.sin(it) * (over(it) ? .5 : .4), shade = (it, o = .8) => Math.sin(it) * o;
+      const cast = (it, x, w) => { const to = x + w * Math.max(0, -Math.cos(it)), from = Math.max(x, Math.min(to, cx + (to - cx) * far / (far - w * Math.sin(it)))); return [shape(panel(from, Math.min(x + w, to + .45 * w * Math.sin(it)))), 'url(#s8-dusk)', shade(it)]; };
+      if (s < FOLDS[1][0]) return paint([
+        ...leaf(shape(panel(80 - seam(a), 152).map((p) => turn(p, [80, 0, 1, 0], -a))), 'url(#s8-sheet)', dim(a)),
+        [shape(panel(8, 80)), 'url(#s8-sheet)'], cast(a, 8, 72),
+        ...leaf(shape(panel(-64, 8 + seam(a)).map((p) => turn(p, [8, 0, -1, 0], a))), over(a) ? 'url(#s8-back)' : 'url(#s8-sheet)', dim(a)),
+      ]);
+      if (s < FOLDS[2][0]) return paint([
+        ...leaf(shape(panel(56 - seam(b), 80).map((p) => turn(p, [56, 0, 1, 0], -b))), 'url(#s8-back)', dim(b)),
+        [shape(panel(32, 56)), 'url(#s8-back)'], cast(b, 32, 24),
+        ...leaf(shape(panel(8, 32 + seam(b)).map((p) => turn(p, [32, 0, -1, 0], b))), over(b) ? 'url(#logo-iv)' : 'url(#s8-back)', dim(b)),
+      ]);
+      const one = (p) => turn(p, C, Math.PI - c), two = (p) => one(turn(p, D, Math.PI - d)), three = (p) => two(turn(p, E, e - Math.PI));
+      const [sc, sd, se] = [c, d, e].map((it) => seam(it)), FILL = ['url(#logo-iv)', 'url(#s8-1)', 'url(#s8-2)', 'url(#s8-3)'], r = 3 * part(go, .5, .5);
+      const second = shape([[80, 24 - sd], [104, 48 - sd], [104, 64], [80, 88]].map(two)), first = shape([[32 - sc, 48], [56 - sc, 24], [80, 24], [104, 48]].map(one));
+      const edge = (it) => (over(it) ? Math.max(Math.sin(it), .45) : Math.sin(it) ** 2) * (1 - part(s, FOLDED - .3, .3));
+      paint([
+        ...leaf(second, FILL[over(c) + over(d)], Math.max(dim(c), dim(d))), [second, 'url(#s8-under-1)', over(d) ? edge(d) : 0], [second, 'url(#s8-under-3)', edge(e)],
+        ...leaf(first, FILL[+over(c)], dim(c)), [first, 'url(#s8-under-v)', over(c) ? edge(c) : 0],
+        [`M32 48L56 24V${104 - r}a${r} ${r} 0 0 1 ${-r} ${r}H${32 + r}a${r} ${r} 0 0 1 ${-r} ${-r}Z`, FILL[0]], ['M32 48L56 24V48Z', '#fff', Math.max(0, -Math.cos(c))],
+        ...leaf(shape([[104 + se, 64], [80 + se, 88], [56, 88], [56, 64]].map(three)), FILL[over(c) + over(d) + over(e)], Math.max(dim(c), dim(d), dim(e))),
+      ]);
+    };
+  };
+  const sending = (() => {
+    const pic = s8.querySelector('.send'), [quote, button, hand, left] = pic.children, said = left.querySelector('span'), tools = [...s8.querySelectorAll('.tool')];
+    const SAY = quote.innerHTML, WORDS = [button.textContent, said.textContent];
+    let waiting = 0;
+    const intoClipboard = async (text) => {
+      try { await navigator.clipboard.writeText(text); return true; } catch {}
+      const box = Object.assign(document.createElement('textarea'), { value: text });
+      box.style.cssText = 'position: fixed; top: 0; opacity: 0'; document.body.append(box); box.select();
+      const ok = document.execCommand('copy'); box.remove(); return ok;
+    };
+    const copy = async (first) => {
+      clearTimeout(waiting);
+      const ok = await intoClipboard(quote.textContent.trim());
+      if (!ok) getSelection().selectAllChildren(quote);
+      button.textContent = ok ? '[[✓ 已复制|✓ Copied]]' : '[[按 Ctrl+C 复制|Press Ctrl+C to copy]]';
+      pic.classList.add('copied'); button.classList.toggle('done', ok);
+      if (first) waiting = setTimeout(() => { said.textContent = '[[AI 问你时，回一句“可以”|When AI asks, just say “yes”]]'; }, 25000);
+    };
+    const show = (tool) => {
+      const old = tools.find((it) => it.classList.contains('on'));
+      if (!tool && !old && !pic.classList.contains('copied')) return;
+      clearTimeout(waiting); pic.classList.remove('copied'); button.classList.remove('done'); [button.textContent, said.textContent] = WORDS;
+      quote.style.minHeight = tool ? quote.offsetHeight + 'px' : '';
+      if (tool) quote.textContent = tool.dataset.say; else if (old) quote.innerHTML = SAY;
+      old?.classList.remove('on'); tool?.classList.add('on'); pic.classList.toggle('other', !!tool);
+    };
+    if (!editing) {
+      button.addEventListener('click', () => copy(!tools.some((it) => it.classList.contains('on'))));
+      for (const tool of tools) tool.addEventListener('click', () => { if (tool.classList.contains('on')) return show(null); show(tool); copy(); });
+    }
+    return {
+      draw(t) {
+        const tall = quote.offsetHeight / u / 2, low = button.offsetHeight / u / 2, x = button.offsetWidth / u * .28, gap = 2.6, rise = mix(3, 0, ease(part(t, 0, .5))), seen = part(t, 0, .3), y = tall + gap / 2 + low * .2;
+        put(quote, 0, rise - low - gap / 2, 1, 0, seen);
+        put(button, 0, rise + tall + gap / 2, 1, 0, seen);
+        walk(hand, t, .45, [[0, 0, x + 9, y + 7], [1.05, .6, x, y]]);
+      },
+      reset: () => show(null),
+    };
+  })();
+  const own = screens.indexOf(s8) + 1;
+  entering[own] = leaving[own] = sending.reset;
+  pictures.s8 = (pic) => {
+    const [svg, send, more] = pic.children, say = pic.previousElementSibling, fold = folding(svg);
+    const wide = { size: 10.8, logo: -13, say: -3.7, send: 12.6, more: 28 }, slim = { size: 9, logo: -16.2, say: -8, send: 8, more: 24.6 };
+    const BEFORE = Number(pic.parentElement.dataset.lead) + [[0.85|1.11]] - .4;
+    return (t) => {
+      const it = narrow ? slim : wide;
+      fold(t + BEFORE, it.size * u, mid + it.logo * u);
+      say.style.top = mid + it.say * u - innerHeight * .8 + 'px';
+      send.style.top = it.send + 'em'; sending.draw(t);
+      put(more, 0, it.more, 1, 0, part(t, 1.6, .5));
+    };
+  };
+  }
+
+  go(clamp(Math.trunc(location.hash.slice(2)) || 1, 1, screens.length));
+})();
+</script>
 </body>
 </html>

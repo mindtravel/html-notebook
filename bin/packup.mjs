@@ -97,8 +97,8 @@ async function install() {
   writeFileSync(join(PROGRAM, 'server.json'), JSON.stringify({ ...before, language: LANGUAGE }));
   remove(OLD);
   writeFileSync(noteIn(HOME), ROOT + '\n');
-  // Both languages are in it: [[中文|English]].
-  if (empty) writeFileSync(FIRST, readFileSync(join(HERE, 'locale', 'welcome.html'), 'utf8').replace(/\[\[(.*?)\|(.*?)\]\]/g, (_, zh, en) => t(en, zh)));
+  // Both languages are in it: [[中文|English]]. Its scripts have double brackets, too, but never with only words between them.
+  if (empty) writeFileSync(FIRST, readFileSync(join(HERE, 'locale', 'welcome.html'), 'utf8').replace(/\[\[([^[\]|]*)\|([^[\]|]*)\]\]/g, (_, zh, en) => t(en, zh)));
   run();
   run('start');
   console.log(t('Your pages: ', '你的网页：') + ROOT);

@@ -93,19 +93,21 @@ test('all of it is in the language it was installed in, until another is asked f
   assert.throws(() => it.run('install', 'fr'));
 });
 
-test('the first page says how to begin, in the language of the others, and is as right as any other', { skip: process.platform === 'win32' && 'what is opened there would be opened' }, (t) => {
+test('the first page shows how it works, in the language of the others, and is as right as any other', { skip: process.platform === 'win32' && 'what is opened there would be opened' }, (t) => {
   const it = home(t), bin = it.file('bin');
   // A desktop that only keeps what it was asked to open: nothing, for this home is not that of the person.
   fs.mkdirSync(bin);
   fs.writeFileSync(path.join(bin, 'xdg-open'), `#!/bin/sh\necho "$1" > '${bin}/opened'\n`, { mode: 0o755 });
   it.env.PATH = bin + path.delimiter + it.env.PATH;
   delete it.env.PACKUP_LANG;
-  for (const [language, name, says] of [['zh', '欢迎', /<h1>Packup[^]*整理[^]*目录栏/], ['en', 'Welcome', /<h1>Packup[^]*Bring in[^]*The bar at the top/]]) {
+  // An agent that comes upon it, looking for something, is told first that its examples are made up.
+  for (const [language, name, says, others] of [['zh', '欢迎', /^\ufeff<!-- .*演示.* -->\n[^]*>复制这句话</, /Copy this/], ['en', 'Welcome', /^\ufeff<!-- .*made up.* -->\n[^]*>Copy this</, /[\u4e00-\u9fff]/]]) {
     fs.rmSync(it.file('packup/欢迎.html'), { force: true });
     assert.ok(it.run('install', language).trim().endsWith(`/${encodeURIComponent(name)}.html`));
     const text = fs.readFileSync(it.file(`packup/${name}.html`), 'utf8');
     assert.match(text, says);
-    assert.doesNotMatch(text, /\[\[|\]\]/, 'one language, not both');
+    assert.doesNotMatch(text, others, 'one language, not both');
+    assert.doesNotMatch(text, /\[\[[^[\]|]*\|/);
     assert.match(it.run('check'), language === 'zh' ? /没有问题/ : /No problems/);
   }
   assert.ok(!fs.existsSync(path.join(bin, 'opened')));
