@@ -4,7 +4,7 @@
 
 <h1>Packup</h1>
 
-<p><b>Turns your projects, memory and habits into good-looking web pages</b><br>that all your AI agents maintain together, with one-click editing and sharing.</p>
+<p><b>Organize your projects, memories, and habits into clean local web pages —</b><br>shared across every AI, editable in place, and ready to share in one click.</p>
 
 <p>
   <a href="#get-started">Get started</a> ·
@@ -24,50 +24,51 @@
 
 </div>
 
-The longer you use AI, the messier your files get: you can't see what it remembers, and with another AI you have to explain everything all over again.
+The longer you work with AI, the messier things get: you can't see what an AI remembers, and switching to another AI means repeating everything from scratch.
 
-Packup turns your projects, memory and habits into good-looking web pages, in one folder on your computer. Whatever an AI notes down, you can open, read and change. All your AIs read and write the same pages, so when you switch, the next one simply carries on.
+Packup turns your projects, memories, and habits into clean web pages inside one local folder. Everything an AI notes down is right there for you to read and edit — and every AI reads and writes the exact same files, so switching tools feels seamless.
 
-## How it works
+## How It Works
 
-1. **First, it organizes.** Send your AI the message under [Get started](#get-started). It begins with a list of what goes into which folder, writes only after you agree, and leaves your original files untouched.
-2. **Then it takes notes by itself.** Just chat as usual. When a conversation begins, the AI knows which folders there are. When a topic comes up, it checks that page first; when you reach a new conclusion, it writes it down by itself.
-3. **Switch AI and carry on.** Claude Code, Codex, Antigravity and DSH read and write the same folder. Where one left off, the next picks up.
-4. **Every change has a history.** You can see which changes are yours and which AI made the others. An AI that writes over your words is reminded to put them back. What was deleted can be brought back, too.
+1. **Organize first**: Send [the prompt below](#get-started) to your AI. It lists what goes into which folder first and only writes after you approve — your original files stay untouched.
+2. **Keep up automatically**: Chat as usual. Every new session starts knowing your folders; when a topic comes up, the AI checks the page first and writes new conclusions back.
+3. **Switch AIs without losing context**: Claude Code, Codex, Antigravity, and DSH all share the same folder. One AI picks up right where another left off.
+4. **Full edit history**: See what you changed vs. what each AI changed. If an AI overwrites your edits, it gets reminded to restore them; anything deleted can be recovered.
 
-The folder is `~/packup` by default, and everything stays on your computer: no account, and it works offline. It goes online only for GitHub, as a backup, and only if you want it to.
+Pages live in `~/packup` by default — 100% local, no account required, works offline. Optional GitHub backup, completely up to you.
 
-## What it looks like
+## Interface
 
-Pages still open in the browser or IDE you already use, with just one bar added at the top:
+Pages open in your regular browser or IDE, with just one slim bar at the top:
 
-- **Contents**: every folder and page is in there, and you can search titles and text.
-- **Edit**: change words right on the page. Only the words you change are changed in the file.
-- **Copy**: the whole page, pictures included, becomes one file. Send it to anyone, and it just opens.
+- **Contents**: Browse every folder and page, with instant search across titles and content.
+- **Edit**: Fix words directly on the page — only the exact words you touch change in the file.
+- **Copy**: Bundle the entire page and its images into a single self-contained file to share with anyone.
 
-## Open it in the AI you use
+## Works in Your Favorite AI Clients
 
 <table>
   <tr><td width="50%" align="center"><img src="docs/shots/orca.png" alt="Orca"><br><b>Orca</b></td><td width="50%" align="center"><img src="docs/shots/codex.png" alt="Codex"><br><b>Codex</b></td></tr>
   <tr><td width="50%" align="center"><img src="docs/shots/antigravity.png" alt="Antigravity"><br><b>Antigravity</b></td><td width="50%" align="center"><img src="docs/shots/dsh.png" alt="DSH"><br><b>DSH</b></td></tr>
 </table>
 
-## Get started
+## Get Started
 
-Send this to Claude Code, Codex or Antigravity:
+Send this to Claude Code, Codex, or Antigravity:
 
 ```text
-Install and set up the skill https://github.com/mindtravel/packup for me,
-then bring in my projects, memories and habits, one folder per project.
-Show me a list first, write only after I agree, and leave the originals as they are.
+Install and configure the skill https://github.com/mindtravel/packup,
+then organize my projects, memories, and habits into it — one folder per project.
+Show me the plan first and wait for my approval before writing.
+Do not touch my original files.
 ```
 
-To install it yourself (you need Node.js 20 or newer, and git):
+Or install manually (requires Node.js 20+ and git):
 
 ```bash
 npx mindtravel-packup install
 ```
 
-Installing adds a skill and hooks to these agents (their settings are backed up first) and runs a small background program that only your own computer can reach. Details, updating and removing are in the [guide](docs/guide.md).
+Setup backs up your existing configs first, adds the skill and hooks, and runs a localhost-only helper service. See the [docs](docs/guide.md) for details, updates, and uninstall.
 
 **DSH** (DeepSeek Harness) needs one more step: add `mindtravel-packup` as a plugin in DSH.

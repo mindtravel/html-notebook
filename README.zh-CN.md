@@ -67,6 +67,6 @@ Packup 把项目、记忆和习惯整理成美观的网页，放进电脑上的�
 npx mindtravel-packup install
 ```
 
-安装时会给这些 agent 加上 skill 和钩子（先备份原配置），并在本机运行一个只供自己访问的后台程序；细节、更新和卸载见[使用说明](docs/guide.zh-CN.md)。
+安装时会给这些 AI 加上 skill 和钩子（先备份原配置），并在本机运行一个只供自己访问的后台程序；细节、更新和卸载见[使用说明](docs/guide.zh-CN.md)。
 
 **DSH**（DeepSeek Harness）还差一步：在 DSH 里把 `mindtravel-packup` 加为插件。
