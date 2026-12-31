@@ -8,15 +8,15 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { apply } from '../dsh/index.js';
+import { putProgram } from './library.mjs';
 import { NAME } from './running.mjs';
 
 process.env.PACKUP_LANG = 'en';
-const from = new URL('../src/', import.meta.url);
 let ports = 24200 + process.pid % 4000;
 
 function library(t) {
   const root = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'packup dsh ')), NAME);
-  fs.cpSync(from, path.join(root, '.program'), { recursive: true });
+  putProgram(path.join(root, '.program'));
   const port = ports++;
   fs.writeFileSync(path.join(root, '.program/server.json'), JSON.stringify({ port, key: 'k', language: 'en' }));
   const file = (name) => path.join(root, name);
@@ -32,7 +32,7 @@ function library(t) {
       }
     },
   };
-  t.after(async () => { await it.cleanup(); fs.rmSync(path.dirname(root), { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); });
+  t.after(async () => { await it.cleanup(); await fs.promises.rm(path.dirname(root), { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); });
   return it;
 }
 

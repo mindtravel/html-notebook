@@ -14,6 +14,11 @@ export const context = (said) => said.hookSpecificOutput.additionalContext;
 /** So many words that a page is known by them. */
 export const words = (what, many = 40) => Array.from({ length: many }, (_, at) => what + at).join(' ');
 
+/** Copies the program to [place]. Neither cpSync nor rmSync: on Windows, those of some versions of Node go astray in a folder that is called as ours is here. */
+export function putProgram(place) {
+  for (const name of fs.readdirSync(from, { recursive: true })) if (path.extname(name)) { fs.mkdirSync(path.dirname(path.join(place, name)), { recursive: true }); fs.copyFileSync(path.join(from, name), path.join(place, name)); }
+}
+
 /**
  * Makes such folders, whose programs listen from the port [base] on. Not one a system hands out by itself, from 32768 on: any connection may have it. Nor one of the other files that run at the same time.
  * One that is [bare] has no program in it, for tests that call its parts themselves.
@@ -23,8 +28,7 @@ export const libraries = (base) => {
   return (t, { language = 'en', bare = false } = {}) => {
     const root = path.join(fs.mkdtempSync(path.join(os.tmpdir(), '页面 ')), NAME), file = (name) => path.join(root, name), port = ports++;
     fs.mkdirSync(file('.program'), { recursive: true });
-    // Neither cpSync nor rmSync: on Windows, those of some versions of Node go astray in a folder of this name.
-    if (!bare) for (const name of fs.readdirSync(from, { recursive: true })) if (path.extname(name)) { fs.mkdirSync(path.dirname(path.join(root, '.program', name)), { recursive: true }); fs.copyFileSync(path.join(from, name), path.join(root, '.program', name)); }
+    if (!bare) putProgram(file('.program'));
     fs.writeFileSync(file('.program/server.json'), JSON.stringify({ port, key: 'k', language }));
     const page = (what, name = '', body = '', key = 'k') => fetch(`http://127.0.0.1:${port}/page?${new URLSearchParams({ key, do: what, page: name })}`, { method: 'POST', body }).then((it) => it.json());
     // Whatever was run here had the program run in the background.
