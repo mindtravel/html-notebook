@@ -22,6 +22,8 @@ function library(t) {
   const it = {
     root, file, port,
     put(name, says) { fs.mkdirSync(path.dirname(file(name)), { recursive: true }); fs.writeFileSync(file(name + '.html'), says); },
+    /** Installing it does this too. The first check of all begins the history, for which a slow computer may need longer than DSH waits. */
+    begin() { execFileSync(process.execPath, [file('.program/notebook.mjs')]); },
     async cleanup() {
       for (let i = 0; i < 40; i++) {
         if (await fetch(`http://127.0.0.1:${port}/page?key=k&do=quit`, { method: 'POST' }).then((r) => r.ok).catch(() => false)) return;
@@ -53,8 +55,7 @@ function fakeAgent(ctx, id) {
 test('injects the folder list, feeds back page errors, and restores context after compaction', async (t) => {
   const it = library(t), ctx = fakeContext();
   it.put('论文/旧的', '<p>old words</p>\n');
-  // Installing it does this too. The first check of all begins the history, for which a slow computer may need longer than DSH waits.
-  execFileSync(process.execPath, [it.file('.program/notebook.mjs')]);
+  it.begin();
   apply(ctx, { root: it.root });
   const { agent, inbox } = fakeAgent(ctx, 'dsh-session-a');
 
@@ -97,9 +98,11 @@ test('injects the folder list, feeds back page errors, and restores context afte
 test('brings already-live sessions in when the plugin is enabled mid-session', async (t) => {
   const it = library(t), ctx = fakeContext();
   it.put('读书/书单', '<p>book list</p>\n');
+  it.begin();
   const { agent, inbox } = fakeAgent(ctx, 'dsh-session-live');
   apply(ctx, { root: it.root });
-  for (let i = 0; i < 100 && !inbox.length; i++) await new Promise((done) => setTimeout(done, 20));
+  // As long as the plugin waits for the program.
+  for (const end = Date.now() + 10_000; !inbox.length && Date.now() < end;) await new Promise((done) => setTimeout(done, 20));
   assert.equal(inbox.length, 1);
   assert.match(inbox[0].content[0].text, /Its folders now:\n读书/);
 });
