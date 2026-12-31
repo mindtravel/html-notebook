@@ -24,20 +24,28 @@
 
 </div>
 
-The bar has three things: Contents, Edit, Copy. Pages still open in the browser or IDE you already use.
+The longer you use AI, the messier your files get: you can't see what it remembers, and with another AI you have to explain everything all over again.
 
-Every page is kept in a folder on your computer, `~/packup`: no account, no cloud. Each one is an ordinary `.html` file that opens in any browser.
+Packup turns your projects, memory and habits into good-looking web pages, in one folder on your computer. Whatever an AI notes down, you can open, read and change. All your AIs read and write the same pages, so when you switch, the next one simply carries on.
 
-Ask an agent for a report, a plan or a comparison and you get a beautifully laid out HTML file. Then these files end up scattered everywhere. To change a few words you have to ask the agent again, and in another conversation, or with another agent, there is no way to look up what you had worked out.
+## How it works
 
-Packup puts them in one local folder and adds what they were missing:
+1. **First, it organizes.** Send your AI the message under [Get started](#get-started). It begins with a list of what goes into which folder, writes only after you agree, and leaves your original files untouched.
+2. **Then it takes notes by itself.** Just chat as usual. When a conversation begins, the AI knows which folders there are. When a topic comes up, it checks that page first; when you reach a new conclusion, it writes it down by itself.
+3. **Switch AI and carry on.** Claude Code, Codex, Antigravity and DSH read and write the same folder. Where one left off, the next picks up.
+4. **Every change has a history.** You can see which changes are yours and which AI made the others. An AI that writes over your words is reminded to put them back. What was deleted can be brought back, too.
 
-- **Edit in place, layout intact.** Press **Edit** and change the words on the page itself. **Only the words you change are changed in the file**; its styles and structure stay as they were.
-- **One memory for every agent.** Claude Code, Codex, Antigravity and DSH read and write the same folder. What you worked out with one, another can look up and carry on with.
-- **Contents built in, always in step.** A bar at the top of every page takes you to any folder and page, and in Contents you can search titles and text. When an agent updates the page you have open, it reloads by itself; when a file is moved, links and open pages follow.
-- **Share as a single file.** Press **Copy** and the whole page, pictures included, becomes one self-contained `.html` file that anyone can open.
+The folder is `~/packup` by default, and everything stays on your computer: no account, and it works offline. It goes online only for GitHub, as a backup, and only if you want it to.
 
-## Open it where your agent is
+## What it looks like
+
+Pages still open in the browser or IDE you already use, with just one bar added at the top:
+
+- **Contents**: every folder and page is in there, and you can search titles and text.
+- **Edit**: change words right on the page. Only the words you change are changed in the file.
+- **Copy**: the whole page, pictures included, becomes one file. Send it to anyone, and it just opens.
+
+## Open it in the AI you use
 
 <table>
   <tr><td width="50%" align="center"><img src="docs/shots/orca.png" alt="Orca"><br><b>Orca</b></td><td width="50%" align="center"><img src="docs/shots/codex.png" alt="Codex"><br><b>Codex</b></td></tr>
