@@ -129,8 +129,13 @@ test('the last entry goes on for half an hour, while it is the last one, the sam
   assert.deepEqual([it.log()[0], it.files()], ['Claude Code: deleted C', ['D C.html']]);
   assert.match(it.git('show', 'HEAD~:C.html'), /only here/);
   it.agent('b', 'D', '<p>1</p>');
+  it.add('D.png');
   assert.equal(await went(), true);
   assert.equal(it.log()[0], 'Claude Code: D, deleted C');
+  // So is a picture that goes along with a page.
+  fs.unlinkSync(it.file('D.png'));
+  it.agent('b', 'D', '<p>1.</p>');
+  assert.equal(await went(), false);
   // Where the folder has a remote, any of them may be on its way there.
   it.git('remote', 'add', 'origin', 'https://localhost/pages.git');
   for (const at of [2, 3]) { it.agent('b', 'D', `<p>${at}</p>`); assert.equal(await went(), false); }
@@ -156,27 +161,38 @@ test('the last entry goes on for half an hour, while it is the last one, the sam
   assert.equal(await went(), true);
 });
 
-test('what somebody commits by hand in the very same moment stays as it is', async (t) => {
-  const it = await folder(t, { A: '<p>1</p>', B: '<p>1</p>' }), { execFile } = childProcess;
-  let first, then;
-  const mine = (words, when) => { if (!words.includes(when)) return when; it.git('commit', '-q', '--allow-empty', '-m', 'mine'); };
+test('what somebody does in the very same moment stays as it is', async (t) => {
+  const it = await folder(t, { A: '<p>1</p>', B: '<p>1</p>' }), { execFile } = childProcess, mine = () => it.git('commit', '-q', '--allow-empty', '-m', 'mine');
+  /** What is done just before git is asked something, and just after. */
+  let before = {}, after = {}, busy = 0, most = 0;
+  const at = (all, words) => { for (const word of words) { const work = all[word]; delete all[word]; work?.(); } };
   t.after(() => { childProcess.execFile = execFile; syncBuiltinESMExports(); });
-  childProcess.execFile = (file, words, how, done) => { first = mine(words, first); return execFile(file, words, how, (...all) => { then = mine(words, then); done(...all); }); };
+  childProcess.execFile = (file, words, how, done) => { most = Math.max(most, ++busy); at(before, words); return execFile(file, words, how, (...all) => { busy--; at(after, words); done(...all); }); };
   syncBuiltinESMExports();
   it.person('A', '<p>2</p>');
   await it.keep();
   // Just before the last entry would go on.
-  first = 'add';
+  before.add = mine;
   it.person('A', '<p>3</p>');
   await it.keep();
   assert.deepEqual(it.log(), ['User: A', 'a: mine', 'User: A', 'Packup: snapshot']);
   // And just after it did.
-  then = 'commit';
+  after.commit = mine;
   it.person('B', '<p>2</p>');
   await it.keep();
   it.person('B', '<p>3</p>');
   await it.keep();
   assert.deepEqual(it.log().slice(0, 4), ['User: B', 'a: mine', 'User: B, A', 'a: mine']);
+  // While it is found that it has to wait, somebody else goes on with the same page.
+  it.put('B', '<p>4</p>');
+  it.git('add', 'B.html');
+  it.person('A', '<p>4</p>');
+  before.status = () => it.agent('a', 'A', '<p>5</p>');
+  await it.keep();
+  it.git('commit', '-qm', 'mine');
+  await Promise.all([it.keep(), it.keep(), it.keep()]);
+  assert.equal(it.log()[0], 'User, Claude Code: A');
+  assert.equal(most, 1, 'one at a time');
 });
 
 test('a page that two have written has the names of both, and one of which nobody has told waits for a minute', async (t) => {
@@ -278,6 +294,9 @@ test('an entry is called by the first five in it, and says what was moved', asyn
   await it.keep();
   assert.match(it.log()[0], process.platform === 'win32' ? /^Others: \[a\] 1\.txt, files\/1\.bin, .* and more, 8 in all$/ : /^Others: :\(top\)b\.txt, \[a\] 1\.txt, files\/1\.bin, files\/2\.bin, files\/3\.bin and more, 9 in all$/);
   assert.deepEqual(it.left(), []);
+  fs.unlinkSync(it.file('files/1.bin'));
+  await it.keep();
+  assert.equal(it.log()[0], 'Others: deleted files/1.bin');
 });
 
 test('whoever commits something by hand is let finish it, but not for ever', async (t) => {
@@ -363,7 +382,7 @@ test('what is big, has a git of its own or cannot be read is left out, and all e
   add('B.files/~$letter.docx');
   add('B.files/letter.docx');
   own('tools/other');
-  it.git('add', 'tool');
+  it.git('-c', 'advice.addEmbeddedRepo=false', 'add', 'tools/other');
   it.git('commit', '-qm', 'mine');
   it.put('B', '<p>1</p>');
   if (sealed) it.put('closed', '<p>1</p>');
@@ -371,7 +390,7 @@ test('what is big, has a git of its own or cannot be read is left out, and all e
   wrote(it.root, [['B.html', Date.now()], ['closed.html', Date.now()]]);
   ahead += 2 * MINUTE;
   await keep(it.root);
-  assert.deepEqual(kept(), ['.gitignore', 'A.files/small.png', 'A.html', 'B.files/letter.docx', 'B.html', 'tool']);
+  assert.deepEqual(kept(), ['.gitignore', 'A.files/small.png', 'A.html', 'B.files/letter.docx', 'B.html', 'tools/other']);
   assert.equal(it.git('log', '-1', '--format=%an: %s').trim(), 'User: B');
   await keep(it.root);
   assert.equal(news(it.root, 'a', 0, []), 'User wrote a new page, B');
@@ -551,7 +570,7 @@ test('an agent is told what the others have changed since it was here, in a few 
 test('ten seconds after somebody has written a page it is in the history under that name, and the next hook of all others says so', async (t) => {
   ahead = 0;
   const it = library(t, { language: 'zh' }), long = `<p>${words('搬')}</p>`, change = (name) => it.put('工作/' + name, '<p>乙</p>\n'), old = (name) => fs.utimesSync(it.file(`工作/${name}.html`), Date.now() / 1000 - 120, Date.now() / 1000 - 120);
-  for (const name of ['周报', '计划', '读过', '列出', '旧的', '合写', '目录/一', '目录/二', '目录/三', '搬走', '并行', '代写', '代写B', '按钮', '多余', '../总览']) { it.put('工作/' + name, name === '搬走' ? long : '<p>甲</p>\n<p>完</p>\n'); old(name); }
+  for (const name of ['周报', '计划', '读过', '列出', '旧的', '合写', '目录/一', '目录/二', '目录/三', '搬走', '并行', '代写a', '代写B', '按钮', '多余', '../总览']) { it.put('工作/' + name, name === '搬走' ? long : '<p>甲</p>\n<p>完</p>\n'); old(name); }
   /** What the agent [who] is told in the conversation [id] after a tool that was to do this [work]. */
   const tool = (who, id, work, more) => { const said = it.hook(who, 'PostToolUse', id, work, more); return said ? context(said).split('\n') : []; };
   const save = async (name, from, to, meanwhile) => { const { source } = await it.page('open', '工作/' + name); if (meanwhile) meanwhile(source); assert.equal((await it.page('save', '工作/' + name, JSON.stringify({ before: source, text: source.replace(from, to) }))).says, undefined); };
@@ -586,9 +605,9 @@ test('ten seconds after somebody has written a page it is in the history under t
   assert.equal((await it.page('run', '工作/按钮', ['工作', '换.mjs'].map(encodeURIComponent).join('/'))).says, '换.mjs 运行完了');
   tool('claude', 'a', `cat ~/${NAME}/工作/按钮.html`);
   // This one speaks only before its next turn, of all it has done since.
-  for (const name of ['代写', '代写B']) {
+  for (const [name, called] of [['代写a', '代写A'], ['代写B', '代写b']]) {
     change(name);
-    assert.deepEqual(it.hook('gemini', 'PostToolUse', 'c', `cat > ~/${NAME}/工作/${name.toLowerCase()}.html`), {});
+    assert.deepEqual(it.hook('gemini', 'PostToolUse', 'c', `cat > ~/${NAME}/工作/${called}.html`), {});
   }
   assert.deepEqual(it.hook('gemini', 'PreInvocation', 'c', ''), {});
   it.move('工作/搬走', '归档/搬走');
@@ -599,7 +618,7 @@ test('ten seconds after somebody has written a page it is in the history under t
   assert.equal(it.git('rev-list', '--count', 'HEAD'), '1\n');
   const entries = () => it.git('log', '--format=%an: %s').trim().split('\n').slice(0, -1).sort();
   await until(() => entries().length > 4, 30);
-  assert.deepEqual(entries(), ['Antigravity: 工作/代写、工作/代写B', 'Claude Code: 工作/目录/一、工作/目录/三、工作/目录/二、工作/计划', 'Codex: 删掉 工作/多余、工作/并行、总览、工作/搬走 → 归档/搬走', '用户: 工作/周报、工作/按钮', '用户、Claude Code: 工作/合写']);
+  assert.deepEqual(entries(), ['Antigravity: 工作/代写B、工作/代写a', 'Claude Code: 工作/目录/一、工作/目录/三、工作/目录/二、工作/计划', 'Codex: 删掉 工作/多余、工作/并行、总览、工作/搬走 → 归档/搬走', '用户: 工作/周报、工作/按钮', '用户、Claude Code: 工作/合写']);
   assert.deepEqual(it.git('status', '--porcelain', '-uall').trim().split('\n').map((one) => one.trim()), ['M 工作/列出.html', 'M 工作/旧的.html', 'M 工作/读过.html']);
   await until(() => JSON.parse(fs.readFileSync(it.file('.program/news.json'), 'utf8')).length > 4);
 

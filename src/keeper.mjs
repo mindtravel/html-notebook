@@ -114,10 +114,9 @@ async function commitAll(root, its) {
     const near = (file) => { for (let at = posix.dirname(file); ; at = posix.dirname(at)) if (beside.has(at) && (at !== '.' || !file.includes('/'))) return beside.get(at); else if (at === '.') return; };
     for (const file of files.keys()) if (!isPage(file)) {
       await pause();
-      const it = near(file);
+      const it = near(file), lost = !existsSync(join(root, file));
       if (/(^|\/)\./.test(file)) rest.push(file);
-      else if (it) it.files.push(file);
-      else put([file], existsSync(join(root, file)) ? '' : 'gone');
+      else if (it) { it.files.push(file); it.gone ||= lost; } else put([file], lost ? 'gone' : '');
     }
 
     const left = [...all.values()].sort((one, other) => (other.key === its.top?.key) - (one.key === its.top?.key)), these = ['--pathspec-from-file=-', '--pathspec-file-nul'];
