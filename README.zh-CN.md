@@ -49,8 +49,8 @@ HTML Notebook 把这些文件收进同一个本地文件夹，补上它们原本
 将下面这句话发给 Claude Code、Codex 或 Antigravity：
 
 ```text
-帮我安装配置 skill https://github.com/mindtravel/html-notebook ，把我现有的项目进度和已经做好的网页整理进去。
-先列清单给我看，我同意后再复制，原件不动。
+帮我安装配置 skill https://github.com/mindtravel/html-notebook ，把我的项目、记忆和习惯整理进去，一个项目一个文件夹。
+先列清单给我看，我同意后再写，原件不动。
 ```
 
 如需手动安装（需要 Node.js 20 以上和 git）：

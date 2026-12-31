@@ -50,8 +50,8 @@ Send this to Claude Code, Codex or Antigravity:
 
 ```text
 Install and set up the skill https://github.com/mindtravel/html-notebook for me,
-then bring in my current project notes and the web pages I already have.
-Show me a list first, copy only after I agree, and leave the originals where they are.
+then bring in my projects, memories and habits, one folder per project.
+Show me a list first, write only after I agree, and leave the originals as they are.
 ```
 
 To install it yourself (you need Node.js 20 or newer, and git):
