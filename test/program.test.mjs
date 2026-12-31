@@ -4,6 +4,7 @@ import { execFile, execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import { syncBuiltinESMExports } from 'node:module';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -813,16 +814,15 @@ test('no other script is run', { skip: process.platform !== 'linux' }, async (t)
   assert.equal(fs.readFileSync(ran, 'utf8'), 'x');
 });
 
-test('whoever else has the port keeps it, and the bars say the other one', async (t) => {
+for (const [how, other] of Object.entries({ 'one that answers': http.createServer((request, reply) => reply.end('{}')), 'one that hangs up at once': net.createServer((socket) => socket.destroy()) })) test(`whoever else has the port keeps it, and the bars say the other one: ${how}`, async (t) => {
   const it = library(t);
   it.put('一', '<p>一</p>');
   it.run([]);
-  const other = http.createServer((request, reply) => reply.end('{}'));
   await new Promise((done) => other.listen(it.port, '127.0.0.1', done));
   const server = spawn(process.execPath, [it.file('.program/packup.mjs'), 'serve']);
   t.after(() => { server.kill(); other.close(); });
   let port = it.port;
-  for (let i = 0; i < 200 && port === it.port; i++) { await new Promise((done) => setTimeout(done, 30)); port = JSON.parse(fs.readFileSync(it.file('.program/server.json'), 'utf8')).port; }
+  for (let i = 0; i < 400 && port === it.port; i++) { await new Promise((done) => setTimeout(done, 30)); port = JSON.parse(fs.readFileSync(it.file('.program/server.json'), 'utf8')).port; }
   assert.notEqual(port, it.port);
   for (let i = 0; i < 50 && !fs.readFileSync(it.file('.nav.js'), 'utf8').includes(`})(${port}, `); i++) await new Promise((done) => setTimeout(done, 30));
   assert.ok(fs.readFileSync(it.file('.nav.js'), 'utf8').includes(`})(${port}, `));

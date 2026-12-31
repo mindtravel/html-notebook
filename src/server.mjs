@@ -31,8 +31,9 @@ const version = () => createHash('sha256').update([...readdirSync(HERE).filter((
 
 /** What the program in the background, or whoever else listens there, answers to [what]. */
 async function ask(root, what) {
-  const { port, key } = config(root);
-  return (await fetch(programAt(port, 'page', { key, do: what }), { method: 'POST', signal: AbortSignal.timeout(2000) })).json();
+  // Unlike one of `AbortSignal`, this timer keeps the command going until there is an answer: in Node 20 nothing else does where the other one hangs up at once.
+  const { port, key } = config(root), late = new AbortController(), timer = setTimeout(() => late.abort(), 2000);
+  try { return await (await fetch(programAt(port, 'page', { key, do: what }), { method: 'POST', signal: late.signal })).json(); } finally { clearTimeout(timer); }
 }
 
 /** Has the program run in the background, unless it does. */
