@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { attempt, hash, quietly, t } from './base.mjs';
 import { added, byLine, flaws, report } from './faults.mjs';
-import { DEFAULTS, findPages, inTrash, read, readTemplates, stateOf, unchanged, writeBars, writeLooks } from './pages.mjs';
+import { DEFAULTS, findPages, read, readTemplates, stateOf, unchanged, writeBars, writeLooks } from './pages.mjs';
 import { changedFile, moveChanges, undone } from './changes.mjs';
 import { known, near, recall, relink, remember, stateAt, takeStock, trace } from './links.mjs';
 
@@ -31,9 +31,7 @@ export function check(root, { every = false, quiet = false, told = false } = {})
 }
 /** What is to be said of the page at [place], of which [it] is known. */
 function judged(root, file, place, it, every) {
-  // What was thrown away need not be right.
-  if (inTrash(place)) delete it.known;
-  if (inTrash(place) || !existsSync(file)) return '';
+  if (!existsSync(file)) return '';
   const source = read(file), found = it.known ? added(flaws(dirname(file), source, it.known.links), it.known.had ?? []) : [], back = undone(root, place, source);
   if (found.every((one) => one.once)) delete it.known;
   const all = every ? byLine(flaws(dirname(file), source)) : found;

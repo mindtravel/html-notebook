@@ -10,7 +10,7 @@ import { quietly, RUNS, t, writeNote } from './base.mjs';
 import { attributes, BLOCKS, decode, EMPTY, ENDS, keeps, TAGS, unnumbered } from './html.mjs';
 import { encoded, fileIn, isLocal, named, onThisComputer, outside, packed, relativePath, rewrite, typeOf, withPictures } from './addresses.mjs';
 import { drawn, faults, formulaLooks, typeset } from './faults.mjs';
-import { BAR, change, decodeBytes, ENTRY, findPages, inTrash, LINE, LOOK, MADE, normal, opened, read, stateOf, unchanged } from './pages.mjs';
+import { BAR, change, decodeBytes, ENTRY, findPages, LINE, LOOK, MADE, normal, opened, read, stateOf, unchanged } from './pages.mjs';
 import { forgetChanges, keepChange, merge } from './changes.mjs';
 import { check, whereIs } from './check.mjs';
 
@@ -97,7 +97,7 @@ function run(file) {
 function showLinked(root, address, runs) {
   const path = onThisComputer(root, address), there = path && statSync(path, { throwIfNoEntry: false }), place = path && relative(root, path).split(sep);
   if (!there) return t(`${path ?? address} is not there`, `${path ?? address} 不存在`);
-  if (runs && Object.hasOwn(RUNS, extname(path).slice(1).toLowerCase()) && fileIn(root, place.join('/')) && !place.some((it) => it.startsWith('.')) && !inTrash(place[0])) return run(path);
+  if (runs && Object.hasOwn(RUNS, extname(path).slice(1).toLowerCase()) && fileIn(root, place.join('/')) && !place.some((it) => it.startsWith('.'))) return run(path);
   const opens = !/\.app$/i.test(path) && (there.isDirectory() || harmless(path));
   show(path, !opens);
   return opens ? t(`Opened ${basename(path)}`, `已打开 ${basename(path)}`) : t(`${basename(path)} is selected in its folder`, `已在文件夹里选中 ${basename(path)}`);
@@ -136,7 +136,7 @@ let texts = new Map();
 /** The pages that say all of [words]: those that have them in one piece first, then the last written. Of each its path, and the line where it says them: what is before, the words up to where they end, what comes after. */
 function pagesWith(root, words) {
   const all = words.toLowerCase().split(/\s+/).filter(Boolean), phrase = all.join(' ');
-  texts = new Map([...findPages(root).pages].filter(([place]) => !inTrash(place)).flatMap(([place, file]) => quietly(() => {
+  texts = new Map([...findPages(root).pages].flatMap(([place, file]) => quietly(() => {
     const now = stateOf(file), had = texts.get(place);
     return [[place, unchanged(had, now) ? had : { ...now, text: readable(read(file)) }]];
   }, [])));

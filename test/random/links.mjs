@@ -1,4 +1,4 @@
-// Random things done to the pages, by hand and by agents: pages, files and folders are moved, renamed, copied, thrown away, brought back and written anew, and some checks are ended halfway. After each whole check: does every link lead to
+// Random things done to the pages, by hand and by agents: pages, files and folders are moved, renamed, copied, put aside, brought back and written anew, and some checks are ended halfway. After each whole check: does every link lead to
 // what it means? The truth is kept here, apart from the program: every page, file and folder has a number of its own and a place, and each link knows what it means.
 //   node test/random/links.mjs [seed] [rounds] [hard]      `hard` also kills checks midway, and has three run at once.
 //   NOID=1: as if the system gave files no numbers, as in WSL. FULL=1: says all that was done. WATCH=<place>,<place>: what the program knows of these.
@@ -31,7 +31,7 @@ const things = new Map();
 let uid = 0, link = 0, round = 0;
 /** What the last whole check saw at which place, and what one that was cut off may have seen there. */
 const knows = new Map(), perhaps = new Map();
-const exists = (place) => fs.existsSync(at(place)), isOut = (place) => place.startsWith('../'), inBin = (it) => it.place.startsWith('Trash/');
+const exists = (place) => fs.existsSync(at(place)), isOut = (place) => place.startsWith('../'), aside = (it) => it.place.startsWith('旧物/');
 const alive = (kind) => [...things.values()].filter((it) => it.place && (!kind || it.kind === kind)), whoIs = (place) => alive().find((it) => it.place === place);
 const NAMES = ['总览', '计划', 'a b', 'x#1', '100%', '问答'], FOLDERS = ['', '甲/', '乙/', '甲/丙/', '乙/丙/', windows ? 'Q w/' : 'Q? w/', '丁/'], EXT = { page: '.html', file: '.pdf', folder: '' };
 const text = (many = 60) => Array.from({ length: many }, () => String.fromCodePoint(0x4e00 + below(20000))).join('');
@@ -113,7 +113,7 @@ const ops = {
   },
   /** A whole folder, with all there is in it. */
   carry() {
-    const from = pick([...new Set(alive().filter((it) => !isOut(it.place) && !inBin(it)).map((it) => P.dirname(it.place)).filter((it) => it !== '.'))]);
+    const from = pick([...new Set(alive().filter((it) => !isOut(it.place)).map((it) => P.dirname(it.place)).filter((it) => it !== '.'))]);
     if (!from) return;
     const to = pick(['甲', '乙', '丁', '戊', '戊/己', '乙/庚', '甲/丙']);
     if (exists(to) || inside(to, from) || inside(from, to)) return;
@@ -131,15 +131,15 @@ const ops = {
     rename(from, to);
     say('move', it.uid, from, 'over', other.uid, to);
   },
-  throwAway() {
-    const it = pick(alive().filter((it) => !inBin(it) && !isOut(it.place)));
+  putAside() {
+    const it = pick(alive().filter((it) => !aside(it) && !isOut(it.place)));
     if (!it || alive('page').length < 6) return;
-    const from = it.place, name = P.basename(from), to = exists('Trash/' + name) ? `Trash/${it.uid} ${name}` : 'Trash/' + name;
+    const from = it.place, name = P.basename(from), to = exists('旧物/' + name) ? `旧物/${it.uid} ${name}` : '旧物/' + name;
     rename(from, to);
-    say('throw away', it.uid, from, '=>', to);
+    say('put aside', it.uid, from, '=>', to);
   },
   bringBack() {
-    const it = pick(alive().filter(inBin));
+    const it = pick(alive().filter(aside));
     if (!it) return;
     const from = it.place, to = it.was && !exists(it.was) && chance(0.5) ? it.was : free(it.kind, P.basename(from));
     if (inside(to, from)) return;
@@ -264,7 +264,7 @@ const ops = {
     say('link', one.k, 'in', it.uid, 'to', id, 'by its old place', place);
   },
 };
-const OFTEN = 'page page file folder move move move move carry carry over throwAway throwAway bringBack remove edit edit edit rewrite replace moveAndEdit moveAndEdit moveAndCorrect copyAndRemove copy archive archiveTwo late late'.split(' ');
+const OFTEN = 'page page file folder move move move move carry carry over putAside putAside bringBack remove edit edit edit rewrite replace moveAndEdit moveAndEdit moveAndCorrect copyAndRemove copy archive archiveTwo late late'.split(' ');
 
 // ---- where a link may lead ----
 
@@ -401,7 +401,7 @@ function learn() {
   // With another number and other words at once nobody knows it again.
   for (const [place, id] of knows) { const it = things.get(id); if (fresh(it) && (it.kind === 'page' ? it.wholly || unsure(it) || it.overKin : !it.copiedOver || it.written) && it.place !== place) knows.delete(place); }
   for (const [place, id] of knows) { const it = things.get(id); if (it.kind !== 'page' && (it.place === place ? !linked.has(place) : it.place && !linked.has(it.place))) knows.delete(place); }
-  for (const it of alive()) { it.loose = !(it.kind === 'page' || linked.has(it.place)); if (!it.loose) knows.set(it.place, it.uid); if (!inBin(it)) it.was = it.place; }
+  for (const it of alive()) { it.loose = !(it.kind === 'page' || linked.has(it.place)); if (!it.loose) knows.set(it.place, it.uid); if (!aside(it)) it.was = it.place; }
   perhaps.clear();
   inherit();
   for (const it of things.values()) { it.moves = 0; it.cut = it.died = it.former = it.shaken = it.astray = it.overKin = it.renewed = it.written = it.wholly = it.copied = it.corrected = it.copiedOver = false; }

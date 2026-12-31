@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import { attempt, PROGRAM, quietly, remove, shortPath, t, writeNote } from './base.mjs';
-import { findPages, inTrash } from './pages.mjs';
+import { findPages } from './pages.mjs';
 import { snapshot } from './history.mjs';
 import { check } from './check.mjs';
 import { AGENTS, answer } from './agents.mjs';
@@ -17,7 +17,7 @@ function folderList(root) {
   const folders = new Map();
   for (const place of findPages(root).pages.keys()) {
     const [top, next] = place.split('/').slice(0, -1);
-    if (top && !inTrash(place)) folders.set(top, (folders.get(top) ?? new Set()).add(next));
+    if (top) folders.set(top, (folders.get(top) ?? new Set()).add(next));
   }
   const lines = [...folders.keys()].sort().map((top) => [top, [...folders.get(top)].filter(Boolean).sort().join(', ')].filter(Boolean).join(': '));
   return lines.length ? t(`The user's pages are in ${shortPath(root)}/, and the packup skill says how to use them. Their folders now:`, `用户的网页在 ${shortPath(root)}/，用法见 packup。现在的文件夹：`) + '\n' + lines.join('\n') : '';

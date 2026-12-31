@@ -5,6 +5,7 @@
 - HTML Notebook is called Packup now and has a new icon. `npx mindtravel-packup install` takes over what you have: your pages stay in the folder they are in. In DSH, add the plugin `mindtravel-packup` and remove `html-notebook`.
 - The pages can lie in any folder: `npx mindtravel-packup install ~/Documents/Pages`.
 - In DSH your agent writes a page without asking you each time: the plugin lets it write in this one folder and nowhere else. On Windows that is true of the file tools of DSH; a command that changes something there still asks. DSH 0.2.2 or newer is needed.
+- There is no trash any more: a page that is deleted is deleted, and git still has it. A folder called `Trash` is one like any other.
 - Fixed: with Node 20, installing it or starting its program could end midway without a word.
 
 ## 0.6.1 (2026-12-31)
@@ -64,7 +65,7 @@
 - Undo and Redo, while a page is written in, go back to the page as it was opened, to the letter, and forth again.
 - Pages can share their looks. A page names one in the folder `Templates` and has the looks of that page, also when they change and when it is copied. With a template called `Default`, pages without a style are given it. Without one, nothing is added to any page.
 - A page without a style is shown as the browser shows it. Until now the bar gave it a font, a width and lines in its tables.
-- Links follow what they lead to, a page, a file or a folder, however it was moved: by you or by an agent, hundreds at once, into `Trash`, or written anew in the same moment. So do the links on a page that is moved itself. On Windows that goes for files and folders outside of the notebook, too. Neither you nor the agent has to do anything about it, and nothing is added to the pages. Until now some of these links led nowhere.
+- Links follow what they lead to, a page, a file or a folder, however it was moved: by you or by an agent, hundreds at once, or written anew in the same moment. So do the links on a page that is moved itself. On Windows that goes for files and folders outside of the notebook, too. Neither you nor the agent has to do anything about it, and nothing is added to the pages. Until now some of these links led nowhere.
 - What was moved a moment ago, or since the page was opened, is found when you click the link. When it is nowhere any more, the bar says so.
 - A check that was ended before it was done is finished by the next one.
 - A copy of a page is a page of its own; its links are left as they are.

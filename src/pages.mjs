@@ -6,8 +6,7 @@ import { INSIDE, numbered, parse, PASSING } from './html.mjs';
 import { relativePath, withPictures } from './addresses.mjs';
 import { FORMULA, OTHERS, VERBATIM } from './faults.mjs';
 
-export const TRASH = ['Trash', '回收站'], TEMPLATES = ['Templates', '模板'], DEFAULTS = ['Default', '默认'], FILES = '.files', BAR = '.nav.js', ENTRY = '.open.html', LINE = `<script src="${BAR}"></script>`;
-export const inTrash = (place) => TRASH.includes(place.split('/')[0]);
+export const TEMPLATES = ['Templates', '模板'], DEFAULTS = ['Default', '默认'], FILES = '.files', BAR = '.nav.js', ENTRY = '.open.html', LINE = `<script src="${BAR}"></script>`;
 
 /** The lines end as a browser reads them. */
 export const normal = (said) => said.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trimEnd() + '\n';
@@ -47,7 +46,7 @@ export function opened(file) {
   return { source, again: source !== before };
 }
 
-/** The pages by their paths, those thrown away among them; the folders that have a bar, the looks that lie there, what else there is, and why some folder could not be read. */
+/** The pages by their paths; the folders that have a bar, the looks that lie there, what else there is, and why some folder could not be read. */
 export function findPages(root) {
   const pages = new Map(), bars = new Set(), looks = [], others = [], unread = [];
   const into = (folder) => {
@@ -70,7 +69,7 @@ export function findPages(root) {
 /** The bar as it is beside every page: a browser may let a page have only what lies in its own folder. It says where the program listens, and which pages there are: a folder is a list of its name and what is in it, a page its name. */
 export function barOf(root, places) {
   const nested = (folder, all) => [folder, ...[...group(all.filter((it) => it.includes('/')), (it) => it.split('/')[0])].map(([name, some]) => nested(name, some.map((it) => it.slice(name.length + 1)))), ...all.filter((it) => !it.includes('/'))];
-  const { port, key } = setPort(root), names = places.filter((it) => !inTrash(it)).map((it) => it.slice(0, -5));
+  const { port, key } = setPort(root), names = places.map((it) => it.slice(0, -5));
   const given = { called: called(root), zh, formula: [FORMULA.source, FORMULA.flags], verbatim: VERBATIM.join(), others: OTHERS.map((it) => `script[src*=${it} i]`).join(), passing: PASSING.map((it) => `[type=${it}]`).join(), scripts: Object.keys(RUNS).join('|') };
   return '\uFEFF' + readFileSync(join(HERE, 'nav.js'), 'utf8').replace('{given}', () => JSON.stringify(given)).replace('{port}', port).replace('{key}', key).replace('{pages}', Buffer.from(JSON.stringify(nested('', names))).toString('base64'))
     // These last, for in the one is a `{port}` of its own.
@@ -90,7 +89,7 @@ export function writeBars(root, { pages, bars }) {
 }
 /** Removes [folder] and those above it, as far as nothing is in them but a bar. */
 function tidy(root, folder) {
-  for (; folder !== root && !TRASH.some((it) => folder === join(root, it)) && readdirSync(folder).every((it) => it === BAR); folder = dirname(folder)) { remove(join(folder, BAR)); rmdirSync(folder); }
+  for (; folder !== root && readdirSync(folder).every((it) => it === BAR); folder = dirname(folder)) { remove(join(folder, BAR)); rmdirSync(folder); }
 }
 
 // ---- looks that pages share ----

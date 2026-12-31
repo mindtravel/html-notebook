@@ -76,7 +76,6 @@ test('says what is wrong with what was written, to each AI in its own form', (t)
   assert.equal(it.run([]), FINE);
   it.put('论文/新的', '<h2>摘要</h2>\n<div><b>没完</div>\n<img src="没有.png">\n<table><tr><td>1<td>2<tr><td>1</table>');
   it.put('论文/字', '只有字');
-  it.put('Trash/坏的', '<div>没完');
   const said = context(it.hook('codex', 'PostToolUse'));
   assert.equal(said, '论文/字.html  a page is written in HTML, like <h2>Title</h2><p>Words</p>\nJust fix this file.\n'
     + '论文/新的.html:2  <b> is never closed\n论文/新的.html:3  没有.png is not beside the page\n论文/新的.html:4  row 2 of the table is 1 wide, those before it 2 (merged cells counted)\nJust fix this file.');
@@ -267,9 +266,9 @@ test('links follow what was moved, and when it was written stays', (t) => {
   assert.equal(it.run([]), FINE);
   assert.ok(fs.existsSync(it.file('归档/.nav.js')) && fs.existsSync(it.file('读书/原文.pdf')));
   it.keep();
-  it.move('归档/书单', 'Trash/书单');
+  it.move('归档/书单', '旧的/书单');
   assert.equal(it.run([]), FINE);
-  assert.equal(links(it, '总览')[0], 'Trash/书单.html');
+  assert.equal(links(it, '总览')[0], '旧的/书单.html');
   assert.ok(!fs.existsSync(it.file('归档')), 'an empty folder goes');
 });
 
@@ -319,16 +318,16 @@ test('of a link that follows only the address changes, whatever else its tag say
   assert.equal(it.says('总览'), says('乙/一.html') + '<A href="乙/一.html" title=一>一</A>\n');
 });
 
-test('what was thrown away is still led to, and what was deleted is once more when it is written again', (t) => {
+test('what was put away is still led to, and what was deleted is once more when it is written again', (t) => {
   const it = library(t), leads = (to) => { assert.equal(it.run([]), FINE); assert.deepEqual(links(it, '总览'), [`${to}.html#二`]); };
   it.put('总览', '<p>都在这里</p>\n<a href="甲/一.html#二">一</a>');
   it.put('甲/一', `<p>${words('一')}</p>`);
   it.run([]);
-  it.move('甲/一', 'Trash/一');
+  it.move('甲/一', '旧的/一');
   it.hook('claude', 'SessionStart');
   assert.equal(it.hook('claude', 'PostToolUse'), '');
-  leads('Trash/一');
-  it.move('Trash/一', '乙/一');
+  leads('旧的/一');
+  it.move('旧的/一', '乙/一');
   leads('乙/一');
   fs.unlinkSync(it.file('乙/一.html'));
   leads('乙/一');
@@ -444,9 +443,9 @@ test('what was moved this moment is found when somebody asks for it, also from a
   assert.deepEqual(await follow(pathToFileURL(it.file('甲/片子.mp4')).href), { to: at('丙/片子.mp4') });
   // Both, and one after the other, seen from where the page was when it was opened.
   it.move('总览', '丁/总览');
-  it.move('乙/二 #1', 'Trash/二');
-  assert.deepEqual(await follow('乙/二%20%231.html'), { to: 'Trash/' + at('二.html') });
-  assert.deepEqual(await follow('甲/一.html'), { to: 'Trash/' + at('二.html') });
+  it.move('乙/二 #1', '戊/二');
+  assert.deepEqual(await follow('乙/二%20%231.html'), { to: at('戊/二.html') });
+  assert.deepEqual(await follow('甲/一.html'), { to: at('戊/二.html') });
   assert.deepEqual(await it.page('look', '总览', '{"at":"1"}'), { to: '丁/总览' });
   const { source } = await it.page('open', '总览');
   assert.equal(source, it.says('丁/总览'));
@@ -672,13 +671,12 @@ test('the program finds the pages that say all the words, and the line that says
   it.put('论文/实验', '<p>The cache of <i>K</i>V pairs</p>');
   it.put('论文/综述', '<p>Why a KV\n  cache helps: R&amp;D says so</p><table><tr><td>甲</td><td>乙</td></tr></table>');
   it.put('日记', '<style>.kv{}</style><script>"KV cache"</script><textarea>鱼 &lt;b&gt;</textarea><input value="虾"><input type="hidden" value="蟹"><!-- 贝 --><p title="螺">海边 &rarr; 山，票&nbsp;&le; 300 &#8364;</p>');
-  it.put('Trash/旧的', '<p>交房租</p>');
   it.run([]);
   for (const [at, name] of ['日记', '论文/综述', '论文/实验', '家/待办'].entries()) fs.utimesSync(it.file(name + '.html'), 1_000 + at, 1_000 + at);
   it.hook('claude', 'SessionStart');
   for (let i = 0; i < 100 && !await it.page('who').catch(() => null); i++) await new Promise((done) => setTimeout(done, 30));
   const find = async (words) => (await it.page('search', '日记', words)).found;
-  assert.deepEqual(await find('交房租'), [['家/待办', ' 明天，', '交房租', '！别忘了']], 'a word of which a part is bold is one word, and what was thrown away is not looked at');
+  assert.deepEqual(await find('交房租'), [['家/待办', ' 明天，', '交房租', '！别忘了']], 'a word of which a part is bold is one word');
   assert.deepEqual(await find('kv  Cache'), [['论文/综述', 'Why a ', 'KV cache', ' helps: R&D says so'], ['论文/实验', 'The cache of ', 'KV', ' pairs']], 'first where they stand together, though it is older');
   assert.deepEqual(await find('ach'), [['论文/实验', 'The ', 'cache', ' of KV pairs'], ['论文/综述', 'Why a KV ', 'cache', ' helps: R&D says so']], 'the last written first, and the whole word');
   assert.deepEqual((await find('r&d')).map(([page]) => page), ['论文/综述']);
@@ -803,7 +801,7 @@ test('no other script is run', { skip: process.platform !== 'linux' }, async (t)
   process.env.PATH = bin + path.delimiter + before;
   t.after(() => { process.env.PATH = before; fs.rmSync(bin, { recursive: true, force: true }); });
   it.put('工作/周报', '<p>一</p>\n');
-  const outside = path.join(path.dirname(it.root), '外面.mjs'), places = ['工作/看.mjs', '.program/x.mjs', '工作/.藏/x.mjs', 'Trash/旧.mjs'];
+  const outside = path.join(path.dirname(it.root), '外面.mjs'), places = ['工作/看.mjs', '.program/x.mjs', '工作/.藏/x.mjs'];
   for (const file of [outside, ...places.map((name) => it.file(name))]) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, script); }
   fs.symlinkSync(outside, it.file('工作/连着.mjs'));
   it.run(['start']);

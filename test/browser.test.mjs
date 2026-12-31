@@ -223,14 +223,14 @@ test('an open page follows its file', async () => {
     pages.check();
     await page.waitForURL(pages.address('读书/别名'), {timeout: 6000});
     await settled();
-    // Also when it is thrown away, and nobody checks. Deleted it stays on the screen.
-    await fs.mkdir(path.dirname(pages.file('Trash/别名')), {recursive: true});
-    await fs.rename(pages.file('读书/别名'), pages.file('Trash/别名'));
-    await page.waitForURL(pages.address('Trash/别名'), {timeout: 8000});
+    // Also when nobody checks. Deleted it stays on the screen.
+    await fs.mkdir(path.dirname(pages.file('旧的/别名')), {recursive: true});
+    await fs.rename(pages.file('读书/别名'), pages.file('旧的/别名'));
+    await page.waitForURL(pages.address('旧的/别名'), {timeout: 8000});
     await settled();
-    await fs.rm(pages.file('Trash/别名'));
+    await fs.rm(pages.file('旧的/别名'));
     await settled();
-    assert.equal(page.url(), pages.address('Trash/别名'));
+    assert.equal(page.url(), pages.address('旧的/别名'));
     assert.equal(await page.getByText('又新的').isVisible(), true);
   } finally { await pages.close(); }
 });
@@ -254,13 +254,13 @@ test('a link leads to what was moved since the page was opened', async () => {
       let [beside] = await Promise.all([page.context().waitForEvent('page'), link('三').click({modifiers: ['ControlOrMeta']})]);
       await beside.waitForURL(address('别处/三'));
       await beside.close();
-      await move('别处/三', 'Trash/三');
+      await move('别处/三', '旧的/三');
       [beside] = await Promise.all([page.context().waitForEvent('page'), link('三').click({button: 'middle'})]);
-      await beside.waitForURL(address('Trash/三'));
-      // What was thrown away has its bar. The folder it lies in is not in Contents.
+      await beside.waitForURL(address('旧的/三'));
+      // It has its bar there, and that knows the new folder.
       await beside.getByRole('button', {name: 'Contents', exact: true}).waitFor();
-      await beside.getByRole('button', {name: 'Trash', exact: true}).click();
-      assert.equal(await beside.locator('#p1').isVisible(), false, 'no empty box');
+      await beside.getByRole('button', {name: '旧的', exact: true}).click();
+      await beside.locator('#p1').getByRole('link', {name: '三', exact: true}).waitFor();
       await beside.close();
       // What is nowhere is said to be so, and the page stays.
       await page.goto(address('一'));
@@ -268,9 +268,9 @@ test('a link leads to what was moved since the page was opened', async () => {
       await link('四').click();
       await page.locator('output', {hasText: '工作/四.html is not there'}).waitFor();
       assert.equal(page.url(), address('一'));
-      assert.equal(await pages.says('一'), '<h1>一</h1><p><a href="别处/二%20%232.html?a=1#x">二</a> <a href="Trash/三.html">三</a> <a href="工作/四.html">四</a></p>');
+      assert.equal(await pages.says('一'), '<h1>一</h1><p><a href="别处/二%20%232.html?a=1#x">二</a> <a href="旧的/三.html">三</a> <a href="工作/四.html">四</a></p>');
       await page.close();
-      await move('一', '工作/一'); await move('别处/二 #2', '工作/二'); await move('Trash/三', '工作/三'); await pages.put('工作/四', '<h1>四</h1>');
+      await move('一', '工作/一'); await move('别处/二 #2', '工作/二'); await move('旧的/三', '工作/三'); await pages.put('工作/四', '<h1>四</h1>');
       pages.check();
     }
     // Without the program a link leads where it says, and so it does with one that never answers.
