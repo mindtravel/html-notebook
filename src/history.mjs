@@ -26,7 +26,7 @@ export function snapshot(root) {
     git(root, ['add', '-A', '--pathspec-from-file=-', '--pathspec-file-nul'], ['.', ...big.map((it) => ':(exclude,literal)' + it)].join('\0'));
     // Another conversation that began at the same moment may have made it meanwhile.
     if (!due()) return;
-    git(root, ['-c', 'user.name=HTML Notebook', '-c', 'user.email=html-notebook@localhost', 'commit', '-q', '-m', t('snapshot', '快照')]);
+    git(root, ['-c', 'user.name=Packup', '-c', 'user.email=packup@localhost', 'commit', '-q', '-m', t('snapshot', '快照')]);
     return;
   } catch (problem) {
     // Another conversation that began at the same moment may be at it: a little later there is nothing left to do.

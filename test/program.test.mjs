@@ -14,12 +14,12 @@ import { check } from '../src/check.mjs';
 import { parse } from '../src/html.mjs';
 import { change } from '../src/pages.mjs';
 
-process.env.HTML_NOTEBOOK_LANG = 'en';
+process.env.PACKUP_LANG = 'en';
 const from = fileURLToPath(new URL('../src/', import.meta.url));
 // Not one a system hands out by itself, from 32768 on: any connection may have it. Nor one of the other two files that run at the same time.
 let ports = 20000 + process.pid % 4000;
 function library(t) {
-  const root = path.join(fs.mkdtempSync(path.join(os.tmpdir(), '页面 ')), 'html-notebook');
+  const root = path.join(fs.mkdtempSync(path.join(os.tmpdir(), '页面 ')), 'packup');
   // Neither cpSync nor rmSync: on Windows, those of some versions of Node go astray in a folder of this name.
   for (const name of fs.readdirSync(from, { recursive: true })) if (path.extname(name)) { fs.mkdirSync(path.dirname(path.join(root, '.program', name)), { recursive: true }); fs.copyFileSync(path.join(from, name), path.join(root, '.program', name)); }
   const file = (name) => path.join(root, name), port = ports++;
@@ -27,13 +27,13 @@ function library(t) {
   const page = (what, name = '', body = '', key = 'k') => fetch(`http://127.0.0.1:${port}/page?${new URLSearchParams({ key, do: what, page: name })}`, { method: 'POST', body }).then((it) => it.json());
   // Whatever was run here had the program run in the background.
   t.after(async () => { for (let i = 0; i < 40 && it.begun; i++) if (await page('quit').catch(() => null)) return; else await wait(50); });
-  const run = (args, input = '') => { it.begun = true; return execFileSync(process.execPath, [file('.program/notebook.mjs'), ...args], { input, encoding: 'utf8' }); };
+  const run = (args, input = '') => { it.begun = true; return execFileSync(process.execPath, [file('.program/packup.mjs'), ...args], { input, encoding: 'utf8' }); };
   const it = {
     root, file, run, port, page,
     put(name, says) { fs.mkdirSync(path.dirname(file(name)), { recursive: true }); fs.writeFileSync(file(name + '.html'), says); },
     move(name, to) { fs.mkdirSync(path.dirname(file(to)), { recursive: true }); fs.renameSync(file(name + '.html'), file(to + '.html')); },
     says: (name) => fs.readFileSync(file(name + '.html'), 'utf8').replace('\uFEFF', '').replace('<script src=".nav.js"></script>\n', ''),
-    hook(agent, event, id = 'a', input = 'cat > ~/html-notebook/x.html') { const said = run(['hook', agent], JSON.stringify({ hook_event_name: event, conversationId: id, tool_input: input })); return said && JSON.parse(said); },
+    hook(agent, event, id = 'a', input = 'cat > ~/packup/x.html') { const said = run(['hook', agent], JSON.stringify({ hook_event_name: event, conversationId: id, tool_input: input })); return said && JSON.parse(said); },
     git: (...words) => execFileSync('git', ['-C', root, '-c', 'core.autocrlf=false', '-c', 'user.name=a', '-c', 'user.email=a@localhost', ...words], { encoding: 'utf8' }),
     keep() { this.git('add', '-A'); this.git('commit', '-qm', '快照'); },
   };
@@ -66,7 +66,7 @@ function endedAfter(many, it) {
 test('says what is wrong with what was written, to each AI in its own form', (t) => {
   const it = library(t), where = fs.realpathSync(it.root).replaceAll('\\', '/');
   it.put('论文/旧的', '<p>旧的</p>\n<div>一直没完\n');
-  assert.equal(context(it.hook('claude', 'SessionStart')), `The user's notebook is in ${where}/, and the html-notebook skill says how to use it. Its folders now:\n论文`);
+  assert.equal(context(it.hook('claude', 'SessionStart')), `The user's pages are in ${where}/, and the packup skill says how to use them. Their folders now:\n论文`);
   assert.match(it.git('log', '--format=%s'), /snapshot/);
   assert.match(it.git('ls-files'), /^\.gitignore\n[^\n]*\n$/, 'neither the program nor the bar is kept');
   assert.equal(it.hook('claude', 'PostToolUse'), '', 'what was wrong before may stay');
@@ -141,7 +141,7 @@ test('a snapshot leaves out what is big, and one that was ended midway does not 
 });
 
 test('conversations that begin at the same moment make one snapshot between them', async (t) => {
-  const it = library(t), begin = (id) => { const one = promisify(execFile)(process.execPath, [it.file('.program/notebook.mjs'), 'hook', 'claude']); one.child.stdin.end(JSON.stringify({ hook_event_name: 'SessionStart', session_id: id })); return one; };
+  const it = library(t), begin = (id) => { const one = promisify(execFile)(process.execPath, [it.file('.program/packup.mjs'), 'hook', 'claude']); one.child.stdin.end(JSON.stringify({ hook_event_name: 'SessionStart', session_id: id })); return one; };
   it.put('一', '<p>一</p>');
   it.begun = true;
   for (const { stdout } of await Promise.all(['a', 'b', 'c', 'd'].map(begin))) assert.doesNotMatch(stdout, /could not/);
@@ -152,17 +152,17 @@ test('what the program itself cannot do is said once, and all else is done', (t)
   const it = library(t), started = () => context(it.hook('claude', 'SessionStart')).split('\n')[0];
   it.put('家/一', '<p>一</p>');
   fs.writeFileSync(it.file('.git'), 'x');
-  assert.match(started(), /^HTML Notebook could not keep a snapshot of the pages: \S.*\. Please tell the user\.$/);
-  assert.match(started(), /^The user's notebook is in /);
+  assert.match(started(), /^Packup could not keep a snapshot of the pages: \S.*\. Please tell the user\.$/);
+  assert.match(started(), /^The user's pages are in /);
   fs.unlinkSync(it.file('.git'));
-  assert.match(started(), /^The user's notebook is in /);
+  assert.match(started(), /^The user's pages are in /);
   assert.equal(it.git('rev-list', '--count', 'HEAD').trim(), '1');
   // Nobody can be kept from reading on Windows by this, nor can root.
   if (process.platform === 'win32' || !process.getuid()) return;
   it.put('二', '<a href="家/一.html">一</a><div>');
   fs.chmodSync(it.file('家'), 0);
   try {
-    assert.match(it.run([]), /^HTML Notebook could not read a folder: EACCES[^\n]*家'\. Please tell the user\.\n二\.html:1  <div> is never closed\nJust fix this file\.$/);
+    assert.match(it.run([]), /^Packup could not read a folder: EACCES[^\n]*家'\. Please tell the user\.\n二\.html:1  <div> is never closed\nJust fix this file\.$/);
     it.put('二', '<a href="家/一.html">一</a>');
     assert.equal(it.run([]), FINE);
   } finally { fs.chmodSync(it.file('家'), 0o755); }
@@ -197,7 +197,7 @@ test('an agent gets a page as one file that says nothing of this computer', (t) 
     assert.match(says, /^\uFEFF<p>甲 <span class="katex">[^]*<img src="data:image\/png;base64,AQID"><a href="#">原件<\/a> <a href="#">原件<\/a> <a href="https:\/\/a\.b\/">外面<\/a>[^]*<style>/);
     assert.ok(!says.includes('.nav.js') && !says.includes(path.basename(path.dirname(it.root))));
   }
-  assert.throws(() => execFileSync(process.execPath, [it.file('.program/notebook.mjs'), 'copy', '没有'], { stdio: 'pipe' }), /There is no page 没有/);
+  assert.throws(() => execFileSync(process.execPath, [it.file('.program/packup.mjs'), 'copy', '没有'], { stdio: 'pipe' }), /There is no page 没有/);
 });
 
 test('whatever can be ticked or filled in has a number of its own in the file, and nothing else in it changes', async (t) => {
@@ -211,30 +211,30 @@ test('whatever can be ticked or filled in has a number of its own in the file, a
   it.put('甲', page);
   const file = it.file('甲.html'), { mtimeMs } = fs.statSync(file);
   it.run([]);
-  const numbered = page.replace('"checkbox"> <INPUT TYPE=radio checked />', '"checkbox" data-notebook="1"> <INPUT TYPE=radio checked data-notebook="2" />').replace('value=a/>', 'value=a/ data-notebook="3">').replace('"c"', '"c" data-notebook="4"').replace("it's?a=b>", `it's?a=b data-notebook="5">`).replace('<select>', '<select data-notebook="6">').replace("> y'>", `> y' data-notebook="7">`);
+  const numbered = page.replace('"checkbox"> <INPUT TYPE=radio checked />', '"checkbox" data-packup="1"> <INPUT TYPE=radio checked data-packup="2" />').replace('value=a/>', 'value=a/ data-packup="3">').replace('"c"', '"c" data-packup="4"').replace("it's?a=b>", `it's?a=b data-packup="5">`).replace('<select>', '<select data-packup="6">').replace("> y'>", `> y' data-packup="7">`);
   assert.equal(it.says('甲'), numbered);
   assert.ok(Math.abs(fs.statSync(file).mtimeMs - mtimeMs) < .01);
   // A number stays with what has it. What is new gets another one, and so does a copy.
-  const more = numbered.replace('<p>', '<p><input> <input type="checkbox" data-notebook="1"> ');
+  const more = numbered.replace('<p>', '<p><input> <input type="checkbox" data-packup="1"> ');
   it.put('甲', more);
   assert.equal(it.run([]), FINE);
-  assert.equal(it.says('甲'), more.replace('<p><input>', '<p><input data-notebook="8">').replace(/(data-notebook="1".*)data-notebook="1"/, '$1data-notebook="9"'));
+  assert.equal(it.says('甲'), more.replace('<p><input>', '<p><input data-packup="8">').replace(/(data-packup="1".*)data-packup="1"/, '$1data-packup="9"'));
   // In the middle of a script that is written in two goes nothing is a tag.
   const half = '<p><input></p>\n<script>\nconst one = "<p><input type=\'checkbox\'></p>";\n', rest = 'const two = "<input>";\n</script>\n<select></select>\n';
   it.put('写两次', half);
   it.run([]);
-  assert.equal(it.says('写两次'), half.replace('<input>', '<input data-notebook="1">'));
+  assert.equal(it.says('写两次'), half.replace('<input>', '<input data-packup="1">'));
   fs.appendFileSync(it.file('写两次.html'), rest);
   it.run([]);
-  assert.equal(it.says('写两次'), half.replace('<input>', '<input data-notebook="1">') + rest.replace('<select>', '<select data-notebook="2">'));
+  assert.equal(it.says('写两次'), half.replace('<input>', '<input data-packup="1">') + rest.replace('<select>', '<select data-packup="2">'));
   // Whoever gets a copy has no use for them.
-  assert.ok(!fs.readFileSync(it.run(['copy', '甲']).trim(), 'utf8').includes('data-notebook'));
+  assert.ok(!fs.readFileSync(it.run(['copy', '甲']).trim(), 'utf8').includes('data-packup'));
   // One that nobody has checked yet gets them as it is opened, and has to be loaded again to have them, too.
   it.run(['start']);
   assert.ok(await until(() => it.page('who').catch(() => null)));
   it.put('乙', '<input>\n<script src=".nav.js"></script>\n');
-  assert.deepEqual(await it.page('open', '乙'), { source: '<input data-notebook="1">\n', again: true });
-  assert.deepEqual(await it.page('open', '乙'), { source: '<input data-notebook="1">\n', again: false });
+  assert.deepEqual(await it.page('open', '乙'), { source: '<input data-packup="1">\n', again: true });
+  assert.deepEqual(await it.page('open', '乙'), { source: '<input data-packup="1">\n', again: false });
 });
 
 test('says which formula is wrong, and takes neither money nor code for one', (t) => {
@@ -334,7 +334,7 @@ test('what was thrown away is still led to, and what was deleted is once more wh
   leads('丙/一');
 });
 
-test('links follow files and folders, too, and on Windows also outside of the notebook', (t) => {
+test('links follow files and folders, too, and on Windows also outside of the root', (t) => {
   const it = library(t), beside = (name) => path.join(path.dirname(it.root), name), url = (name) => pathToFileURL(beside(name)).href;
   const add = (file, says = file) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, says); }, move = (one, other) => { fs.mkdirSync(path.dirname(other), { recursive: true }); fs.renameSync(one, other); };
   // Of the last two only what they lead to counts: Windows has two names for a folder like this one.
@@ -729,9 +729,9 @@ test('the program in the background shows the pages, and writes and copies them 
   const get = (at, host = '127.0.0.1') => new Promise((done, fail) => http.get({ host: '127.0.0.1', port: it.port, path: encodeURI(at), headers: { Host: `${host}:${it.port}` } }, (reply) => { reply.resume(); done(reply.statusCode); }).on('error', fail));
   assert.equal(await get('/edit.js'), 200);
   assert.equal(await get('/edit.js', 'example.com'), 403);
-  for (const hidden of ['/html-notebook/工作/周报.html', '/.program/server.json', '/server.json', '/notebook.mjs', '/x/html-notebook/工作/周报.html']) assert.equal(await get(hidden), 404, hidden);
+  for (const hidden of ['/packup/工作/周报.html', '/.program/server.json', '/server.json', '/packup.mjs', '/x/packup/工作/周报.html']) assert.equal(await get(hidden), 404, hidden);
   // An app that opens no files gets them with the key, and what is hidden not even so.
-  const own = `/${JSON.parse(fs.readFileSync(it.file('.program/server.json'), 'utf8')).key}/html-notebook/`;
+  const own = `/${JSON.parse(fs.readFileSync(it.file('.program/server.json'), 'utf8')).key}/packup/`;
   for (const name of ['工作/.默认.css', '.program/.x.css']) fs.writeFileSync(it.file(name), '');
   for (const shown of ['工作/周报.html', '工作/图.png', '工作/.nav.js', '工作/.默认.css']) assert.equal(await get(own + shown), 200, shown);
   assert.equal(await get(own + '工作/周报.html', 'example.com'), 403);
@@ -744,7 +744,7 @@ test('the program in the background shows the pages, and writes and copies them 
   await new Promise((done) => setTimeout(done, 400));
   assert.equal((await it.page('who')).version, version);
   assert.equal(await at(), seen);
-  fs.appendFileSync(it.file('.program/notebook.mjs'), '// \n');
+  fs.appendFileSync(it.file('.program/packup.mjs'), '// \n');
   it.run(['start']);
   for (let i = 0; i < 100 && [version, undefined].includes((await it.page('who').catch(() => null))?.version); i++) await new Promise((done) => setTimeout(done, 30));
   assert.notEqual((await it.page('who')).version, version);
@@ -819,7 +819,7 @@ test('whoever else has the port keeps it, and the bars say the other one', async
   it.run([]);
   const other = http.createServer((request, reply) => reply.end('{}'));
   await new Promise((done) => other.listen(it.port, '127.0.0.1', done));
-  const server = spawn(process.execPath, [it.file('.program/notebook.mjs'), 'serve']);
+  const server = spawn(process.execPath, [it.file('.program/packup.mjs'), 'serve']);
   t.after(() => { server.kill(); other.close(); });
   let port = it.port;
   for (let i = 0; i < 200 && port === it.port; i++) { await new Promise((done) => setTimeout(done, 30)); port = JSON.parse(fs.readFileSync(it.file('.program/server.json'), 'utf8')).port; }
@@ -833,7 +833,7 @@ test('whoever has checked finds the program running, only once, and nothing is l
   it.put('一', '<p>一</p>');
   it.begun = true;
   // Two agents at the same time.
-  await Promise.all([1, 2].map(() => promisify(execFile)(process.execPath, [it.file('.program/notebook.mjs')])));
+  await Promise.all([1, 2].map(() => promisify(execFile)(process.execPath, [it.file('.program/packup.mjs')])));
   assert.ok(await until(runs));
   assert.ok(await until(() => programs(it) === 1));
   it.run([]);
@@ -858,7 +858,7 @@ test('where it is taken off while it starts, nothing of it comes back', async (t
   await new Promise((done) => other.listen(0, '127.0.0.1', done));
   t.after(() => other.close());
   fs.writeFileSync(it.file('.program/server.json'), JSON.stringify({ port: other.address().port, key: 'k', language: 'en' }));
-  const started = spawn(process.execPath, [it.file('.program/notebook.mjs'), 'serve'], { stdio: 'ignore' });
+  const started = spawn(process.execPath, [it.file('.program/packup.mjs'), 'serve'], { stdio: 'ignore' });
   t.after(() => started.kill());
   assert.ok(await until(() => started.exitCode !== null));
   assert.deepEqual(fs.readdirSync(it.root), ['一.html']);
@@ -870,7 +870,7 @@ test('in the sandbox of an agent it checks, starts nothing and changes nothing',
   const sealed = `import { Server } from 'node:net'; const no = () => Object.assign(Error('no'), { code: 'EPERM' });
     globalThis.fetch = async () => { throw Object.assign(Error('no'), { cause: no() }); };
     if (LISTEN) Server.prototype.listen = function () { setImmediate(() => this.emit('error', no())); return this; };`;
-  const run = (listen, ...what) => execFileSync(process.execPath, ['--import', 'data:text/javascript,' + encodeURIComponent(sealed.replace('LISTEN', listen)), it.file('.program/notebook.mjs'), ...what], { encoding: 'utf8', timeout: 20_000 });
+  const run = (listen, ...what) => execFileSync(process.execPath, ['--import', 'data:text/javascript,' + encodeURIComponent(sealed.replace('LISTEN', listen)), it.file('.program/packup.mjs'), ...what], { encoding: 'utf8', timeout: 20_000 });
   assert.equal(run(false), FINE);
   assert.equal(run(true), FINE);
   assert.equal(run(true, 'serve'), '');
@@ -888,7 +888,7 @@ test('an app that runs it as itself is not what runs in the background', { skip:
   fs.mkdirSync(bin);
   fs.writeFileSync(path.join(bin, 'node'), `#!/bin/sh\necho "$2" > '${ran}'\n`, { mode: 0o755 });
   const app = `data:text/javascript,Object.defineProperty(process, 'versions', { value: { ...process.versions, electron: '1' } })`;
-  const start = (PATH) => execFileSync(process.execPath, ['--import', app, it.file('.program/notebook.mjs'), 'start'], { env: { ...process.env, PATH }, encoding: 'utf8' });
+  const start = (PATH) => execFileSync(process.execPath, ['--import', app, it.file('.program/packup.mjs'), 'start'], { env: { ...process.env, PATH }, encoding: 'utf8' });
   start(bin + path.delimiter + process.env.PATH);
   for (let i = 0; i < 100 && !(fs.existsSync(ran) && fs.readFileSync(ran, 'utf8')); i++) await new Promise((done) => setTimeout(done, 30));
   assert.equal(fs.readFileSync(ran, 'utf8'), 'serve\n');

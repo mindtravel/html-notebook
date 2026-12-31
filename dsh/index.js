@@ -11,8 +11,8 @@ export const inject = ['agents'];
 
 const own = (name) => fileURLToPath(new URL('../' + name, import.meta.url));
 /** Does [work], and never fails: DSH ends when one of its plugins does. */
-const safely = (work) => async (...given) => { try { return await work(...given); } catch (problem) { console.warn('[html-notebook] ' + problem.message); return null; } };
-const message = (text, form) => ({ id: randomUUID(), role: 'user', content: [{ type: 'text', text }], source: { kind: 'html-notebook', form, summary: text.split('\n')[0].slice(0, 120) } });
+const safely = (work) => async (...given) => { try { return await work(...given); } catch (problem) { console.warn('[packup] ' + problem.message); return null; } };
+const message = (text, form) => ({ id: randomUUID(), role: 'user', content: [{ type: 'text', text }], source: { kind: 'packup', form, summary: text.split('\n')[0].slice(0, 120) } });
 
 /** What the program [words] prints when it is given [input]. In a process of its own, so that DSH never waits for it. */
 const node = (words, input, seconds, env) => new Promise((done, fail) => {
@@ -20,7 +20,7 @@ const node = (words, input, seconds, env) => new Promise((done, fail) => {
   child.stdin.on('error', () => {}).end(input);
 });
 
-/** Puts the notebook here, or brings it up to this version, for DSH alone, and says what stood in the way, if anything did. */
+/** Puts Packup here, or brings it up to this version, for DSH alone, and says what stood in the way, if anything did. */
 const install = safely(async (root) => {
   const program = join(root, '.program'), mine = JSON.parse(readFileSync(own('package.json'), 'utf8')).version;
   try {
@@ -28,19 +28,19 @@ const install = safely(async (root) => {
     if (existsSync(root) && !existsSync(program)) return '';
     // It is written last. Without it the program is older than that, or was not finished.
     const there = existsSync(join(program, 'version')) ? readFileSync(join(program, 'version'), 'utf8') : '0';
-    if (there.localeCompare(mine, 'en', { numeric: true }) < 0) await node([own('bin/html-notebook.mjs'), 'install'], '', 60, { HTML_NOTEBOOK_FOR: 'DSH' });
+    if (there.localeCompare(mine, 'en', { numeric: true }) < 0) await node([own('bin/packup.mjs'), 'install'], '', 60, { PACKUP_FOR: 'DSH' });
     return '';
   } catch (problem) {
     const why = problem.code === 'ENOENT' ? 'Node.js 20 or newer is needed, https://nodejs.org' : problem.complained?.trim() || problem.message;
-    return `HTML Notebook ${mine} could not be installed: ${why}\nPlease tell the user. It is tried again whenever DSH starts.`;
+    return `Packup ${mine} could not be installed: ${why}\nPlease tell the user. It is tried again whenever DSH starts.`;
   }
 });
 
 export function apply(ctx, { root: elsewhere } = {}) {
-  const root = elsewhere ?? join(homedir(), 'html-notebook'), program = join(root, '.program', 'notebook.mjs'), begun = new WeakSet();
+  const root = elsewhere ?? join(homedir(), 'packup'), program = join(root, '.program', 'packup.mjs'), begun = new WeakSet();
   const installed = elsewhere ? null : install(root);
 
-  /** What the notebook says to [event], as a message for [agent], or null. */
+  /** What the program says to [event], as a message for [agent], or null. */
   const ask = safely(async (agent, event, form, more) => {
     const asked = JSON.stringify({ hook_event_name: event, session_id: String(agent.id), cwd: agent.session?.header?.cwd, ...more });
     if (!existsSync(program) || event === 'PostToolUse' && !asked.includes(basename(root))) return null;

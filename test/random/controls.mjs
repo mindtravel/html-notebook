@@ -99,7 +99,7 @@ const around = (source) => source.replace(/<textarea\b(?:"[^"]*"|'[^']*'|[^'">])
 const tags = (source) => new Map([...source.matchAll(/<(input|textarea)\b(?:"[^"]*"|'[^']*'|[^'">])*>/gi)].map(([tag]) => [tag.match(/data-u=(\w+)/)[1], tag]));
 const bare = (tag) => tag.replace(/\schecked(?==|[\s>/])(=("[^"]*"|'[^']*'|[^\s>]+))?/gi, '').replace(/\s+/g, ' ').replace(/ (?=\/?>)/g, '').replace(/["']/g, '').replace(/ value=[^\s>]*?(?=\/?>|\s)/, '');
 
-const seeds = Array.from({ length: many }, (_, at) => first + at), it = await running(Object.fromEntries(seeds.map((seed) => ['页/' + seed, make(seed).html])), { HTML_NOTEBOOK_LANG: 'en' });
+const seeds = Array.from({ length: many }, (_, at) => first + at), it = await running(Object.fromEntries(seeds.map((seed) => ['页/' + seed, make(seed).html])), { PACKUP_LANG: 'en' });
 const browser = await playwright.chromium.launch({ executablePath: process.env.CHROME }), reader = await browser.newPage(), errors = [];
 const inFile = (source) => reader.evaluate(([source, held]) => eval(held)(new DOMParser().parseFromString(source, 'text/html')), [source, `(${held})`]);
 let done = 0, written = 0, told = 0;
@@ -115,7 +115,7 @@ for (const seed of seeds) {
   await page.waitForTimeout(30);
   if (scripts.includes('days')) await page.clock.setFixedTime(day + 864e5);
   if (scripts.includes('state')) await page.evaluate(() => { localStorage.turned = 1; });
-  await page.evaluate(() => { const bar = document.querySelector('html-notebook').shadowRoot.querySelector('output'); window.heard = []; new MutationObserver(() => window.heard.push(bar.textContent)).observe(bar, { childList: true, characterData: true, subtree: true }); });
+  await page.evaluate(() => { const bar = document.querySelector('packup-bar').shadowRoot.querySelector('output'); window.heard = []; new MutationObserver(() => window.heard.push(bar.textContent)).observe(bar, { childList: true, characterData: true, subtree: true }); });
   for (let times = 1 + by.below(6); times--;) log.push(await act(page, scripts, by));
   await page.evaluate(() => document.activeElement?.blur());
   await page.waitForTimeout(620);

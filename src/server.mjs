@@ -11,10 +11,10 @@ import { BAR, findPages, LOOK, writeBars } from './pages.mjs';
 import { check } from './check.mjs';
 import { begin, body, handle, STALE } from './browser.mjs';
 
-const LOGIN = ['HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', '/v', 'HTML Notebook'];
+const LOGIN = ['HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', '/v', 'Packup'];
 const reg = (what, ...words) => execFileSync('reg.exe', [what, ...LOGIN, ...words], { stdio: 'ignore', windowsHide: true });
 /** [what] of this program as a command of its own on Windows, without a window. */
-const command = (what) => `conhost.exe --headless "${NODE}" "${join(HERE, 'notebook.mjs')}" ${what}`;
+const command = (what) => `conhost.exe --headless "${NODE}" "${join(HERE, 'packup.mjs')}" ${what}`;
 /** Has Windows start it too whenever the person logs in. Whoever takes it out there is not overruled. */
 function login(root) {
   // Only the pages in the person's home, whatever the surroundings call home: a copy to try something out is not started for ever.
@@ -47,7 +47,7 @@ export async function wake(root) {
       { ...how, timeout: 5000, env: { ...process.env, RUN: command('serve') } });
     return;
   } catch { /* Not allowed here: then as elsewhere. */ }
-  quietly(() => spawn(NODE, [join(HERE, 'notebook.mjs'), 'serve'], { ...how, detached: true }).on('error', () => {}).unref());
+  quietly(() => spawn(NODE, [join(HERE, 'packup.mjs'), 'serve'], { ...how, detached: true }).on('error', () => {}).unref());
 }
 
 /** Has it run from now on, whoever asked first. */
@@ -116,7 +116,7 @@ export async function serve(root) {
   if (!at) return;
   if (at !== port) { setPort(root, at); writeBars(root, findPages(root)); }
   setInterval(() => {
-    const gone = !existsSync(join(HERE, 'notebook.mjs'));
+    const gone = !existsSync(join(HERE, 'packup.mjs'));
     if (!gone && (config(root).port ?? at) === at) return;
     if (gone && process.platform === 'win32' && quietly(() => atHome(root))) quietly(() => reg('delete', '/f'));
     process.exit();

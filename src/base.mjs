@@ -5,12 +5,12 @@ import { userInfo } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-/** The folder this program lies in, `.program` in the notebook. */
+/** The folder this program lies in, `.program` in that of the pages. */
 export const HERE = dirname(realpathSync(fileURLToPath(import.meta.url)));
 export const PROGRAM = '.program', DAY = 24 * 60 * 60_000, KEPT = 7 * DAY;
 export const quietly = (work, otherwise) => { try { return work(); } catch { return otherwise; } };
 /** Said in the language it was installed in. */
-const language = process.env.HTML_NOTEBOOK_LANG ?? quietly(() => JSON.parse(readFileSync(join(HERE, 'server.json'), 'utf8')).language) ?? Intl.DateTimeFormat().resolvedOptions().locale;
+const language = process.env.PACKUP_LANG ?? quietly(() => JSON.parse(readFileSync(join(HERE, 'server.json'), 'utf8')).language) ?? Intl.DateTimeFormat().resolvedOptions().locale;
 export const zh = language.startsWith('zh'), t = (en, cn) => zh ? cn : en;
 /** Not by rmSync: on Windows, that of Node 24.0 to 24.13 removes nothing, or ends the program, where the path has other than plain letters. */
 export const remove = (file) => quietly(() => unlinkSync(file));
@@ -33,13 +33,13 @@ export function writeNote(file, words) {
   for (const it of readdirSync(dirname(file))) quietly(() => { if (Date.now() - statSync(join(dirname(file), it)).mtimeMs > KEPT) unlinkSync(join(dirname(file), it)); });
   writeFileSync(file, words);
 }
-/** What [work] on the notebook in [root] says. Where it fails, that is said, but only once a week while it stays the same: whoever works on the pages asks again after every command. */
+/** What [work] on the pages in [root] says. Where it fails, that is said, but only once a week while it stays the same: whoever works on the pages asks again after every command. */
 export function attempt(root, name, what, work) {
   const note = join(root, PROGRAM, 'failed', name);
   try { const says = work() ?? ''; remove(note); return says; } catch ({ message }) {
     if (quietly(() => readFileSync(note, 'utf8')) === message) return '';
     // Where nothing can be noted, it would be said every time.
-    return quietly(() => { writeNote(note, message); return t(`HTML Notebook could not ${what}: `, `HTML Notebook 没能${what}：`) + message.replace(/\.$/, '') + t('. Please tell the user.', '。请告诉用户。'); }, '');
+    return quietly(() => { writeNote(note, message); return t(`Packup could not ${what}: `, `Packup 没能${what}：`) + message.replace(/\.$/, '') + t('. Please tell the user.', '。请告诉用户。'); }, '');
   }
 }
 

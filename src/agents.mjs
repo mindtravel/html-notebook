@@ -1,9 +1,9 @@
 // The agents: where each of them reads its skills, how its settings call this program, and in what form it takes what it is told. All that is known of one stands in its place in the list.
 import { t } from './base.mjs';
 
-const WRITES = 'Bash|PowerShell|Write|Edit|MultiEdit', SKILL = 'html-notebook';
+const WRITES = 'Bash|PowerShell|Write|Edit|MultiEdit', SKILL = 'packup';
 /** Whether something in [it] calls this program. */
-export const ours = (it) => JSON.stringify(it ?? null).includes('html-notebook/.program/notebook.mjs');
+export const ours = (it) => JSON.stringify(it ?? null).includes('packup/.program/packup.mjs');
 export const isMap = (it) => !!it && typeof it === 'object' && !Array.isArray(it);
 /** Hooks in the form Claude Code began, which most have taken over: a list for each event, named [start] and [after]. Some take the
  * command without a group around it, [flat], and some want the [version] of the form, which has been 1 in all of them. */
@@ -46,7 +46,7 @@ export const AGENTS = [
     add: (all, hook) => { all[SKILL] = { SessionStart: [hook], PreInvocation: [hook], PostToolUse: [{ matcher: '*', hooks: [hook] }] }; }, remove: (all) => { delete all[SKILL]; },
     waits: true, answer: (says) => says ? { injectSteps: [{ systemMessage: { systemMessage: says } }] } : {} },
   // Its hooks are a plugin, dsh/index.js, which DSH puts in itself.
-  { name: 'DSH', id: 'dsh', home: ['.dsh'], skills: '.dsh/skills', then: t('add html-notebook as a plugin in DSH', '在 DSH 里把 html-notebook 加为插件') },
+  { name: 'DSH', id: 'dsh', home: ['.dsh'], skills: '.dsh/skills', then: t('add mindtravel-packup as a plugin in DSH', '在 DSH 里把 mindtravel-packup 加为插件') },
   { name: 'Cursor', id: 'cursor', home: ['.cursor'], skills: SHARED, settings: '.cursor/hooks.json', ...events({ start: 'sessionStart', after: 'postToolUse', flat: true, version: 1 }), answer: (says, called) => ({ ...answer(says, called), additional_context: says }) },
   // A file of our own among its hooks. The names of the events with a capital have it send the same fields as Claude Code.
   { name: 'VS Code, GitHub Copilot', id: 'copilot', home: ['.copilot', '.vscode'], skills: SHARED, settings: `.copilot/hooks/${SKILL}.json`, within: '.copilot', ...events({ limit: 'timeoutSec', flat: true, version: 1 }), answer: (says, called) => ({ ...answer(says, called), additionalContext: says }) },

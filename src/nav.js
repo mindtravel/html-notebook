@@ -2,13 +2,13 @@
 // The program (pages.mjs) puts this file, the same everywhere, into each folder with pages, and into each page the line that loads it.
 ((port, key, packed) => {
   // Loaded once more only to say where the program listens now, and which pages there are.
-  const known = Symbol.for('html-notebook');
+  const known = Symbol.for('packup');
   if (window[known]) return window[known](port, key, packed);
   window[known] = (at, now, pages) => { port = at; key = now; if (pages !== packed) { packed = pages; fill(); } };
-  // What the program knows: where it is reached; the name of the notebook, and its language; what a formula looks like, in what there is none, and what else may draw them; what a person fills in only for the moment; which files are run.
-  const programAt = {programAt}, { notebook, zh, formula, verbatim, others, passing, scripts } = {given};
+  // What the program knows: where it is reached; what the folder is called, and its language; what a formula looks like, in what there is none, and what else may draw them; what a person fills in only for the moment; which files are run.
+  const programAt = {programAt}, { called, zh, formula, verbatim, others, passing, scripts } = {given};
   const t = (en, cn) => zh ? cn : en;
-  const [whole] = location.href.split(/[?#]/), own = `/${encodeURIComponent(notebook)}/`, root = whole.slice(0, whole.lastIndexOf(own) + own.length);
+  const [whole] = location.href.split(/[?#]/), own = `/${encodeURIComponent(called)}/`, root = whole.slice(0, whole.lastIndexOf(own) + own.length);
   const here = decodeURIComponent(whole.slice(root.length)).replace(/\.html$/, ''), steps = here.split('/');
   const safe = (text) => text.replace(/[&<>"]/g, (it) => `&#${it.charCodeAt(0)};`);
   const url = (path) => root + path.split('/').map(encodeURIComponent).join('/'), address = (page) => url(page) + '.html';
@@ -42,7 +42,7 @@
     'a::after': 'd="M9.25 2.25H5A1.25 1.25 0 0 0 3.75 3.5v9A1.25 1.25 0 0 0 5 13.75h6a1.25 1.25 0 0 0 1.25-1.25V5.25zM9.25 2.25v3h3"',
   }).map(([what, path]) => `${what} { -webkit-mask-image: url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="#000" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path ${path}/></svg>`)}"); }`).join('');
   // Not a `div`, which the page may have looks for. Its own are no `style` in it, for a page may allow only those that are files.
-  const host = document.createElement('html-notebook'), sheet = new CSSStyleSheet();
+  const host = document.createElement('packup-bar'), sheet = new CSSStyleSheet();
   sheet.replaceSync(`
     :host { all: initial; color-scheme: light; position: fixed; inset: 0 0 auto; z-index: 2147483647; }
     nav { --soft: #1616169e; --faint: #16161617; display: flex; align-items: center; gap: 2px; box-sizing: border-box; min-height: 40px; padding: 0 8px; border-bottom: 1px solid var(--faint); background: #fff; color: #161616; font: 14px/20px system-ui, sans-serif; white-space: nowrap; }
@@ -132,7 +132,7 @@
 
   // The rest is the program's work: only it can write a file, or put one on the clipboard. The first conversation with an agent starts it.
   const [says, button, copy] = host.shadowRoot.querySelectorAll('output, output ~ button');
-  let closed = t('HTML Notebook is not running. Start it: node ~/html-notebook/.program/notebook.mjs start', '后台程序没开，和 agent 说句话再试');
+  let closed = t('Packup is not running. Start it: node ~/packup/.program/packup.mjs start', '后台程序没开，和 agent 说句话再试');
   // Or the page lets nothing in it connect to anything, and that holds for the bar, too.
   addEventListener('securitypolicyviolation', ({ blockedURI }) => {
     if (blockedURI.startsWith(programAt(port).slice(0, -1))) closed = t('This page forbids all connections (Content-Security-Policy): searching the text, editing and copying do not work here', '这一页自己禁止了联网（Content-Security-Policy），搜正文、编辑和复制在这里用不了');
@@ -176,8 +176,8 @@
   /** [els] with their numbers. Where a script has made copies of one, none of them is it. */
   const numbered = (els) => {
     const many = new Map();
-    for (const { dataset: { notebook } } of document.querySelectorAll(controls.kinds)) many.set(notebook, many.has(notebook));
-    return els.map((el) => ({ el, number: many.get(el.dataset.notebook) === false ? el.dataset.notebook : undefined }));
+    for (const { dataset: { packup: number } } of document.querySelectorAll(controls.kinds)) many.set(number, many.has(number));
+    return els.map((el) => ({ el, number: many.get(el.dataset.packup) === false ? el.dataset.packup : undefined }));
   };
   // Going back, the browser would fill in what was there when the page was left. What is on the screen is the file.
   for (const el of document.querySelectorAll(controls.kinds)) el.autocomplete = 'off';

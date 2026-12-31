@@ -9,7 +9,7 @@ import {pathToFileURL} from 'node:url';
 import * as playwright from 'playwright';
 import {running} from './running.mjs';
 
-process.env.HTML_NOTEBOOK_LANG = 'en';
+process.env.PACKUP_LANG = 'en';
 const from = new URL('../src/', import.meta.url), {barOf} = await import('../src/pages.mjs');
 let browser;
 before(async () => { browser = await playwright[process.env.BROWSER ?? 'chromium'].launch({executablePath: process.env.CHROME, ignoreDefaultArgs: ['--hide-scrollbars']}); });
@@ -20,7 +20,7 @@ const until = async so => { for (let i = 0; !await so(); i++) { assert.ok(i < 30
 
 test('a page opened as a file shows the folders and leads to every page', async () => {
   const place = await fs.mkdtemp(path.join(os.tmpdir(), '页面 '));
-  const root = path.join(place, 'html-notebook');
+  const root = path.join(place, 'packup');
   try {
     const texts = {
       '工作/论文/开题': '<p>第一张</p>' + '<p>很长</p>'.repeat(200),
@@ -100,7 +100,7 @@ test('the bar looks the same on every page and fits every window', async () => {
     assert.equal(await left(page.locator('#p3')), await left(button('华东')), 'what a button opens lies below it');
     await page.keyboard.press('Escape');
     // The folders nearest to the page stay, with three dots for the others, and its name is whole as long as it can be.
-    const seen = async () => page.evaluate(() => { const bar = document.querySelector('html-notebook').shadowRoot, line = bar.querySelector('span').getBoundingClientRect(); return [...bar.querySelectorAll('span span')].filter(it => it.getBoundingClientRect().left >= line.left - 1).map(it => it.querySelector('button').textContent).concat(bar.querySelector('b').scrollWidth > bar.querySelector('b').clientWidth ? 'cut' : 'whole'); });
+    const seen = async () => page.evaluate(() => { const bar = document.querySelector('packup-bar').shadowRoot, line = bar.querySelector('span').getBoundingClientRect(); return [...bar.querySelectorAll('span span')].filter(it => it.getBoundingClientRect().left >= line.left - 1).map(it => it.querySelector('button').textContent).concat(bar.querySelector('b').scrollWidth > bar.querySelector('b').clientWidth ? 'cut' : 'whole'); });
     assert.deepEqual(await seen(), ['工作', '客户', '华东', '上海', 'whole']);
     await page.setViewportSize({width: 460, height: 600});
     const some = await seen();
@@ -121,7 +121,7 @@ test('on a page that forbids all connections the bar looks as ever, and says why
     assert.deepEqual(await looks('一'), await looks('一样'));
     await page.goto(pages.address('一'));
     await page.getByRole('button', {name: 'Edit', exact: true}).click();
-    await until(async () => forbids.test(await page.locator('html-notebook output').textContent()));
+    await until(async () => forbids.test(await page.locator('packup-bar output').textContent()));
     await page.getByRole('button', {name: 'Contents', exact: true}).click();
     await page.keyboard.type('一');
     await until(async () => forbids.test(await page.locator('#p0 section p').textContent()));
@@ -229,7 +229,7 @@ test('an open page follows its file', async () => {
 test('a link leads to what was moved since the page was opened', async () => {
   const long = '<p>很长</p>'.repeat(80), pages = await running({'工作/一': '<h1>一</h1><p><a href="二.html?a=1#x">二</a> <a href="三.html">三</a> <a href="四.html">四</a></p>', '工作/二': `<h1>二</h1>${long}<h2 id="x">下面</h2>${long}`, '工作/三': '<h1>三</h1>', '工作/四': '<h1>四</h1>'});
   const move = async (name, to) => { await fs.mkdir(path.dirname(pages.file(to)), {recursive: true}); await fs.rename(pages.file(name), pages.file(to)); };
-  const served = name => `http://127.0.0.1:${pages.port}/k1/html-notebook/${name.split('/').map(encodeURIComponent).join('/')}.html`;
+  const served = name => `http://127.0.0.1:${pages.port}/k1/packup/${name.split('/').map(encodeURIComponent).join('/')}.html`;
   try {
     for (const address of [pages.address, served]) {
       const page = await browser.newPage(), link = name => page.getByRole('link', {name, exact: true});
@@ -284,7 +284,7 @@ test('a link leads to what was moved since the page was opened', async () => {
 test('inside an app the program shows the page, and it is all there', async () => {
   // As in DSH: another place than the program's, and only a part of the window.
   let pages;
-  const app = http.createServer((request, reply) => reply.setHeader('Content-Type', 'text/html').end(`<iframe width=700 height=500 sandbox="allow-scripts allow-same-origin allow-popups" src="http://127.0.0.1:${pages.port}/k1/html-notebook/${encodeURIComponent('工作')}/${encodeURIComponent('一')}.html"></iframe>`));
+  const app = http.createServer((request, reply) => reply.setHeader('Content-Type', 'text/html').end(`<iframe width=700 height=500 sandbox="allow-scripts allow-same-origin allow-popups" src="http://127.0.0.1:${pages.port}/k1/packup/${encodeURIComponent('工作')}/${encodeURIComponent('一')}.html"></iframe>`));
   await new Promise(done => app.listen(0, '127.0.0.1', done));
   pages = await running({'工作/一': `<h1>一</h1><p>甲</p><p>$x^2$</p><img src="图.svg"><a href="二.html">二</a> <a href="http://127.0.0.1:${app.address().port}/">外面</a>`, '工作/二': '<h1>二</h1>'});
   await fs.writeFile(path.join(pages.root, '工作/图.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>');
@@ -330,7 +330,7 @@ test('a file or a folder is opened where it lies', {skip: process.platform !== '
   const opened = async () => (await fs.readFile(kept, 'utf8').catch(() => '')).split('\n').filter(Boolean);
   try {
     // As a file, and as an app shows it.
-    for (const address of [pages.address('工作/一'), `http://127.0.0.1:${pages.port}/k1/html-notebook/${encodeURIComponent('工作')}/${encodeURIComponent('一')}.html`]) {
+    for (const address of [pages.address('工作/一'), `http://127.0.0.1:${pages.port}/k1/packup/${encodeURIComponent('工作')}/${encodeURIComponent('一')}.html`]) {
       const page = await browser.newPage(), bar = page.locator('output'), link = name => page.getByRole('link', {name, exact: true});
       const opens = async (it, what, says) => { await fs.rm(kept, {force: true}); await it.click(); await page.locator('output', {hasText: says}).waitFor(); for (let i = 0; what && i < 40 && !(await opened()).length; i++) await page.waitForTimeout(25); assert.deepEqual(await opened(), what ? [what] : []); };
       await page.goto(address);
@@ -427,10 +427,10 @@ test('a formula in LaTeX is drawn to be read, written in as it is, and goes alon
   const text = String.raw`<h1>公式</h1><p id="a">质能 \(E=mc^2\)，概率 $p_\theta(x)$，每个 $n$。</p>
 $$\begin{cases} a &amp; x &lt; 0 \\ b & \text{否则} \end{cases}$$
 <p id="b">花了 $100 和 $200，$this->get($x)，写成 $$...$$ 即可，错的 \(\frac{1\)。</p><pre>\(x^2\)</pre>`;
-  const notebook = await running({'公式': text, '自己画': '<script src="https://localhost:1/mathjax.js"></script><p>\\(x\\)</p>', '没有': '<p>一共 $5</p>'}), context = await browser.newContext({viewport: {width: 700, height: 420}});
+  const own = await running({'公式': text, '自己画': '<script src="https://localhost:1/mathjax.js"></script><p>\\(x\\)</p>', '没有': '<p>一共 $5</p>'}), context = await browser.newContext({viewport: {width: 700, height: 420}});
   try {
     const page = await context.newPage(), count = () => page.locator('.katex').count();
-    await page.goto(notebook.address('公式'));
+    await page.goto(own.address('公式'));
     await page.waitForSelector('.katex');
     assert.equal(await count(), 4);
     assert.equal(await page.locator('.katex-display').count(), 1);
@@ -444,44 +444,44 @@ $$\begin{cases} a &amp; x &lt; 0 \\ b & \text{否则} \end{cases}$$
     await inside.locator('#a').waitFor();
     assert.match(await inside.locator('#a').textContent(), /\\\(E=mc\^2\\\)/);
     if (process.env.SHOTS) await page.screenshot({path: path.join(process.env.SHOTS, 'edit.png')});
-    await page.waitForFunction(() => [...document.documentElement.children].at(-1).localName === 'iframe' && document.querySelector('html > html-notebook').shadowRoot.textContent.includes('Done'));
+    await page.waitForFunction(() => [...document.documentElement.children].at(-1).localName === 'iframe' && document.querySelector('html > packup-bar').shadowRoot.textContent.includes('Done'));
     await inside.locator('#a').evaluate(it => { const at = it.firstChild, place = at.data.indexOf('^2') + 2; getSelection().collapse(at, place); });
     await page.keyboard.type('+1');
     const loaded = page.waitForEvent('load');
     await page.keyboard.press('Escape');
     await loaded;
-    assert.equal(await notebook.says('公式'), text.replace('mc^2', 'mc^2+1'));
+    assert.equal(await own.says('公式'), text.replace('mc^2', 'mc^2+1'));
     await page.waitForSelector('.katex');
     assert.match(await page.locator('#a annotation').first().textContent(), /mc\^2\+1/);
 
-    await page.goto(notebook.address('自己画'));
+    await page.goto(own.address('自己画'));
     await page.waitForTimeout(300);
     assert.equal(await count(), 0);
 
     // Without the program the bar says why there are none, and leads on; as soon as it runs they are there.
-    await notebook.stop();
-    await page.goto(notebook.address('没有'));
+    await own.stop();
+    await page.goto(own.address('没有'));
     await page.waitForTimeout(300);
     assert.equal(await page.locator('output').textContent(), '');
     await page.getByRole('button', {name: 'Contents'}).click();
     await page.getByRole('link', {name: '公式'}).click();
-    await page.locator('output', {hasText: 'The formulas are not drawn yet. HTML Notebook is not running.'}).waitFor();
+    await page.locator('output', {hasText: 'The formulas are not drawn yet. Packup is not running.'}).waitFor();
     assert.equal(await count(), 0);
     if (process.env.SHOTS) await page.screenshot({path: path.join(process.env.SHOTS, 'off.png')});
     await page.getByRole('button', {name: 'Contents'}).click();
     await page.getByRole('link', {name: '没有'}).waitFor();
-    await notebook.serve();
+    await own.serve();
     await page.waitForSelector('.katex', {timeout: 10_000});
     assert.equal(await count(), 4);
     assert.equal(await page.locator('output').textContent(), '');
 
-    const {key, port} = JSON.parse(await fs.readFile(path.join(notebook.root, '.program/server.json'), 'utf8'));
+    const {key, port} = JSON.parse(await fs.readFile(path.join(own.root, '.program/server.json'), 'utf8'));
     if (process.platform !== 'win32') {
       const copy = async name => { const {says} = await fetch(`http://127.0.0.1:${port}/page?${new URLSearchParams({key, do: 'copy', page: name})}`, {method: 'POST', body: ''}).then(it => it.json()); return says.replace('Saved as ', ''); };
       const plain = await copy('没有');
       assert.doesNotMatch(await fs.readFile(plain, 'utf8'), /KaTeX/);
       const alone = await copy('公式');
-      await notebook.stop();
+      await own.stop();
       await page.goto(pathToFileURL(alone).href);
       assert.equal(await count(), 4);
       assert.ok(await page.evaluate(() => document.fonts.ready.then(() => [...document.fonts].some(it => it.family.includes('KaTeX') && it.status === 'loaded'))));
@@ -489,7 +489,7 @@ $$\begin{cases} a &amp; x &lt; 0 \\ b & \text{否则} \end{cases}$$
       await fs.rm(plain);
       await fs.rm(alone);
     }
-  } finally { await context.close(); await notebook.close(); }
+  } finally { await context.close(); await own.close(); }
 });
 
 test('a page opened as a file is written in on the same page', async () => {
@@ -570,7 +570,7 @@ test('a page opened as a file is written in on the same page', async () => {
     await page.keyboard.type('W');
     await says('yours was kept');
     assert.equal(await pages.says('工作/周报'), '<p>别处改的W</p>');
-    // The page is gone from the notebook: nothing is written, and what was typed is not left.
+    // The page is gone from its folder: nothing is written, and what was typed is not left.
     await fs.rename(pages.file('工作/周报'), pages.file('../搬走'));
     await page.keyboard.type('Z');
     await says('Not saved: This page is gone');
@@ -723,7 +723,7 @@ document.getElementById('all').onclick = () => t.querySelectorAll('[type=checkbo
     // Without the program it says so, and keeps it when the program is there again.
     await pages.stop();
     await box('买菜').click();
-    await says('Not saved: HTML Notebook is not running');
+    await says('Not saved: Packup is not running');
     assert.equal(await pages.says('清单'), now);
     await pages.serve();
     now = now.replace(`<tr data-days=1><td><INPUT type='checkbox'>`, `<tr data-days=1><td><INPUT type='checkbox' checked>`);
@@ -800,7 +800,7 @@ test('a page whose controls have no numbers yet is loaded once more to get them'
     await pages.put('五', '<p><input type="checkbox"> late</p>' + drawn);
     const page = await opened('五');
     await page.getByRole('checkbox').first().click();
-    await says(page, 'Not saved: HTML Notebook is not running');
+    await says(page, 'Not saved: Packup is not running');
     await pages.serve();
     const other = await context.newPage();
     await other.goto(pages.address('五'));
@@ -847,7 +847,7 @@ test('a click on a link to a script beside the page runs it', {skip: process.pla
   await put('坏.mjs', `throw Error('连不上')`);
   await put('自己.mjs', `import fs from 'node:fs'; fs.appendFileSync('次数', 'x'); console.log('跑了');`);
   try {
-    for (const address of [pages.address('群/清单'), `http://127.0.0.1:${pages.port}/k1/html-notebook/${encodeURIComponent('群')}/${encodeURIComponent('清单')}.html`]) {
+    for (const address of [pages.address('群/清单'), `http://127.0.0.1:${pages.port}/k1/packup/${encodeURIComponent('群')}/${encodeURIComponent('清单')}.html`]) {
       await pages.put('群/清单', list.replace('id="words">', `id="words">脚本在 ${path.join(pages.root, '群/自己.mjs')} 里`));
       const page = await browser.newPage(), bar = page.locator('output'), says = text => page.locator('output', {hasText: text}).waitFor(), link = name => page.getByRole('link', {name, exact: true}), before = await ran();
       await page.goto(address);

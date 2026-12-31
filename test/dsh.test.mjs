@@ -1,4 +1,4 @@
-// The DSH bridge, exercised against a real notebook program in a temporary folder.
+// The DSH bridge, exercised against the real program in a temporary folder.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -9,12 +9,12 @@ import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { apply } from '../dsh/index.js';
 
-process.env.HTML_NOTEBOOK_LANG = 'en';
+process.env.PACKUP_LANG = 'en';
 const from = new URL('../src/', import.meta.url);
 let ports = 24200 + process.pid % 4000;
 
 function library(t) {
-  const root = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'notebook dsh ')), 'html-notebook');
+  const root = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'packup dsh ')), 'packup');
   fs.cpSync(from, path.join(root, '.program'), { recursive: true });
   const port = ports++;
   fs.writeFileSync(path.join(root, '.program/server.json'), JSON.stringify({ port, key: 'k', language: 'en' }));
@@ -23,7 +23,7 @@ function library(t) {
     root, file, port,
     put(name, says) { fs.mkdirSync(path.dirname(file(name)), { recursive: true }); fs.writeFileSync(file(name + '.html'), says); },
     /** Installing it does this too. The first check of all begins the history, for which a slow computer may need longer than DSH waits. */
-    begin() { execFileSync(process.execPath, [file('.program/notebook.mjs')]); },
+    begin() { execFileSync(process.execPath, [file('.program/packup.mjs')]); },
     async cleanup() {
       for (let i = 0; i < 40; i++) {
         if (await fetch(`http://127.0.0.1:${port}/page?key=k&do=quit`, { method: 'POST' }).then((r) => r.ok).catch(() => false)) return;
@@ -62,9 +62,9 @@ test('injects the folder list, feeds back page errors, and restores context afte
   await ctx.emit('agent/created', { agent, source: 'startup' });
   assert.equal(inbox.length, 1);
   assert.equal(inbox[0].role, 'user');
-  assert.equal(inbox[0].source.kind, 'html-notebook');
+  assert.equal(inbox[0].source.kind, 'packup');
   assert.equal(inbox[0].source.form, 'catalog');
-  assert.match(inbox[0].content[0].text, /The user's notebook is in .*Its folders now:\n论文/);
+  assert.match(inbox[0].content[0].text, /The user's pages are in .*Their folders now:\n论文/);
 
   it.put('论文/新的', '<div>');
   const original = { kind: 'accept', content: [{ type: 'text', text: 'tool output' }] };
@@ -78,21 +78,21 @@ test('injects the folder list, feeds back page errors, and restores context afte
 
   it.put('论文/另一篇', '<span>');
   const relative = await ctx.emit('tools/post-execute', { name: 'write', arguments: { path: '另一篇.html' }, host: { cwd: it.file('论文') }, agent }, original, next);
-  assert.match(relative.additionalContexts[0].content[0].text, /另一篇\.html:1/, 'written from within the notebook');
+  assert.match(relative.additionalContexts[0].content[0].text, /另一篇\.html:1/, 'written from within the folder');
   it.put('论文/另一篇', '<p>fine</p>');
 
   const elsewhere = await ctx.emit('tools/post-execute', { name: 'read', arguments: { path: 'C:\\work\\other.txt' }, agent }, original, next);
-  assert.equal(elsewhere, original, 'a tool that does not name the notebook is left untouched');
+  assert.equal(elsewhere, original, 'a tool that does not name the folder is left untouched');
 
   it.put('论文/新的', '<p>fixed</p>\n');
   const clean = await ctx.emit('tools/post-execute', { name: 'write', arguments: { path: it.file('论文/新的.html') }, agent }, original, next);
-  assert.equal(clean, original, 'a clean notebook adds no context');
+  assert.equal(clean, original, 'pages without a fault add no context');
 
   await ctx.emit('session/event', agent.session, { type: 'compaction/end', data: { compactionId: 'c1', turn: null } });
   assert.equal(inbox.length, 2);
   assert.equal(inbox[1].source.form, 'notice');
   assert.match(inbox[1].content[0].text, /This conversation was just compacted/);
-  assert.match(inbox[1].content[0].text, /Its folders now:\n论文/);
+  assert.match(inbox[1].content[0].text, /Their folders now:\n论文/);
 });
 
 test('brings already-live sessions in when the plugin is enabled mid-session', async (t) => {
@@ -104,14 +104,14 @@ test('brings already-live sessions in when the plugin is enabled mid-session', a
   // As long as the plugin waits for the program.
   for (const end = Date.now() + 10_000; !inbox.length && Date.now() < end;) await new Promise((done) => setTimeout(done, 20));
   assert.equal(inbox.length, 1);
-  assert.match(inbox[0].content[0].text, /Its folders now:\n读书/);
+  assert.match(inbox[0].content[0].text, /Their folders now:\n读书/);
 });
 
-test('says nothing, and breaks nothing, where no notebook is installed', async () => {
+test('says nothing, and breaks nothing, where it is not installed', async () => {
   const ctx = fakeContext(), { agent, inbox } = fakeAgent(ctx, 'dsh-session-none'), original = { kind: 'accept' };
-  apply(ctx, { root: path.join(os.tmpdir(), 'nowhere', 'html-notebook') });
+  apply(ctx, { root: path.join(os.tmpdir(), 'nowhere', 'packup') });
   await ctx.emit('agent/created', { agent, source: 'startup' });
-  assert.equal(await ctx.emit('tools/post-execute', { name: 'write', arguments: { path: 'html-notebook/x.html' }, agent }, original, async () => original), original);
+  assert.equal(await ctx.emit('tools/post-execute', { name: 'write', arguments: { path: 'packup/x.html' }, agent }, original, async () => original), original);
   assert.equal(inbox.length, 0);
 });
 
@@ -122,7 +122,7 @@ function newHome(t, ...others) {
   Object.assign(process.env, { HOME: home, USERPROFILE: home });
   t.after(async () => {
     Object.assign(process.env, was);
-    if (fs.existsSync(file('html-notebook/.program/notebook.mjs'))) execFileSync(process.execPath, [file('html-notebook/.program/notebook.mjs'), 'stop']);
+    if (fs.existsSync(file('packup/.program/packup.mjs'))) execFileSync(process.execPath, [file('packup/.program/packup.mjs'), 'stop']);
     await fs.promises.rm(home, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   });
   const read = (name) => fs.readFileSync(file(name), 'utf8'), put = (name, says) => { fs.mkdirSync(path.dirname(file(name)), { recursive: true }); fs.writeFileSync(file(name), says); };
@@ -131,23 +131,23 @@ function newHome(t, ...others) {
   return { file, read, put, start };
 }
 
-test('added on its own, it puts the notebook here for DSH alone, keeps it up to date, and does not bring it back', async (t) => {
-  const it = newHome(t, '.claude'), skill = 'skills/html-notebook/SKILL.md', version = 'html-notebook/.program/version', bar = 'html-notebook/.program/nav.js';
+test('added on its own, it puts Packup here for DSH alone, keeps it up to date, and does not bring it back', async (t) => {
+  const it = newHome(t, '.claude'), skill = 'skills/packup/SKILL.md', version = 'packup/.program/version', bar = 'packup/.program/nav.js';
   it.put('.claude/settings.json', '{}');
-  assert.deepEqual(await it.start(), [], 'an empty notebook has no folders to name');
-  assert.match(it.read('.dsh/' + skill), /^---\r?\nname: html-notebook/);
+  assert.deepEqual(await it.start(), [], 'without pages there are no folders to name');
+  assert.match(it.read('.dsh/' + skill), /^---\r?\nname: packup/);
   assert.equal(it.read(version), JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version);
-  assert.ok(fs.existsSync(it.file('html-notebook/Welcome.html')));
+  assert.ok(fs.existsSync(it.file('packup/Welcome.html')));
   assert.ok(!fs.existsSync(it.file('.claude/skills')) && it.read('.claude/settings.json') === '{}', 'another agent is not touched');
 
-  it.put('html-notebook/读书/书单.html', '<p>book list</p>\n');
+  it.put('packup/读书/书单.html', '<p>book list</p>\n');
   it.put(bar, 'mine');
-  assert.match((await it.start()).join(), /Its folders now:\n读书$/);
+  assert.match((await it.start()).join(), /Their folders now:\n读书$/);
   assert.equal(it.read(bar), 'mine', 'this version is here already');
   // An older one, which another agent has as well.
   it.put(version, '0.4.9');
   it.put('.claude/' + skill, 'older');
-  assert.match((await it.start()).join(), /Its folders now:\n读书$/);
+  assert.match((await it.start()).join(), /Their folders now:\n读书$/);
   assert.notEqual(it.read(bar), 'mine');
   assert.equal(it.read('.claude/' + skill), it.read('.dsh/' + skill));
   assert.equal(it.read('.claude/settings.json'), '{}');
@@ -157,9 +157,9 @@ test('added on its own, it puts the notebook here for DSH alone, keeps it up to 
   await it.start();
   assert.equal(it.read(bar), 'mine');
 
-  execFileSync(process.execPath, [fileURLToPath(new URL('../bin/html-notebook.mjs', import.meta.url)), 'uninstall']);
+  execFileSync(process.execPath, [fileURLToPath(new URL('../bin/packup.mjs', import.meta.url)), 'uninstall']);
   assert.deepEqual(await it.start(), []);
-  assert.ok(!fs.existsSync(it.file('html-notebook/.program')) && it.read('html-notebook/读书/书单.html'));
+  assert.ok(!fs.existsSync(it.file('packup/.program')) && it.read('packup/读书/书单.html'));
 });
 
 test('where something it needs is missing, each conversation is told, and it is tried again', async (t) => {
@@ -168,16 +168,16 @@ test('where something it needs is missing, each conversation is told, and it is 
   process.env.PATH = bin;
   try {
     const [said, ...more] = await it.start();
-    assert.match(said, /^HTML Notebook [\d.]+ could not be installed: Node\.js 20 or newer is needed, https:\/\/nodejs\.org\nPlease tell the user\./);
+    assert.match(said, /^Packup [\d.]+ could not be installed: Node\.js 20 or newer is needed, https:\/\/nodejs\.org\nPlease tell the user\./);
     assert.equal(more.length, 0);
     if (process.platform !== 'win32') {
       fs.symlinkSync(process.execPath, path.join(bin, 'node'));
-      assert.match((await it.start()).join(), /^HTML Notebook [\d.]+ could not be installed: git is needed/);
+      assert.match((await it.start()).join(), /^Packup [\d.]+ could not be installed: git is needed/);
     }
-    assert.ok(!fs.existsSync(it.file('html-notebook')), 'nothing is left behind');
+    assert.ok(!fs.existsSync(it.file('packup')), 'nothing is left behind');
   } finally { process.env.PATH = was; }
   assert.deepEqual(await it.start(), []);
-  assert.ok(fs.existsSync(it.file('html-notebook/Welcome.html')));
+  assert.ok(fs.existsSync(it.file('packup/Welcome.html')));
 });
 
 test('is taken by every DSH from the oldest it works in, later ones too', () => {
@@ -187,7 +187,7 @@ test('is taken by every DSH from the oldest it works in, later ones too', () => 
 for (const [dsh, named] of [['0.3', (file) => file], ['0.4', (file) => file.path]]) test(`its own pages are shown from the program, and by DSH ${dsh} itself where there is none`, async (t) => {
   const it = library(t), places = [], given = [], tabs = [];
   it.put('读书/书单', '<p>book list</p>\n');
-  execFileSync(process.execPath, [it.file('.program/notebook.mjs'), 'start']);
+  execFileSync(process.execPath, [it.file('.program/packup.mjs'), 'start']);
   for (let i = 0; i < 100 && !await fetch(`http://127.0.0.1:${it.port}/edit.js`).catch(() => null); i++) await new Promise((done) => setTimeout(done, 30));
 
   let made;
@@ -211,7 +211,7 @@ for (const [dsh, named] of [['0.3', (file) => file], ['0.4', (file) => file.path
   assert.equal(reply.headers.get('access-control-allow-origin'), '*');
   assert.equal(given.length, 0);
   // A folder that only has the name, and one of which the program does not run while that of other pages listens there.
-  const others = ['/elsewhere/html-notebook/a.html', path.join(path.dirname(it.root), 'other/html-notebook/a.html')];
+  const others = ['/elsewhere/packup/a.html', path.join(path.dirname(it.root), 'other/packup/a.html')];
   fs.mkdirSync(path.dirname(others[1]), { recursive: true });
   fs.writeFileSync(path.join(path.dirname(others[1]), '.nav.js'), `})(${it.port}, 'other', '');\n`);
   for (const file of others) { show(file); await until(() => given.some(([, at]) => at === address(file))); }

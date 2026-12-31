@@ -64,9 +64,9 @@ function state() {
     if (range && !range.collapsed && range.intersectsNode(it) && !el.closest('[contenteditable=false],[data-unseen]')) picked.push(...data.slice(it === range.startContainer ? range.startOffset : 0, it === range.endContainer ? range.endOffset : undefined).replace(/\s/g, ''));
   }
   // Lines come and go, with the small things before their words; boxes never.
-  const small = '.dot,img:not(figure *),input,svg:not(figure *):not(:has(text))', lines = `p,li,br,b,i,span[style],a,code,.tag,.chip,notebook-line,h2,h3,div:not([class]),${small},svg:not(figure *):not(:has(text)) *,.tip`;
+  const small = '.dot,img:not(figure *),input,svg:not(figure *):not(:has(text))', lines = `p,li,br,b,i,span[style],a,code,.tag,.chip,packup-line,h2,h3,div:not([class]),${small},svg:not(figure *):not(:has(text)) *,.tip`;
   for (const el of document.body.querySelectorAll('*')) if (!el.matches(lines)) { const name = el.localName + (el.className ? '.' + el.className : ''); count[name] = (count[name] ?? 0) + 1; }
-  const odd = [...document.body.querySelectorAll('*')].find((el) => !el.dataset.at && !el.dataset.made && !el.closest('svg') && !el.matches('br,tbody,notebook-line'))
+  const odd = [...document.body.querySelectorAll('*')].find((el) => !el.dataset.at && !el.dataset.made && !el.closest('svg') && !el.matches('br,tbody,packup-line'))
     ?? [...document.querySelectorAll('[contenteditable=true] [contenteditable=true], [data-at][style]')].find((el) => el.closest('[contenteditable=false]') === null);
   return {
     all, looks, count, picked, odd: odd?.outerHTML.slice(0, 200), things: document.body.querySelectorAll(small).length, lines: document.querySelectorAll('[contenteditable=true]').length, html: document.body.innerHTML.replaceAll('\uFEFF', ''),

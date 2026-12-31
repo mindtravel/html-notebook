@@ -7,7 +7,7 @@ import { attribute, BLOCKS, decode as signs, INSIDE, TAGS } from './html.mjs';
 /** Its first words in the bar's language. */
 let t = (en) => en;
 
-const FIELD = '[contenteditable=true]', PART = 'notebook-line';
+const FIELD = '[contenteditable=true]', PART = 'packup-line';
 const UNSEEN = 'script,style,template,noscript,link,meta,title,[data-unseen]', THINGS = 'img,svg,picture,audio,video,canvas,iframe,object,math', CONTROLS = 'button,select,input,textarea';
 /** Bold and italic: the tags for them, the style they stand for, and whether that is seen. */
 const LOOKS = {
@@ -26,7 +26,7 @@ const escape = (words) => words.replaceAll('&', MARK + 'amp;').replaceAll('<', M
  */
 const FIRST = `<script>document.documentElement.dataset.editing = '';
 for (const type of 'pointerdown pointerup mousedown mouseup click dblclick auxclick contextmenu selectstart dragstart keydown keypress keyup'.split(' '))
-  addEventListener(type, (event) => window['html-notebook']?.(event), true);
+  addEventListener(type, (event) => window['packup-edit']?.(event), true);
 document.currentScript.remove()</script>`;
 /** What there is to see in [el], piece by piece: words, line breaks, and what is neither. */
 const pieces = (el) => [...el.childNodes].flatMap((it) => it.nodeType === 3 ? /[^ \t\r\n\f\uFEFF]/.test(it.data) ? it : [] : it.nodeType !== 1 || it.matches(UNSEEN) ? [] : it.matches('br,[contenteditable=false]') ? it : pieces(it));
@@ -213,7 +213,7 @@ function fields(doc, file, controls) {
     // The break that held an empty line open shows nothing once there are words or a picture before it.
     if (node.localName === 'br') { const all = pieces(node.closest(FIELD) ?? node.parentElement), at = all.indexOf(node); if (at === all.length - 1 && all[at - 1]?.localName !== 'br' && all.some((it) => it.nodeType === 3 || it.localName !== 'br' && !small(it))) return []; }
     // One line more is made of the tags the file has, of which only one may keep the name. Of anything else that is new, but for what we have made, the words count.
-    const inside = [...node.childNodes].flatMap(take), tag = file.tag(node) ?? node.dataset.made, own = tag ? ['id', 'data-notebook'].reduce((it, name) => attribute(it, name, null), ticked(node) ? attribute(tag, 'checked', node.checked || null) : tag) : node.localName === 'br' ? '<br>' : null;
+    const inside = [...node.childNodes].flatMap(take), tag = file.tag(node) ?? node.dataset.made, own = tag ? ['id', 'data-packup'].reduce((it, name) => attribute(it, name, null), ticked(node) ? attribute(tag, 'checked', node.checked || null) : tag) : node.localName === 'br' ? '<br>' : null;
     // What was made for words to come and got none is nothing.
     if (!own || node.dataset.made && !inside.length) return inside;
     const el = made.createElement(node.localName);
@@ -402,7 +402,7 @@ function lines(win, { known, split }, tried) {
   /** Whether [el] makes its words that and nothing else. */
   const only = (el, name) => {
     if ([...el.attributes].some((it) => !/^data-(at|made)$/.test(it.name) && !(it.name === 'style' && el.localName === 'span'))) return false;
-    const plain = el.parentElement.insertBefore(doc.createElement('notebook-plain'), el), [one, two] = [style(el), style(plain)], same = [...one].every((it) => it === LOOKS[name].style || one.getPropertyValue(it) === two.getPropertyValue(it));
+    const plain = el.parentElement.insertBefore(doc.createElement('packup-plain'), el), [one, two] = [style(el), style(plain)], same = [...one].every((it) => it === LOOKS[name].style || one.getPropertyValue(it) === two.getPropertyValue(it));
     plain.remove();
     return same;
   };
@@ -714,7 +714,7 @@ function writable(win, file, controls, changed, refuse) {
     if (!held && !shiftKey && line.move(name) !== false) event.preventDefault();
   };
   let picking = false, meant = false;
-  win['html-notebook'] = (event) => {
+  win['packup-edit'] = (event) => {
     const { type, target } = event, el = target.nodeType === 1 ? target : target.parentElement ?? doc.body, cell = el.closest(CONTROLS) ? null : cellOf(el);
     if (type === 'mousedown' && event.detail < 2) meant = bar.contains(el);
     if (bar.contains(el)) {
@@ -774,7 +774,7 @@ export function keep({ source: mine, says, ask, controls: { all, kinds, holds },
   t = say;
   const own = (file) => [...file.tree.querySelectorAll(kinds)], state = (file) => own(file).map(holds).join('\n');
   return async () => {
-    const file = read(mine), whole = file.write() === mine, numbered = new Map(own(file).map((it) => [it.dataset.notebook, it]));
+    const file = read(mine), whole = file.write() === mine, numbered = new Map(own(file).map((it) => [it.dataset.packup, it]));
     const changed = all.map((it) => ({ it, now: holds(it.el) })).filter(({ it, now }) => now !== it.was), kept = changed.filter(({ it: { el, number } }) => number && numbered.has(number) && hold(file, numbered.get(number), el));
     // However the page is written: what is read from it then is what the screen holds.
     const text = file.write(), right = whole && state(file) === state(read(text));

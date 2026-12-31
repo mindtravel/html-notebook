@@ -3,7 +3,7 @@
 Bug reports and pull requests are welcome, in English or Chinese. For something new, please open an issue first: this project is meant to stay small.
 
 ```
-src/notebook.mjs   the command
+src/packup.mjs     the command
 src/check.mjs      a check of all pages: faults.mjs says what is wrong with one, links.mjs has links
                    follow what was moved, changes.mjs keeps what the person has changed
 src/hooks.mjs      what an agent is told and when; agents.mjs has all that differs between agents,

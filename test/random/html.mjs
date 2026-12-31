@@ -16,7 +16,7 @@ while (tags.length < rounds * 5) {
   const [found] = ('<p' + many(8, () => pick(BITS)) + pick(['>', ' >', '/>', ' />', '">', "'>"])).matchAll(TAGS);
   // Nobody writes a name or a value like these, and a browser has rules of its own for them.
   if (found?.index !== 0 || /[\s/"'=]=|=\s*>/.test(found[0])) continue;
-  const [tag] = found, name = pick(['href', 'checked', 'a', 'b', 'data-notebook']), value = pick([null, null, true, '', '新 "页" <1>&copy=2.html', "it's"]);
+  const [tag] = found, name = pick(['href', 'checked', 'a', 'b', 'data-packup']), value = pick([null, null, true, '', '新 "页" <1>&copy=2.html', "it's"]);
   tags.push({ tag, name, value, own: attributes(tag), made: attribute(tag, name, value) });
 }
 

@@ -71,7 +71,7 @@ export function findPages(root) {
 export function barOf(root, places) {
   const nested = (folder, all) => [folder, ...[...group(all.filter((it) => it.includes('/')), (it) => it.split('/')[0])].map(([name, some]) => nested(name, some.map((it) => it.slice(name.length + 1)))), ...all.filter((it) => !it.includes('/'))];
   const { port, key } = setPort(root), names = places.filter((it) => !inTrash(it)).map((it) => it.slice(0, -5));
-  const given = { notebook: basename(root), zh, formula: [FORMULA.source, FORMULA.flags], verbatim: VERBATIM.join(), others: OTHERS.map((it) => `script[src*=${it} i]`).join(), passing: PASSING.map((it) => `[type=${it}]`).join(), scripts: Object.keys(RUNS).join('|') };
+  const given = { called: basename(root), zh, formula: [FORMULA.source, FORMULA.flags], verbatim: VERBATIM.join(), others: OTHERS.map((it) => `script[src*=${it} i]`).join(), passing: PASSING.map((it) => `[type=${it}]`).join(), scripts: Object.keys(RUNS).join('|') };
   return '\uFEFF' + readFileSync(join(HERE, 'nav.js'), 'utf8').replace('{given}', () => JSON.stringify(given)).replace('{port}', port).replace('{key}', key).replace('{pages}', Buffer.from(JSON.stringify(nested('', names))).toString('base64'))
     // The last one, for in it is a `{port}` of its own.
     .replace('{programAt}', () => `${programAt}`);

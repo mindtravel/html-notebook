@@ -8,16 +8,16 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { check } from '../src/check.mjs';
 
-const cli = fileURLToPath(new URL('../bin/html-notebook.mjs', import.meta.url));
+const cli = fileURLToPath(new URL('../bin/packup.mjs', import.meta.url));
 function home(t, ...folders) {
   // Named as a person may be, and with a space: on Windows, some versions of Node lose their way in such a path.
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), '张三 ')));
-  const env = { ...process.env, HOME: root, USERPROFILE: root, HTML_NOTEBOOK_LANG: 'en' }, file = (name) => path.join(root, name);
+  const env = { ...process.env, HOME: root, USERPROFILE: root, PACKUP_LANG: 'en' }, file = (name) => path.join(root, name);
   const run = (...what) => execFileSync(process.execPath, [cli, ...what], { env, encoding: 'utf8' });
   for (const it of folders) fs.mkdirSync(file(it), { recursive: true });
-  // One of its own, so that a notebook on this computer is not disturbed.
-  fs.mkdirSync(file('html-notebook/.program'), { recursive: true });
-  fs.writeFileSync(file('html-notebook/.program/server.json'), JSON.stringify({ port: 28400 + process.pid % 4000 + homes++, key: 'k' }));
+  // One of its own, so that one on this computer is not disturbed.
+  fs.mkdirSync(file('packup/.program'), { recursive: true });
+  fs.writeFileSync(file('packup/.program/server.json'), JSON.stringify({ port: 28400 + process.pid % 4000 + homes++, key: 'k' }));
   t.after(async () => {
     spawnSync(process.execPath, [cli, 'uninstall'], { env });
     await fs.promises.rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
@@ -35,14 +35,14 @@ test('settings that were there stay, twice installed is once, and all of it goes
   const claude = it.json('.claude/settings.json');
   assert.equal(claude.model, 'x');
   assert.equal(claude.hooks.PostToolUse[0].hooks[0].command, 'mine');
-  assert.deepEqual(JSON.parse(fs.readFileSync(it.file('.claude/settings.json.before-html-notebook'), 'utf8')), mine);
-  for (const skill of ['.claude/skills', '.agents/skills', '.gemini/config/skills']) assert.match(fs.readFileSync(it.file(skill + '/html-notebook/SKILL.md'), 'utf8'), /^---\r?\nname: html-notebook/);
+  assert.deepEqual(JSON.parse(fs.readFileSync(it.file('.claude/settings.json.before-packup'), 'utf8')), mine);
+  for (const skill of ['.claude/skills', '.agents/skills', '.gemini/config/skills']) assert.match(fs.readFileSync(it.file(skill + '/packup/SKILL.md'), 'utf8'), /^---\r?\nname: packup/);
   it.run('install');
   assert.deepEqual(it.json('.claude/settings.json'), claude);
 
   // Run as the agent runs it: by a shell, from its settings.
-  const says = (command, event) => spawnSync(command, { shell: true, env: it.env, encoding: 'utf8', input: JSON.stringify({ hook_event_name: event, session_id: 'a', tool_input: 'html-notebook' }) });
-  fs.writeFileSync(it.file('html-notebook/Bad.html'), '<div>');
+  const says = (command, event) => spawnSync(command, { shell: true, env: it.env, encoding: 'utf8', input: JSON.stringify({ hook_event_name: event, session_id: 'a', tool_input: 'packup' }) });
+  fs.writeFileSync(it.file('packup/Bad.html'), '<div>');
   const said = says(claude.hooks.PostToolUse[1].hooks[0].command, 'PostToolUse');
   assert.match(JSON.parse(said.stdout).hookSpecificOutput.additionalContext, /Bad\.html:1 {2}<div> is never closed/, said.stderr);
   assert.match(it.run('check'), /Bad\.html/);
@@ -51,8 +51,8 @@ test('settings that were there stay, twice installed is once, and all of it goes
   assert.equal(fs.readFileSync(it.file('.claude/settings.json'), 'utf8'), JSON.stringify(mine));
   assert.deepEqual(fs.existsSync(it.file('.codex/hooks.json')), false);
   assert.equal(fs.readFileSync(it.file('.gemini/config/hooks.json'), 'utf8'), JSON.stringify(other));
-  assert.ok(!fs.existsSync(it.file('.claude/skills/html-notebook')) && !fs.existsSync(it.file('html-notebook/.program')));
-  assert.ok(fs.existsSync(it.file('html-notebook/Welcome.html')));
+  assert.ok(!fs.existsSync(it.file('.claude/skills/packup')) && !fs.existsSync(it.file('packup/.program')));
+  assert.ok(fs.existsSync(it.file('packup/Welcome.html')));
 });
 
 test('settings that cannot be read are left alone, and an agent that is not here gets nothing', (t) => {
@@ -71,32 +71,32 @@ test('settings that cannot be read are left alone, and an agent that is not here
 });
 
 test('all of it is in the language it was installed in, until another is asked for', (t) => {
-  const it = home(t, '.claude'), chinese = /[\u4e00-\u9fff]/, skill = () => fs.readFileSync(it.file('.claude/skills/html-notebook/SKILL.md'), 'utf8'), bar = () => fs.readFileSync(it.file('html-notebook/.nav.js'), 'utf8');
-  delete it.env.HTML_NOTEBOOK_LANG;
-  assert.match(it.run('install', 'zh'), /你的笔记本：[^]*欢迎|你的笔记本：[^]*%E6%AC%A2/);
+  const it = home(t, '.claude'), chinese = /[\u4e00-\u9fff]/, skill = () => fs.readFileSync(it.file('.claude/skills/packup/SKILL.md'), 'utf8'), bar = () => fs.readFileSync(it.file('packup/.nav.js'), 'utf8');
+  delete it.env.PACKUP_LANG;
+  assert.match(it.run('install', 'zh'), /你的网页：[^]*欢迎|你的网页：[^]*%E6%AC%A2/);
   assert.match(skill(), chinese);
   assert.match(bar(), /"zh":true/);
   assert.match(it.run('check'), /没有问题/);
-  assert.match(it.run('install'), /你的笔记本/, 'an update keeps it');
-  assert.doesNotMatch(it.run('install', 'en'), /笔记本/);
+  assert.match(it.run('install'), /你的网页/, 'an update keeps it');
+  assert.doesNotMatch(it.run('install', 'en'), /网页/);
   assert.doesNotMatch(skill(), chinese);
   assert.match(bar(), /"zh":false/);
   assert.match(it.run('check'), /No problems/);
-  assert.equal(it.json('html-notebook/.program/server.json').key, 'k');
+  assert.equal(it.json('packup/.program/server.json').key, 'k');
   assert.throws(() => it.run('install', 'fr'));
 });
 
-test('the first page says how to begin, in the language of the notebook, and is as right as any other', { skip: process.platform === 'win32' && 'what is opened there would be opened' }, (t) => {
+test('the first page says how to begin, in the language of the others, and is as right as any other', { skip: process.platform === 'win32' && 'what is opened there would be opened' }, (t) => {
   const it = home(t), bin = it.file('bin');
   // A desktop that only keeps what it was asked to open: nothing, for this home is not that of the person.
   fs.mkdirSync(bin);
   fs.writeFileSync(path.join(bin, 'xdg-open'), `#!/bin/sh\necho "$1" > '${bin}/opened'\n`, { mode: 0o755 });
   it.env.PATH = bin + path.delimiter + it.env.PATH;
-  delete it.env.HTML_NOTEBOOK_LANG;
-  for (const [language, name, says] of [['zh', '欢迎', /<h1>HTML 笔记本[^]*整理[^]*目录栏/], ['en', 'Welcome', /<h1>HTML Notebook[^]*Bring in[^]*The bar at the top/]]) {
-    fs.rmSync(it.file('html-notebook/欢迎.html'), { force: true });
+  delete it.env.PACKUP_LANG;
+  for (const [language, name, says] of [['zh', '欢迎', /<h1>Packup[^]*整理[^]*目录栏/], ['en', 'Welcome', /<h1>Packup[^]*Bring in[^]*The bar at the top/]]) {
+    fs.rmSync(it.file('packup/欢迎.html'), { force: true });
     assert.ok(it.run('install', language).trim().endsWith(`/${encodeURIComponent(name)}.html`));
-    const text = fs.readFileSync(it.file(`html-notebook/${name}.html`), 'utf8');
+    const text = fs.readFileSync(it.file(`packup/${name}.html`), 'utf8');
     assert.match(text, says);
     assert.doesNotMatch(text, /\[\[|\]\]/, 'one language, not both');
     assert.match(it.run('check'), language === 'zh' ? /没有问题/ : /No problems/);
@@ -106,37 +106,37 @@ test('the first page says how to begin, in the language of the notebook, and is 
 
 test('the welcome page can be written in at once', (t) => {
   const it = home(t);
-  fs.unlinkSync(it.file('html-notebook/.program/server.json'));
-  // Only the check, which writes the bar, and nothing in the background: the port of a first time may be in use here by a notebook of this computer.
-  fs.writeFileSync(it.file('html-notebook/Welcome.html'), '<p>x</p>');
-  check(it.file('html-notebook'));
-  const { port, key } = it.json('html-notebook/.program/server.json');
-  assert.ok(port && key && fs.readFileSync(it.file('html-notebook/.nav.js'), 'utf8').includes(`})(${port}, '${key}', `));
+  fs.unlinkSync(it.file('packup/.program/server.json'));
+  // Only the check, which writes the bar, and nothing in the background: the port of a first time may be in use here by the one of this computer.
+  fs.writeFileSync(it.file('packup/Welcome.html'), '<p>x</p>');
+  check(it.file('packup'));
+  const { port, key } = it.json('packup/.program/server.json');
+  assert.ok(port && key && fs.readFileSync(it.file('packup/.nav.js'), 'utf8').includes(`})(${port}, '${key}', `));
 });
 
 test('pages that are there already get no welcome', (t) => {
   const it = home(t);
-  fs.writeFileSync(it.file('html-notebook/Mine.html'), '<p>mine</p>');
+  fs.writeFileSync(it.file('packup/Mine.html'), '<p>mine</p>');
   assert.match(it.run('install'), /No agent was found here/);
-  assert.ok(!fs.existsSync(it.file('html-notebook/Welcome.html')));
+  assert.ok(!fs.existsSync(it.file('packup/Welcome.html')));
 });
 
 test('DSH gets the skill; DSH itself owns its automatic plugin', (t) => {
   const it = home(t, '.dsh');
   const said = it.run('install');
-  assert.match(said, /DSH: ready, once you add html-notebook as a plugin/);
+  assert.match(said, /DSH: ready, once you add mindtravel-packup as a plugin/);
   assert.doesNotMatch(said, /No agent was found/);
-  assert.match(fs.readFileSync(it.file('.dsh/skills/html-notebook/SKILL.md'), 'utf8'), /^---\r?\nname: html-notebook/);
+  assert.match(fs.readFileSync(it.file('.dsh/skills/packup/SKILL.md'), 'utf8'), /^---\r?\nname: packup/);
   assert.ok(!fs.existsSync(it.file('.dsh/profiles')), 'the installer must not invent a DSH profile');
   it.run('uninstall');
-  assert.ok(!fs.existsSync(it.file('.dsh/skills/html-notebook')));
+  assert.ok(!fs.existsSync(it.file('.dsh/skills/packup')));
 });
 
-const SKILL = '/html-notebook/SKILL.md', SHARED = '.agents/skills', DEVIN = process.platform === 'win32' ? 'AppData/Roaming/devin' : '.config/devin';
+const SKILL = '/packup/SKILL.md', SHARED = '.agents/skills', DEVIN = process.platform === 'win32' ? 'AppData/Roaming/devin' : '.config/devin';
 /** Every other agent with hooks: the folder that shows it is here, where its skill goes, and its hooks: their file, what they are called and how it is spoken to. */
 const OTHERS = {
   Cursor: ['.cursor', SHARED, { file: '.cursor/hooks.json', start: 'sessionStart', after: 'postToolUse', more: { cursor_version: '9' }, says: (it) => it.additional_context }],
-  'VS Code, GitHub Copilot': ['.copilot', SHARED, { file: '.copilot/hooks/html-notebook.json', says: (it) => it.additionalContext }],
+  'VS Code, GitHub Copilot': ['.copilot', SHARED, { file: '.copilot/hooks/packup.json', says: (it) => it.additionalContext }],
   'Windsurf (Devin Desktop)': [DEVIN, SHARED, { file: DEVIN + '/config.json' }],
   'Gemini CLI': ['.gemini', SHARED, { file: '.gemini/settings.json', after: 'AfterTool' }],
   Trae: ['.trae', '.trae/skills', { file: '.trae/hooks.json' }],
@@ -151,20 +151,20 @@ const PLAIN = {
 };
 /** Every file of the agents, with what it says. */
 const files = (it) => Object.fromEntries(fs.readdirSync(it.file('.'), { recursive: true, withFileTypes: true }).filter((one) => one.isFile()).map((one) => path.join(one.parentPath, one.name))
-  .filter((one) => !one.startsWith(it.file('html-notebook'))).map((one) => [path.relative(it.file('.'), one).replaceAll('\\', '/'), fs.readFileSync(one, 'utf8')]).sort());
+  .filter((one) => !one.startsWith(it.file('packup'))).map((one) => [path.relative(it.file('.'), one).replaceAll('\\', '/'), fs.readFileSync(one, 'utf8')]).sort());
 
 for (const [name, [folder, skills, hooks]] of Object.entries(OTHERS)) test(name + ' gets what it reads, once, and nothing of it stays', (t) => {
   const it = home(t, folder), event = (all, one) => all.hooks[one];
   // What the person had: in a file of its own nothing can be, everywhere else a setting and a hook, written in a way of their own.
-  const shared = !hooks.file.includes('html-notebook'), { start = 'SessionStart', after = 'PostToolUse' } = hooks, flat = start !== 'SessionStart';
+  const shared = !hooks.file.includes('packup'), { start = 'SessionStart', after = 'PostToolUse' } = hooks, flat = start !== 'SessionStart';
   const theirs = flat ? { command: 'theirs' } : { matcher: 'x', hooks: [{ type: 'command', command: 'theirs' }] };
   if (shared) fs.writeFileSync(it.file(hooks.file), '\uFEFF' + JSON.stringify({ version: 1, theirs: true, hooks: { [after]: [theirs] } }, null, '\t').replaceAll('\n', '\r\n'));
   fs.writeFileSync(it.file(folder + '/theirs.txt'), 'theirs');
   const before = files(it);
   assert.ok(it.run('install').includes(`  ${name}: ready`));
   const once = files(it);
-  assert.deepEqual(Object.keys(once).sort(), [...new Set([...Object.keys(before), skills + SKILL, hooks.file, ...shared ? [hooks.file + '.before-html-notebook'] : []])].sort(), 'only these files');
-  assert.match(once[skills + SKILL], /^---\r?\nname: html-notebook/);
+  assert.deepEqual(Object.keys(once).sort(), [...new Set([...Object.keys(before), skills + SKILL, hooks.file, ...shared ? [hooks.file + '.before-packup'] : []])].sort(), 'only these files');
+  assert.match(once[skills + SKILL], /^---\r?\nname: packup/);
   it.run('install');
   assert.deepEqual(files(it), once);
   const all = it.json(hooks.file), last = (one) => { const group = event(all, one).at(-1); return group.hooks?.[0] ?? group; };
@@ -173,13 +173,13 @@ for (const [name, [folder, skills, hooks]] of Object.entries(OTHERS)) test(name 
   // As it runs them: by a shell, with the mark of PowerShell in front.
   const says = (one, more) => { const said = spawnSync(last(one).command, { shell: true, env: it.env, encoding: 'utf8', input: '\uFEFF' + JSON.stringify({ hook_event_name: one, session_id: 's', ...hooks.more, ...more }) }).stdout; assert.match(said, /^[\x20-\x7e]*$/); return JSON.parse(said); };
   const heard = hooks.says ?? ((it) => it.hookSpecificOutput.additionalContext);
-  fs.mkdirSync(it.file('html-notebook/旅行'));
-  fs.writeFileSync(it.file('html-notebook/旅行/Good.html'), '<p>x</p>');
+  fs.mkdirSync(it.file('packup/旅行'));
+  fs.writeFileSync(it.file('packup/旅行/Good.html'), '<p>x</p>');
   const began = says(start);
   assert.match(heard(began), /旅行/);
   assert.equal(began.hookSpecificOutput.hookEventName, start);
-  fs.writeFileSync(it.file('html-notebook/旅行/Bad.html'), '<div>');
-  assert.match(heard(says(after, { tool_input: { file_path: '~/html-notebook/旅行/Bad.html' } })), /Bad\.html:1 {2}<div> is never closed/);
+  fs.writeFileSync(it.file('packup/旅行/Bad.html'), '<div>');
+  assert.match(heard(says(after, { tool_input: { file_path: '~/packup/旅行/Bad.html' } })), /Bad\.html:1 {2}<div> is never closed/);
   assert.match(it.run('install', 'zh'), /好了/);
   assert.match(fs.readFileSync(it.file(skills + SKILL), 'utf8'), /[\u4e00-\u9fff]/);
   it.run('uninstall');
@@ -204,11 +204,11 @@ test('hooks in a form that came later are left alone, and the skill is there all
   for (const skills of [SHARED, '.trae/skills', '.codebuddy/skills']) assert.ok(fs.existsSync(it.file(skills + SKILL)));
   it.run('uninstall');
   for (const [name, says] of Object.entries(later)) assert.equal(fs.readFileSync(it.file(name), 'utf8'), JSON.stringify(says));
-  assert.ok(!fs.existsSync(it.file(SHARED + '/html-notebook')));
+  assert.ok(!fs.existsSync(it.file(SHARED + '/packup')));
 });
 
 test('one that cannot be written to does not stop the others, and Codex is moved to the shared folder', (t) => {
-  const it = home(t, '.trae', '.codex/skills/html-notebook', '.codex/skills/theirs', '.qoder');
+  const it = home(t, '.trae', '.codex/skills/packup', '.codex/skills/theirs', '.qoder');
   fs.writeFileSync(it.file('.trae/skills'), 'a file');
   fs.writeFileSync(it.file('.codex/skills' + SKILL), 'old');
   assert.match(it.run('install'), /Codex: ready[^]*Trae: not installed\. [^]*Qoder: ready/);
@@ -230,7 +230,7 @@ test('settings behind a link stay there, and are read by nobody who could not be
   fs.symlinkSync(file, link);
   const kept = () => fs.lstatSync(link).isSymbolicLink() && (fs.statSync(file).mode & 0o777) === 0o600;
   it.run('install');
-  assert.ok(kept() && fs.readFileSync(file, 'utf8').includes('notebook.mjs'));
+  assert.ok(kept() && fs.readFileSync(file, 'utf8').includes('packup.mjs'));
   it.run('uninstall');
   assert.ok(kept());
   assert.equal(fs.readFileSync(file, 'utf8'), says);
@@ -241,14 +241,14 @@ test('the hooks go on when the Node that put them there is gone', { skip: proces
   fs.copyFileSync(process.execPath, it.file('old/node'));
   execFileSync(it.file('old/node'), [cli, 'install'], { env: it.env });
   fs.rmSync(it.file('old'), { recursive: true });
-  fs.writeFileSync(it.file('html-notebook/Bad.html'), '<div>');
-  const { command } = it.json('.claude/settings.json').hooks.PostToolUse[0].hooks[0], said = spawnSync(command, { shell: true, env: it.env, encoding: 'utf8', input: '{"hook_event_name":"PostToolUse","tool_input":"html-notebook"}' });
+  fs.writeFileSync(it.file('packup/Bad.html'), '<div>');
+  const { command } = it.json('.claude/settings.json').hooks.PostToolUse[0].hooks[0], said = spawnSync(command, { shell: true, env: it.env, encoding: 'utf8', input: '{"hook_event_name":"PostToolUse","tool_input":"packup"}' });
   assert.match(said.stdout, /Bad\.html/, said.stderr);
 });
 
 test('Cursor, which may run the hooks of Claude Code too, is told once', (t) => {
-  const it = home(t, '.claude', '.cursor', 'html-notebook/Travel');
-  fs.writeFileSync(it.file('html-notebook/Travel/Lisbon.html'), '<p>x</p>');
+  const it = home(t, '.claude', '.cursor', 'packup/Travel');
+  fs.writeFileSync(it.file('packup/Travel/Lisbon.html'), '<p>x</p>');
   it.run('install');
   const says = (command) => spawnSync(command, { shell: true, env: it.env, encoding: 'utf8', input: JSON.stringify({ hook_event_name: 'sessionStart', cursor_version: '9', session_id: 's' }) }).stdout;
   const claude = it.json('.claude/settings.json').hooks.SessionStart[0].hooks[0].command;

@@ -1,4 +1,4 @@
-// Random things done to a notebook, by hand and by agents: pages, files and folders are moved, renamed, copied, thrown away, brought back and written anew, and some checks are ended halfway. After each whole check: does every link lead to
+// Random things done to the pages, by hand and by agents: pages, files and folders are moved, renamed, copied, thrown away, brought back and written anew, and some checks are ended halfway. After each whole check: does every link lead to
 // what it means? The truth is kept here, apart from the program: every page, file and folder has a number of its own and a place, and each link knows what it means.
 //   node test/random/links.mjs [seed] [rounds] [hard]      `hard` also kills checks midway, and has three run at once.
 //   NOID=1: as if the system gave files no numbers, as in WSL. FULL=1: says all that was done. WATCH=<place>,<place>: what the program knows of these.
@@ -12,13 +12,13 @@ import { randomOf } from './random.mjs';
 
 const [first = Date.now() % 1e6, rounds = 30] = process.argv.slice(2, 4).map(Number), hard = process.argv[4] === 'hard', windows = process.platform === 'win32', noid = process.env.NOID === '1';
 const { random, below, pick, chance } = randomOf(first * 7919 + 13), P = path.posix, src = fileURLToPath(new URL('../../src/', import.meta.url));
-process.env.HTML_NOTEBOOK_LANG = 'en';
+process.env.PACKUP_LANG = 'en';
 const asModule = (code) => 'data:text/javascript,' + encodeURIComponent(code);
 const BLIND = asModule("import fs from 'node:fs'; import { syncBuiltinESMExports } from 'node:module'; const real = fs.statSync; fs.statSync = (file, how) => { const it = real(file, how); if (it && how?.bigint) it.birthtimeNs = 0n; return it; }; syncBuiltinESMExports();");
 if (noid) await import(BLIND);
 const { check } = await import('../../src/check.mjs'), { serve } = await import('../../src/server.mjs');
 
-const top = fs.mkdtempSync(path.join(os.tmpdir(), 'links ')), root = path.join(top, 'html-notebook'), at = (place) => path.join(root, place);
+const top = fs.mkdtempSync(path.join(os.tmpdir(), 'links ')), root = path.join(top, 'packup'), at = (place) => path.join(root, place);
 for (const name of fs.readdirSync(src, { recursive: true })) if (path.extname(name)) { fs.mkdirSync(path.dirname(at('.program/' + name)), { recursive: true }); fs.copyFileSync(src + name, at('.program/' + name)); }
 fs.writeFileSync(at('.program/server.json'), JSON.stringify({ port: 20000 + process.pid * 7 % 40000, key: 'k' }));
 
@@ -340,7 +340,7 @@ function right(l, page) {
   if (unsure(t)) all.add(place);
   // It was put right in a check that was cut off, and then something else was put there.
   add(seenAt(t.uid).filter((it) => it !== place && exists(it)));
-  // One whose number and words changed at once is another one. On Linux nobody can say where a file is outside of the notebook.
+  // One whose number and words changed at once is another one. On Linux nobody can say where a file is outside of the root.
   const sameName = P.basename(place) === P.basename(t.place), number = t.kind !== 'page' && t.renewed && !(t.copiedOver && !t.written && !isOut(t.place) && sameName) || t.kind === 'page' && fresh(t) && (t.wholly || t.overKin)
     || noid && (t.kind === 'folder' || t.kind === 'file' && (t.written || !sameName) || t.wholly), far = !windows && (isOut(t.place) || isOut(place) || t.astray);
   if (!(unseen || number || far || t.loose || l.late && t.kind !== 'page')) return { all };
@@ -408,7 +408,7 @@ function learn() {
 
 // ---- checks that do not come to their end, and a person who clicks ----
 
-const DEAF = asModule("globalThis.fetch = async () => { throw Object.assign(Error('no'), { cause: { code: 'EPERM' } }); };"), command = [...noid ? ['--import', BLIND] : [], '--import', DEAF, at('.program/notebook.mjs')];
+const DEAF = asModule("globalThis.fetch = async () => { throw Object.assign(Error('no'), { cause: { code: 'EPERM' } }); };"), command = [...noid ? ['--import', BLIND] : [], '--import', DEAF, at('.program/packup.mjs')];
 const runOne = () => new Promise((done) => { spawn(process.execPath, command, { stdio: 'ignore' }).on('close', done); });
 const inherit = () => { for (const it of things.values()) if (!it.place && !it.heir && it.last) it.heir = whoIs(it.last)?.uid; };
 const maybeSeen = () => { inherit(); for (const it of alive()) { if (isOut(it.place)) it.astray = true; perhaps.set(it.place, [...perhaps.get(it.place) ?? [], it.uid]); } };

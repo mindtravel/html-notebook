@@ -29,7 +29,7 @@ function standalone(file) {
 }
 /** That page as a file, called as the one it is made of. */
 export function copyOf(file) {
-  const copy = join(tmpdir(), 'html-notebook', basename(file));
+  const copy = join(tmpdir(), 'packup', basename(file));
   writeNote(copy, standalone(file));
   return copy;
 }

@@ -82,7 +82,7 @@ export function takeStock(pages, was, states, time) {
 const drives = new Map();
 /** What a program of Windows itself answers. */
 const askWindows = (name, words) => { const folder = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32'); return execFileSync(join(folder, name), words, { cwd: folder, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true, windowsVerbatimArguments: true, timeout: 8000 }).toString(); };
-/** Whether it can be told what is at [place]. Outside of the notebook that is of use only on Windows, which finds a file by its number, and on its own drives: one on another computer would have everybody wait. */
+/** Whether it can be told what is at [place]. Outside of the root that is of use only on Windows, which finds a file by its number, and on its own drives: one on another computer would have everybody wait. */
 export function near(place) {
   if (!outside(place)) return true;
   if (process.platform !== 'win32' || place.startsWith('/')) return false;
@@ -136,7 +136,7 @@ export function trace(root, others, was, now, time) {
   // What was found nowhere once is deleted, unless a page is written again.
   const fresh = (it, taken) => !taken && (it.text ? !it.gone : it.at);
   let files; const elsewhere = () => files ??= others.map((place) => [place, stateAt(root, place)]).filter(([, one]) => one);
-  // By its number: among the pages, among all else in the notebook, and on Windows wherever it is.
+  // By its number: among the pages, among all else in the root, and on Windows wherever it is.
   search(() => true, () => pages, same);
   search(fresh, elsewhere, same);
   if (process.platform === 'win32') search((it, taken) => it.id && fresh(it, taken), (left) => {

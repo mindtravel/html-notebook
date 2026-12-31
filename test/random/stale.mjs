@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomOf } from './random.mjs';
 
-process.env.HTML_NOTEBOOK_LANG = 'en';
+process.env.PACKUP_LANG = 'en';
 const [{ handle }, { check }, { numbered }, { read }] = await Promise.all(['browser', 'check', 'html', 'pages'].map((it) => import(`../../src/${it}.mjs`)));
 const { SHOW } = process.env, [seed = Date.now() % 1e6, rounds = 500] = process.argv.slice(2).map(Number), { chance, below, pick } = randomOf(seed);
 const home = mkdtempSync(join(tmpdir(), 'stale '));

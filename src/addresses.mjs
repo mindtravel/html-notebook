@@ -50,7 +50,7 @@ export function addressOf(root, place, to, address) {
   const path = isLocal(address) || isAbsolute(way) ? 'file://' + file.replace(DRIVE, '/$&') : way || '.';
   return path.split(sep).join('/').replaceAll('%', '%25').replaceAll(' ', '%20').replaceAll('#', '%23').replaceAll('?', '%3F') + (slash && '/') + rest;
 }
-/** Whether a [place], a path from the root, is not in the notebook. */
+/** Whether a [place], a path from the root, leads out of it. */
 export const outside = (place) => /^(\.\.(\/|$)|\/|[a-z]:)/i.test(place);
 /** The path [place] as a part of an address. */
 export const encoded = (place) => place.split('/').map(encodeURIComponent).join('/');

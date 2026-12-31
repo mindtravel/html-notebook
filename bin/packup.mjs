@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Puts HTML Notebook on this computer and takes it off again. What it writes: the notebook's own folder, a skill for each agent that is
+// Puts Packup on this computer and takes it off again. What it writes: the folder of the pages, a skill for each agent that is
 // here, and hooks in that agent's settings, of which it keeps a copy first. It changes nothing else in them.
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -10,16 +10,16 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const HERE = dirname(dirname(fileURLToPath(import.meta.url))), HOME = homedir();
-const ROOT = join(HOME, 'html-notebook'), PROGRAM = join(ROOT, '.program'), MAIN = join(PROGRAM, 'notebook.mjs'), NAME = 'html-notebook';
+const ROOT = join(HOME, 'packup'), PROGRAM = join(ROOT, '.program'), MAIN = join(PROGRAM, 'packup.mjs'), NAME = 'packup';
 /** The one agent to install it for, when that agent's plugin does so. */
-const ONLY = process.env.HTML_NOTEBOOK_FOR;
+const ONLY = process.env.PACKUP_FOR;
 /** How it was installed before. */
 let before = {};
 try { before = JSON.parse(readFileSync(join(PROGRAM, 'server.json'), 'utf8')); } catch { /* It was not. */ }
 /** `install en` or `install zh`; otherwise as before, or as this computer speaks. */
-const LANGUAGE = ['en', 'zh'].find((it) => (process.argv[3] ?? before.language ?? process.env.HTML_NOTEBOOK_LANG ?? Intl.DateTimeFormat().resolvedOptions().locale).startsWith(it)) ?? 'en';
+const LANGUAGE = ['en', 'zh'].find((it) => (process.argv[3] ?? before.language ?? process.env.PACKUP_LANG ?? Intl.DateTimeFormat().resolvedOptions().locale).startsWith(it)) ?? 'en';
 // So does the program itself, of which some parts are used here: it is asked in which language only once, when it is loaded.
-process.env.HTML_NOTEBOOK_LANG = LANGUAGE;
+process.env.PACKUP_LANG = LANGUAGE;
 const [{ atHome, quietly, t }, { AGENTS, isMap, ours }, { show }] = await Promise.all(['base', 'agents', 'browser'].map((it) => import(`../src/${it}.mjs`)));
 
 const quote = (path) => `"${path.replaceAll('\\', '/')}"`;
@@ -57,20 +57,20 @@ const run = (...words) => execFileSync(process.execPath, [MAIN, ...words], { enc
 const FIRST = join(ROOT, t('Welcome', '欢迎') + '.html');
 
 async function install() {
-  if (process.argv[3] && LANGUAGE !== process.argv[3]) throw Error(`html-notebook install en, or html-notebook install zh`);
+  if (process.argv[3] && LANGUAGE !== process.argv[3]) throw Error(`mindtravel-packup install en, or mindtravel-packup install zh`);
   if (+process.versions.node.split('.')[0] < 20) throw Error(t(`Node 20 or newer is needed, this is ${process.version}`, `需要 Node 20 以上，现在是 ${process.version}`));
   try { execFileSync('git', ['--version'], { stdio: 'ignore', windowsHide: true }); } catch { throw Error(t('git is needed, for the history of your pages: https://git-scm.com', '需要 git，用来保留页面的历史版本：https://git-scm.com')); }
   const empty = !existsSync(ROOT) || !readdirSync(ROOT).some((it) => !it.startsWith('.'));
   mkdirSync(PROGRAM, { recursive: true });
   // What an agent runs comes last: until then it is the old one, and from then on all is there that it needs.
-  await cp(join(HERE, 'src'), PROGRAM, { recursive: true, filter: (it) => !it.endsWith('notebook.mjs') });
-  copyFileSync(join(HERE, 'src', 'notebook.mjs'), MAIN);
+  await cp(join(HERE, 'src'), PROGRAM, { recursive: true, filter: (it) => !it.endsWith('packup.mjs') });
+  copyFileSync(join(HERE, 'src', 'packup.mjs'), MAIN);
   writeFileSync(join(PROGRAM, 'server.json'), JSON.stringify({ ...before, language: LANGUAGE }));
   // Both languages are in it: [[中文|English]].
   if (empty) writeFileSync(FIRST, readFileSync(join(HERE, 'locale', 'welcome.html'), 'utf8').replace(/\[\[(.*?)\|(.*?)\]\]/g, (_, zh, en) => t(en, zh)));
   run();
   run('start');
-  console.log(t('Your notebook: ', '你的笔记本：') + ROOT);
+  console.log(t('Your pages: ', '你的网页：') + ROOT);
   // Those that have the skill already get the one that goes with this program, whoever installs it.
   const here = AGENTS.filter((it) => ONLY ? it.name === ONLY || existsSync(join(HOME, it.skills, NAME)) : it.home.some((folder) => existsSync(join(HOME, folder))));
   for (const agent of here) {
@@ -104,24 +104,24 @@ async function uninstall() {
     try {
       for (const skills of [agent.skills, agent.before]) if (skills) await rm(join(HOME, skills, NAME), { recursive: true, force: true });
       if (hooked(agent) && settings(agent, agent.remove)) console.log(`  ${agent.name}: ` + t('removed', '已移除'));
-    } catch (problem) { console.log(`  ${agent.name}: ${problem.message}` + (hooked(agent) ? t('. Please take out its hooks that name html-notebook/.program yourself', '。里面带 html-notebook/.program 的钩子，请自己删掉') : '')); }
+    } catch (problem) { console.log(`  ${agent.name}: ${problem.message}` + (hooked(agent) ? t('. Please take out its hooks that name packup/.program yourself', '。里面带 packup/.program 的钩子，请自己删掉') : '')); }
   }
   if (existsSync(MAIN)) run('stop');
   await rm(PROGRAM, { recursive: true, force: true });
-  console.log(t('HTML Notebook is gone. Your pages are still in ', 'HTML Notebook 已卸载，你的页面还在 ') + ROOT);
+  console.log(t('Packup is gone. Your pages are still in ', 'Packup 已卸载，你的页面还在 ') + ROOT);
 }
 
-const HELP = `html-notebook install     put it on this computer, or bring it up to date;
-                          in English or Chinese with install en, install zh
-html-notebook uninstall   take it off; your pages stay
-html-notebook check       say what is wrong in any page
-html-notebook start       run the background program`;
+const HELP = `mindtravel-packup install     put it on this computer, or bring it up to date;
+                              in English or Chinese with install en, install zh
+mindtravel-packup uninstall   take it off; your pages stay
+mindtravel-packup check       say what is wrong in any page
+mindtravel-packup start       run the background program`;
 const what = process.argv[2];
 try {
   if (what === 'install') await install();
   else if (what === 'uninstall') await uninstall();
   else if (what === 'check' || what === 'start') {
-    if (!existsSync(MAIN)) throw Error('not installed yet: html-notebook install');
+    if (!existsSync(MAIN)) throw Error('not installed yet: mindtravel-packup install');
     console.log(run(...what === 'check' ? ['all'] : ['start']) || 'Running.');
   } else { console.log(HELP); if (what && !['help', '--help', '-h'].includes(what)) process.exitCode = 1; }
 } catch (problem) { console.error(problem.message); process.exitCode = 1; }

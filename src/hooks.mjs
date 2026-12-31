@@ -9,8 +9,8 @@ import { check } from './check.mjs';
 import { AGENTS, answer } from './agents.mjs';
 import { launch, wake } from './server.mjs';
 
-const COMPACTED = t('This conversation was just compacted, and details may be lost. Before you go on, use the html-notebook skill to find the pages about the current task and compare them with the summary. If the summary holds a conclusion worth keeping that is not in a page yet, add it. If there is nothing to do, just go on; no need to report.',
-  '刚压缩过对话，细节可能丢了。继续之前，先用 html-notebook 查和当前任务有关的页面，和摘要对一下。摘要里有值得长期记住、还没记下的结论，就补记进去。没有就直接继续，不用汇报。');
+const COMPACTED = t('This conversation was just compacted, and details may be lost. Before you go on, use the packup skill to find the pages about the current task and compare them with the summary. If the summary holds a conclusion worth keeping that is not in a page yet, add it. If there is nothing to do, just go on; no need to report.',
+  '刚压缩过对话，细节可能丢了。继续之前，先用 packup 查和当前任务有关的页面，和摘要对一下。摘要里有值得长期记住、还没记下的结论，就补记进去。没有就直接继续，不用汇报。');
 
 /** Where [root] is, as short as a shell takes it. */
 const shortPath = (root) => dirname(root) === homedir() ? '~/' + basename(root) : root.replaceAll('\\', '/');
@@ -22,7 +22,7 @@ function folderList(root) {
     if (top && !inTrash(place)) folders.set(top, (folders.get(top) ?? new Set()).add(next));
   }
   const lines = [...folders.keys()].sort().map((top) => [top, [...folders.get(top)].filter(Boolean).sort().join(', ')].filter(Boolean).join(': '));
-  return lines.length ? t(`The user's notebook is in ${shortPath(root)}/, and the html-notebook skill says how to use it. Its folders now:`, `用户的笔记本在 ${shortPath(root)}/，用法见 html-notebook。现在的文件夹：`) + '\n' + lines.join('\n') : '';
+  return lines.length ? t(`The user's pages are in ${shortPath(root)}/, and the packup skill says how to use them. Their folders now:`, `用户的网页在 ${shortPath(root)}/，用法见 packup。现在的文件夹：`) + '\n' + lines.join('\n') : '';
 }
 /** How the folders differ from what this conversation was told, except what its own command [raw] names; from now on it knows. */
 function folderChanges(told, now, raw) {

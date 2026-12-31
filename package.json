@@ -1,10 +1,9 @@
 {
-  "name": "html-notebook",
+  "name": "mindtravel-packup",
   "version": "0.6.1",
   "description": "Turns your projects, memory and habits into good-looking web pages that all your AI agents maintain together, with one-click editing and sharing.",
   "keywords": [
     "html",
-    "notebook",
     "notes",
     "ai",
     "memory",
@@ -17,12 +16,12 @@
   ],
   "license": "MIT",
   "author": "mindtravel",
-  "homepage": "https://github.com/mindtravel/html-notebook#readme",
+  "homepage": "https://github.com/mindtravel/packup#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/mindtravel/html-notebook.git"
+    "url": "git+https://github.com/mindtravel/packup.git"
   },
-  "bugs": "https://github.com/mindtravel/html-notebook/issues",
+  "bugs": "https://github.com/mindtravel/packup/issues",
   "type": "module",
   "main": "./dsh/index.js",
   "exports": {
@@ -32,7 +31,7 @@
     "./icon": "./icon.svg"
   },
   "bin": {
-    "html-notebook": "bin/html-notebook.mjs"
+    "mindtravel-packup": "bin/packup.mjs"
   },
   "files": [
     "bin",

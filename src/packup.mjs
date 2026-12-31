@@ -1,4 +1,4 @@
-// HTML Notebook: every page is an HTML file in one folder. This says what is wrong with a page as a compiler would, keeps the bar of
+// Packup: every page is an HTML file in one folder. This says what is wrong with a page as a compiler would, keeps the bar of
 // folders at the top of each, puts the looks of a template beside the pages that name it, and has links follow whatever was moved.
 // The hooks of every agent on this computer run the one copy in `.program` of that folder. It needs Node and git and nothing else; what
 // a page said before is what git has of it.
@@ -19,7 +19,7 @@ if (what === 'serve') await serve(root);
 else if (what === 'start') await start(root);
 else if (what === 'stop') await stop(root);
 else if (what === 'copy') {
-  // Named as it is seen from where the command runs, or from the notebook.
+  // Named as it is seen from where the command runs, or from the root.
   const name = agent ?? '', page = [resolve(name.replace(/^~(?=[\\/])/, () => homedir())), join(root, name), join(root, name + '.html')].find((it) => quietly(() => statSync(it).isFile()));
   if (page) console.log(copyOf(page)); else { console.error(t(`There is no page ${name}`, `没有这个页面：${name}`)); process.exitCode = 1; }
 } else if (what === 'hook') {

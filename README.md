@@ -2,7 +2,7 @@
 
 <img src="icon.svg" width="96" alt="">
 
-<h1>HTML Notebook</h1>
+<h1>Packup</h1>
 
 <p><b>Turns your projects, memory and habits into good-looking web pages</b><br>that all your AI agents maintain together, with one-click editing and sharing.</p>
 
@@ -14,7 +14,7 @@
 </p>
 
 <p>
-  <a href="https://github.com/mindtravel/html-notebook/releases"><img alt="Release" src="https://img.shields.io/github/v/release/mindtravel/html-notebook?style=flat-square&color=e2a85a"></a>
+  <a href="https://github.com/mindtravel/packup/releases"><img alt="Release" src="https://img.shields.io/github/v/release/mindtravel/packup?style=flat-square&color=e2a85a"></a>
   <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-514336?style=flat-square"></a>
   <img alt="Node.js 20+" src="https://img.shields.io/badge/node-%E2%89%A5%2020-514336?style=flat-square">
   <img alt="Claude Code, Codex, Antigravity, DSH" src="https://img.shields.io/badge/agents-Claude%20Code%20%7C%20Codex%20%7C%20Antigravity%20%7C%20DSH-e2a85a?style=flat-square">
@@ -26,11 +26,11 @@
 
 The bar has three things: Contents, Edit, Copy. Pages still open in the browser or IDE you already use.
 
-Every page is kept in a folder on your computer, `~/html-notebook`: no account, no cloud. Each one is an ordinary `.html` file that opens in any browser.
+Every page is kept in a folder on your computer, `~/packup`: no account, no cloud. Each one is an ordinary `.html` file that opens in any browser.
 
 Ask an agent for a report, a plan or a comparison and you get a beautifully laid out HTML file. Then these files end up scattered everywhere. To change a few words you have to ask the agent again, and in another conversation, or with another agent, there is no way to look up what you had worked out.
 
-HTML Notebook puts them in one local folder and adds what they were missing:
+Packup puts them in one local folder and adds what they were missing:
 
 - **Edit in place, layout intact.** Press **Edit** and change the words on the page itself. **Only the words you change are changed in the file**; its styles and structure stay as they were.
 - **One memory for every agent.** Claude Code, Codex, Antigravity and DSH read and write the same folder. What you worked out with one, another can look up and carry on with.
@@ -49,7 +49,7 @@ HTML Notebook puts them in one local folder and adds what they were missing:
 Send this to Claude Code, Codex or Antigravity:
 
 ```text
-Install and set up the skill https://github.com/mindtravel/html-notebook for me,
+Install and set up the skill https://github.com/mindtravel/packup for me,
 then bring in my projects, memories and habits, one folder per project.
 Show me a list first, write only after I agree, and leave the originals as they are.
 ```
@@ -57,9 +57,9 @@ Show me a list first, write only after I agree, and leave the originals as they 
 To install it yourself (you need Node.js 20 or newer, and git):
 
 ```bash
-npx html-notebook install
+npx mindtravel-packup install
 ```
 
 Installing adds a skill and hooks to these agents (their settings are backed up first) and runs a small background program that only your own computer can reach. Details, updating and removing are in the [guide](docs/guide.md).
 
-**DSH** (DeepSeek Harness) needs one more step: add `html-notebook` as a plugin in DSH.
+**DSH** (DeepSeek Harness) needs one more step: add `mindtravel-packup` as a plugin in DSH.

@@ -1,5 +1,5 @@
-// DSH shows a page without letting it reach the program, so its bar would do nothing there. A page of the notebook is shown from the program instead; every other file stays with DSH.
-window.__ModuleLoader__.load({ id: 'html-notebook', factory(require) {
+// DSH shows a page without letting it reach the program, so its bar would do nothing there. A page of Packup is shown from the program instead; every other file stays with DSH.
+window.__ModuleLoader__.load({ id: 'mindtravel-packup', factory(require) {
   const { createElement, useEffect, useState } = require('react');
 
   /** The chat [address] was opened in, and the path of the file. */
@@ -12,7 +12,7 @@ window.__ModuleLoader__.load({ id: 'html-notebook', factory(require) {
     if (!bar.ok) bar = await read('.nav.js');
     const [, port, key] = (bar.ok && new TextDecoder().decode(bar.value.data).match(/\((\d+), '(\w+)', '[^']*'\);\s*$/)) || [];
     if (!port) return null;
-    const page = `http://127.0.0.1:${port}/${key}/html-notebook/${path.slice(path.lastIndexOf('html-notebook') + 1).map(encodeURIComponent).join('/')}`;
+    const page = `http://127.0.0.1:${port}/${key}/packup/${path.slice(path.lastIndexOf('packup') + 1).map(encodeURIComponent).join('/')}`;
     return (await fetch(page, { signal })).ok ? page : null;
   }
 
@@ -32,10 +32,10 @@ window.__ModuleLoader__.load({ id: 'html-notebook', factory(require) {
         return src ? createElement('iframe', { src, title: tab.title, sandbox: 'allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-downloads', allow: 'autoplay; fullscreen', style: { flex: 'auto', width: '100%', height: '100%', border: 0, background: '#fff', colorScheme: 'light' } }) : null;
       }
       ctx.effect(() => ctx.sidebarRightTabs.register({
-        id: 'html-notebook', kind: 'html-notebook', patterns: ['dsh-resource://file/session/**/html-notebook/**/*.html'],
+        id: 'packup', kind: 'packup', patterns: ['dsh-resource://file/session/**/packup/**/*.html'],
         title: (address) => parts(address).pop().replace(/\.html$/i, ''),
-      }), 'html-notebook: pages');
-      ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({ name: 'sidebar.right.pane.tab', key: 'html-notebook' }, Page));
+      }), 'packup: pages');
+      ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({ name: 'sidebar.right.pane.tab', key: 'packup' }, Page));
     },
   };
 } });

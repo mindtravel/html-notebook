@@ -124,7 +124,7 @@ export const below = (it) => it.inside.filter((one) => typeof one !== 'string').
 /** What is filled in only for the moment. All else that a person can pick, tick or fill in is kept. */
 export const PASSING = ['search', 'password', 'file', 'button', 'submit', 'reset', 'image'];
 export const keeps = (it) => it.name === 'input' ? !PASSING.includes(it.attributes.type?.toLowerCase()) : /^(select|textarea)$/.test(it.name);
-const NUMBER = 'data-notebook';
+const NUMBER = 'data-packup';
 /**
  * [source] with a number in each tag that is kept. A script may give it another place on the screen and other words around it, but the number stays with it: so what the person changes there is changed in the file, however the page is
  * written. Of two with the same number, as when a line was copied, the second gets another.
