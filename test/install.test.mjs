@@ -1,11 +1,12 @@
 // Putting it on a computer and taking it off again, in a home made up for it.
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { check } from '../src/check.mjs';
 
 const cli = fileURLToPath(new URL('../bin/packup.mjs', import.meta.url));
@@ -256,4 +257,83 @@ test('Cursor, which may run the hooks of Claude Code too, is told once', (t) => 
   assert.match(says(it.json('.cursor/hooks.json').hooks.sessionStart[0].command), /additional_context/);
   fs.unlinkSync(it.file('.cursor/hooks.json'));
   assert.match(says(claude), /additional_context/, 'and by those when it has none of its own');
+});
+
+// ---- what was called HTML Notebook until 0.7.0 ----
+
+/** Its program, as far as it matters here: it ends for whoever shows the key that lies beside it now, and for nobody else. */
+const OLD = `import fs from 'node:fs'; import http from 'node:http';
+const config = () => { try { return JSON.parse(fs.readFileSync(new URL('server.json', import.meta.url), 'utf8')); } catch { return {}; } }, { port, key } = config();
+if (process.argv[2] === 'stop') await fetch('http://127.0.0.1:' + port + '/' + key).catch(() => {});
+else http.createServer((request, reply) => { reply.end(); if (request.url === '/' + config().key) process.exit(); }).listen(port, '127.0.0.1', () => console.log('listens'));`;
+/** Has all be in [it] as it is in the home [now], but under the old name, and its program run, which is given. */
+async function older(t, now, it) {
+  const old = (text) => text.replaceAll('packup.mjs', 'notebook.mjs').replaceAll('packup', 'html-notebook'), program = it.file('html-notebook/.program/');
+  for (const [name, says] of Object.entries(files(now))) {
+    fs.mkdirSync(path.dirname(it.file(old(name))), { recursive: true });
+    fs.writeFileSync(it.file(old(name)), old(moved(says, now, it)));
+  }
+  fs.renameSync(it.file('packup'), it.file('html-notebook'));
+  fs.writeFileSync(program + 'notebook.mjs', OLD);
+  fs.writeFileSync(program + 'server.json', JSON.stringify({ ...it.json('html-notebook/.program/server.json'), language: 'zh', login: 'x' }));
+  const runs = spawn(process.execPath, [program + 'notebook.mjs'], { stdio: ['ignore', 'pipe', 'inherit'] });
+  t.after(() => runs.kill());
+  await once(runs.stdout, 'data');
+  return runs;
+}
+/** What is said in the home [from], as it is said in [to]. */
+const moved = (says, from, to) => says.replaceAll(...[from, to].map((it) => it.file('.').replaceAll('\\', '/')));
+/** The files of the agents, without the copies of what their settings were. */
+const theirs = (it) => Object.fromEntries(Object.entries(files(it)).filter(([name]) => !name.includes('.before-')));
+
+const AGENTS = ['.claude', '.codex', '.gemini/config', '.dsh', ...Object.values(OTHERS).map(([folder]) => folder)];
+for (const [how, { midway, ...env }] of Object.entries({ 'by whoever installs it': {}, 'by the plugin of DSH': { PACKUP_FOR: 'DSH' }, 'when it was ended midway before': { midway: true } })) test(`what was HTML Notebook is brought over, ${how}`, { timeout: 60_000 }, async (t) => {
+  // One that is here and had nothing of it gets something only from whoever installs it for all.
+  const it = home(t, ...AGENTS, '.qoder'), now = home(t, ...AGENTS, ...env.PACKUP_FOR ? [] : ['.qoder']), mine = { theirs: true, hooks: { PostToolUse: [{ hooks: [{ type: 'command', command: 'mine' }] }] } };
+  fs.writeFileSync(now.file('.claude/settings.json'), JSON.stringify(mine));
+  // One that is here only when it has settings.
+  fs.writeFileSync(now.file('.gemini/settings.json'), '{}');
+  now.run('install', 'zh');
+  const runs = await older(t, now, it), ended = once(runs, 'exit'), { port } = it.json('html-notebook/.program/server.json');
+  fs.rmSync(it.file('.qoder/skills'), { recursive: true, force: true });
+  const page = (root, box) => `\uFEFF<a href="${decodeURI(pathToFileURL(it.file(root)).href).replaceAll(' ', '%20')}/A%20b/two.html#x">x</a> <a href="A%20b/two.html">x</a> <a href="https://example.com/html-notebook/">~/html-notebook</a> ${box}\n<script src=".nav.js"></script>\n`;
+  fs.mkdirSync(it.file('html-notebook/A b'));
+  fs.writeFileSync(it.file('html-notebook/A b/two.html'), '<p id="x">x</p>');
+  fs.writeFileSync(it.file('html-notebook/one.html'), page('html-notebook', '<input type="checkbox" data-notebook="1" checked>'));
+  if (midway) {
+    fs.renameSync(it.file('html-notebook'), it.file('packup'));
+    fs.mkdirSync(it.file('html-notebook/.program'), { recursive: true });
+    fs.copyFileSync(it.file('packup/.program/server.json'), it.file('html-notebook/.program/server.json'));
+  }
+  Object.assign(it.env, env);
+  delete it.env.PACKUP_LANG;
+  assert.match(it.run('install'), /^HTML Notebook 改名叫 Packup 了/);
+  await ended;
+  assert.ok(!fs.existsSync(it.file('html-notebook')) && !fs.existsSync(it.file('packup/.program/notebook.mjs')));
+  assert.deepEqual(it.json('packup/.program/server.json'), { port, key: 'k', language: 'zh' });
+  assert.deepEqual(theirs(it), Object.fromEntries(Object.entries(theirs(now)).map(([name, says]) => [name, moved(says, now, it)])), 'as if it had never had another name');
+  assert.equal(fs.readFileSync(it.file('packup/one.html'), 'utf8'), page('packup', '<input type="checkbox" checked data-packup="1">'));
+  assert.match(it.run('check'), /没有问题/);
+  // An old plugin of DSH may put it here once more.
+  fs.mkdirSync(it.file('html-notebook/.program'), { recursive: true });
+  fs.writeFileSync(it.file('html-notebook/.program/notebook.mjs'), OLD);
+  assert.match(it.run('install'), /^你的网页：/, 'once');
+  assert.ok(fs.existsSync(it.file('html-notebook/.program/notebook.mjs')));
+  it.run('uninstall');
+  assert.deepEqual(it.json('.claude/settings.json'), mine);
+});
+
+test('what was HTML Notebook stays as it is where its folder cannot have the new name', { timeout: 60_000 }, async (t) => {
+  const it = home(t, '.claude'), now = home(t, '.claude'), windows = process.platform === 'win32';
+  now.run('install');
+  const runs = await older(t, now, it), before = files(it), stays = (why) => { assert.throws(() => it.run('install', 'en'), why); assert.deepEqual(files(it), before); assert.equal(runs.exitCode, null); };
+  fs.mkdirSync(it.file('packup'));
+  stays(/Nothing was changed: .*html-notebook has to be renamed to packup, but there is a folder of that name already\. /);
+  assert.deepEqual(fs.readdirSync(it.file('packup')), []);
+  fs.rmdirSync(it.file('packup'));
+  // On Windows because something is at work in it, elsewhere because nothing may be written beside it.
+  const busy = windows && spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { cwd: it.file('html-notebook'), stdio: 'ignore' });
+  if (!windows) fs.chmodSync(it.file('.'), 0o555);
+  try { stays(/Nothing was changed: .*html-notebook has to be renamed to packup, but some program has it open \(E\w+\)\. /); } finally { if (windows) { busy.kill(); await once(busy, 'exit'); } else fs.chmodSync(it.file('.'), 0o755); }
+  assert.match(it.run('install', 'en'), /^HTML Notebook is called Packup now/);
 });

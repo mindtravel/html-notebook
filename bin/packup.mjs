@@ -2,7 +2,7 @@
 // Puts Packup on this computer and takes it off again. What it writes: the folder of the pages, a skill for each agent that is
 // here, and hooks in that agent's settings, of which it keeps a copy first. It changes nothing else in them.
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 // Not cpSync and rmSync: on Windows, those of Node 22 and some later versions go astray where the path has other than plain letters.
 import { cp, rm } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -13,14 +13,17 @@ const HERE = dirname(dirname(fileURLToPath(import.meta.url))), HOME = homedir();
 const ROOT = join(HOME, 'packup'), PROGRAM = join(ROOT, '.program'), MAIN = join(PROGRAM, 'packup.mjs'), NAME = 'packup';
 /** The one agent to install it for, when that agent's plugin does so. */
 const ONLY = process.env.PACKUP_FOR;
+/** What it was called until 0.7.0, which `bringOver` takes care of. */
+const WAS = 'html-notebook';
 /** How it was installed before. */
 let before = {};
-try { before = JSON.parse(readFileSync(join(PROGRAM, 'server.json'), 'utf8')); } catch { /* It was not. */ }
+for (const it of [WAS, NAME]) try { before = JSON.parse(readFileSync(join(HOME, it, '.program', 'server.json'), 'utf8')); } catch { /* It was not. */ }
 /** `install en` or `install zh`; otherwise as before, or as this computer speaks. */
 const LANGUAGE = ['en', 'zh'].find((it) => (process.argv[3] ?? before.language ?? process.env.PACKUP_LANG ?? Intl.DateTimeFormat().resolvedOptions().locale).startsWith(it)) ?? 'en';
 // So does the program itself, of which some parts are used here: it is asked in which language only once, when it is loaded.
 process.env.PACKUP_LANG = LANGUAGE;
-const [{ atHome, quietly, t }, { AGENTS, isMap, ours }, { show }] = await Promise.all(['base', 'agents', 'browser'].map((it) => import(`../src/${it}.mjs`)));
+const [{ atHome, quietly, remove, t }, { AGENTS, isMap, ours }, { show }, { addressOf, named, outside, rewrite }, { attribute, parse: tree, retagged }, { change, findPages }] =
+  await Promise.all(['base', 'agents', 'browser', 'addresses', 'html', 'pages'].map((it) => import(`../src/${it}.mjs`)));
 
 const quote = (path) => `"${path.replaceAll('\\', '/')}"`;
 // On Windows a command that begins with a quote is taken apart by cmd.exe, so there Node is found by its name. Elsewhere an app may not know
@@ -54,13 +57,49 @@ function settings(agent, change) {
 }
 const run = (...words) => execFileSync(process.execPath, [MAIN, ...words], { encoding: 'utf8', windowsHide: true });
 
+/**
+ * Brings over what is here under the old name, once: the folder with all that is in it, the program, the skills and the hooks. Gives the agents that had these hooks.
+ * What was ended midway is gone on with the next time: the old program, which shows that there is something to bring over, goes last.
+ */
+async function bringOver() {
+  const old = join(HOME, WAS), main = join(PROGRAM, 'notebook.mjs'), key = join(old, '.program', 'server.json');
+  const cannot = (why, zh) => Error(t(`Nothing was changed: ${old} has to be renamed to ${NAME}, but ${why}, then install again.`, `什么都没改：要把 ${old} 改名成 ${NAME}，可是${zh}，再装一次。`));
+  if (existsSync(join(old, '.program', 'notebook.mjs')) && !existsSync(MAIN)) {
+    if (existsSync(ROOT)) throw cannot('there is a folder of that name already. Give that one another name', '旁边已经有一个叫这个名字的文件夹。先给它换个名字');
+    for (let tries = 0; ; tries++) try { renameSync(old, ROOT); break; } catch ({ code }) {
+      if (tries === 20) throw cannot(`some program has it open (${code}). Close what is at work in it, such as Orca, an editor, a terminal or an agent`, `有程序正开着它（${code}）。先关掉在里面干活的程序，比如 Orca、编辑器、终端、agent`);
+      await new Promise((done) => setTimeout(done, 100));
+    }
+    // It runs still, and ends only for one who shows the key that lies in the old place.
+    quietly(() => { mkdirSync(dirname(key), { recursive: true }); copyFileSync(join(PROGRAM, 'server.json'), key); });
+  }
+  if (!existsSync(main)) return [];
+  quietly(() => execFileSync(process.execPath, [main, 'stop'], { stdio: 'ignore', windowsHide: true }));
+  quietly(() => { unlinkSync(key); rmdirSync(dirname(key)); rmdirSync(old); });
+  // It was that which took out what starts it with Windows, and not the person.
+  delete before.login;
+  const had = AGENTS.filter((agent) => {
+    for (const skills of [agent.skills, agent.before]) if (skills) quietly(() => renameSync(join(HOME, skills, WAS), join(HOME, skills, NAME)));
+    return agent.settings && quietly(() => settings({ ...agent, settings: agent.settings.replace(NAME, WAS) }, (all) => agent.remove(all, WAS)));
+  });
+  // A link that says a whole path leads to the same place in the new folder. The old numbers of what can be ticked or filled in go; the next check gives new ones.
+  for (const [place, file] of findPages(ROOT).pages) quietly(() => change(file, (source) => {
+    if (!/notebook/i.test(source)) return source;
+    const led = rewrite(source, ({ address }) => { const to = address.toLowerCase().includes(WAS) && named(old, place, address); return to && !outside(to) ? addressOf(ROOT, place, to, address) : null; });
+    return retagged(led, tree(led).all.filter((it) => 'data-notebook' in it.attributes), (it) => attribute(it.tag, 'data-notebook', null));
+  }));
+  remove(main);
+  console.log(t('HTML Notebook is called Packup now, and its folder has the new name, too. Please reopen the pages and conversations that are open.', 'HTML Notebook 改名叫 Packup 了，文件夹也跟着改了名。开着的网页和对话，请重新打开。'));
+  return had;
+}
+
 const FIRST = join(ROOT, t('Welcome', '欢迎') + '.html');
 
 async function install() {
   if (process.argv[3] && LANGUAGE !== process.argv[3]) throw Error(`mindtravel-packup install en, or mindtravel-packup install zh`);
   if (+process.versions.node.split('.')[0] < 20) throw Error(t(`Node 20 or newer is needed, this is ${process.version}`, `需要 Node 20 以上，现在是 ${process.version}`));
   try { execFileSync('git', ['--version'], { stdio: 'ignore', windowsHide: true }); } catch { throw Error(t('git is needed, for the history of your pages: https://git-scm.com', '需要 git，用来保留页面的历史版本：https://git-scm.com')); }
-  const empty = !existsSync(ROOT) || !readdirSync(ROOT).some((it) => !it.startsWith('.'));
+  const had = await bringOver(), empty = !existsSync(ROOT) || !readdirSync(ROOT).some((it) => !it.startsWith('.'));
   mkdirSync(PROGRAM, { recursive: true });
   // What an agent runs comes last: until then it is the old one, and from then on all is there that it needs.
   await cp(join(HERE, 'src'), PROGRAM, { recursive: true, filter: (it) => !it.endsWith('packup.mjs') });
@@ -72,7 +111,7 @@ async function install() {
   run('start');
   console.log(t('Your pages: ', '你的网页：') + ROOT);
   // Those that have the skill already get the one that goes with this program, whoever installs it.
-  const here = AGENTS.filter((it) => ONLY ? it.name === ONLY || existsSync(join(HOME, it.skills, NAME)) : it.home.some((folder) => existsSync(join(HOME, folder))));
+  const here = AGENTS.filter((it) => had.includes(it) || (ONLY ? it.name === ONLY || existsSync(join(HOME, it.skills, NAME)) : it.home.some((folder) => existsSync(join(HOME, folder)))));
   for (const agent of here) {
     // One that cannot be written to does not stand in the way of the others.
     try {
@@ -81,7 +120,7 @@ async function install() {
       // Unless a link makes it the one just written, or that of another agent.
       if (agent.before && !AGENTS.some((it) => real(join(it.skills, NAME)) === real(join(agent.before, NAME)))) await rm(join(HOME, agent.before, NAME), { recursive: true, force: true });
     } catch (problem) { console.log(`  ${agent.name}: ` + t('not installed. ', '没装上。') + problem.message); continue; }
-    if (ONLY) continue;
+    if (ONLY && !had.includes(agent)) continue;
     try {
       if (!existsSync(join(HOME, agent.within ?? ''))) throw Error(t(`There is no ~/${agent.within} for its hooks`, `没有 ~/${agent.within}，钩子没处放`));
       const fresh = !agent.settings || settings(agent, (all) => { agent.remove(all); agent.add(all, hook(agent.id)); });
