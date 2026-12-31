@@ -86,9 +86,9 @@ A git repository in the folder keeps a snapshot when a conversation begins, at m
 | macOS | Meant to work as on Linux; this version was not tested there |
 | Claude Code, Codex, Antigravity | Skill and automatic checks |
 | Cursor, VS Code with GitHub Copilot, Windsurf (now Devin Desktop), Gemini CLI, Trae, Trae CN, CodeBuddy | Skill and automatic checks, made from their documentation and not yet tried in the programs themselves. VS Code has the checks only where there is a `~/.copilot`, and Windsurf only where there is Devin's own folder (`~/.config/devin`, on Windows `%APPDATA%\devin`); otherwise just the skill. In Trae, see that the hooks are on under Settings > Hooks; in CodeBuddy, approve them with `/hooks` |
-| WorkBuddy, Qoder, QoderWork, Kiro, Cline, Roo Code, OpenCode, Zed, JetBrains Junie, Kimi, Qwen Code, Kilo Code, Droid, OpenClaw | Skill; they run the check themselves. Not yet tried in the programs themselves |
+| Qoder, QoderWork, Kiro, Cline, Roo Code, OpenCode, Zed, JetBrains Junie, Kimi, Qwen Code, Kilo Code, Droid, OpenClaw | Skill; they run the check themselves. Not yet tried in the programs themselves |
 | Doubao (desktop) | Add it by hand: on its page of skills choose to upload one, and give it a folder with [`SKILL.md`](../skill/SKILL.md) in it. It has to be able to reach the files and run commands on this computer |
-| DSH 0.3 and later | Add the plugin `github:mindtravel/html-notebook` in DSH, that is all. Where there is no notebook yet, it installs one, for DSH alone, and from then on an update of the plugin updates the notebook. Skill, automatic checks, and DSH's own preview shows the pages with their bar |
+| DSH 0.3 and later | Add the plugin `html-notebook` in DSH, that is all. Where there is no notebook yet, it installs one, for DSH alone, and from then on an update of the plugin updates the notebook. Skill, automatic checks, and DSH's own preview shows the pages with their bar |
 | Other agents that can run commands | Many read `~/.agents/skills`, where the skill is put for those above that do. Otherwise give them [`skill/SKILL.md`](../skill/SKILL.md); they run the check themselves |
 
 ## Privacy and safety
@@ -101,8 +101,8 @@ A git repository in the folder keeps a snapshot when a conversation begins, at m
 ## Update and remove
 
 ```sh
-npx github:mindtravel/html-notebook install     # again, to update
-npx github:mindtravel/html-notebook uninstall   # your pages stay
+npx html-notebook install     # again, to update
+npx html-notebook uninstall   # your pages stay
 ```
 
 In DSH the plugin is taken out separately.

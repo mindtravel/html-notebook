@@ -124,7 +124,7 @@ test('pages that are there already get no welcome', (t) => {
 test('DSH gets the skill; DSH itself owns its automatic plugin', (t) => {
   const it = home(t, '.dsh');
   const said = it.run('install');
-  assert.match(said, /DSH: ready, once you add github:mindtravel\/html-notebook as a plugin/);
+  assert.match(said, /DSH: ready, once you add html-notebook as a plugin/);
   assert.doesNotMatch(said, /No agent was found/);
   assert.match(fs.readFileSync(it.file('.dsh/skills/html-notebook/SKILL.md'), 'utf8'), /^---\r?\nname: html-notebook/);
   assert.ok(!fs.existsSync(it.file('.dsh/profiles')), 'the installer must not invent a DSH profile');
@@ -145,7 +145,7 @@ const OTHERS = {
 };
 /** Every agent without hooks: the folder that shows it is here, and where its skill goes. */
 const PLAIN = {
-  WorkBuddy: ['.workbuddy', '.workbuddy/skills'], Qoder: ['.qoder', '.qoder/skills'], 'Qoder CN': ['.qoder-cn', '.qoder-cn/skills'], QoderWork: ['.qoderwork', '.qoderwork/skills'],
+  Qoder: ['.qoder', '.qoder/skills'], 'Qoder CN': ['.qoder-cn', '.qoder-cn/skills'], QoderWork: ['.qoderwork', '.qoderwork/skills'],
   Kiro: ['.kiro', '.kiro/skills'], Cline: ['.cline', '.cline/skills'], OpenCode: ['.config/opencode', SHARED], Zed: ['.config/zed', SHARED], 'JetBrains Junie': ['.junie', SHARED],
   Kimi: ['.kimi-code', SHARED], 'Roo Code': ['.roo', SHARED], 'Qwen Code': ['.qwen', SHARED], 'Kilo Code': ['.kilo', SHARED], Droid: ['.factory', SHARED], OpenClaw: ['.openclaw', SHARED],
 };

@@ -46,7 +46,7 @@ export const AGENTS = [
     add: (all, hook) => { all[SKILL] = { SessionStart: [hook], PreInvocation: [hook], PostToolUse: [{ matcher: '*', hooks: [hook] }] }; }, remove: (all) => { delete all[SKILL]; },
     waits: true, answer: (says) => says ? { injectSteps: [{ systemMessage: { systemMessage: says } }] } : {} },
   // Its hooks are a plugin, dsh/index.js, which DSH puts in itself.
-  { name: 'DSH', id: 'dsh', home: ['.dsh'], skills: '.dsh/skills', then: t('add github:mindtravel/html-notebook as a plugin in DSH', '在 DSH 里把 github:mindtravel/html-notebook 加为插件') },
+  { name: 'DSH', id: 'dsh', home: ['.dsh'], skills: '.dsh/skills', then: t('add html-notebook as a plugin in DSH', '在 DSH 里把 html-notebook 加为插件') },
   { name: 'Cursor', id: 'cursor', home: ['.cursor'], skills: SHARED, settings: '.cursor/hooks.json', ...events({ start: 'sessionStart', after: 'postToolUse', flat: true, version: 1 }), answer: (says, called) => ({ ...answer(says, called), additional_context: says }) },
   // A file of our own among its hooks. The names of the events with a capital have it send the same fields as Claude Code.
   { name: 'VS Code, GitHub Copilot', id: 'copilot', home: ['.copilot', '.vscode'], skills: SHARED, settings: `.copilot/hooks/${SKILL}.json`, within: '.copilot', ...events({ limit: 'timeoutSec', flat: true, version: 1 }), answer: (says, called) => ({ ...answer(says, called), additionalContext: says }) },
@@ -56,7 +56,6 @@ export const AGENTS = [
   { name: 'Trae', id: 'trae', home: ['.trae'], skills: '.trae/skills', settings: '.trae/hooks.json', ...events(), then: TRAE },
   { name: 'Trae CN', id: 'trae', home: ['.trae-cn'], skills: '.trae-cn/skills', settings: '.trae-cn/hooks.json', ...events(), then: TRAE },
   { name: 'CodeBuddy', id: 'codebuddy', home: ['.codebuddy'], skills: '.codebuddy/skills', settings: '.codebuddy/settings.json', ...events(), then: t('open CodeBuddy, run /hooks and approve the two new ones', '打开 CodeBuddy，运行 /hooks，审核新加的两个钩子') },
-  { name: 'WorkBuddy', home: ['.workbuddy'], skills: '.workbuddy/skills' },
   { name: 'Qoder', home: ['.qoder'], skills: '.qoder/skills' },
   { name: 'Qoder CN', home: ['.qoder-cn'], skills: '.qoder-cn/skills' },
   { name: 'QoderWork', home: ['.qoderwork'], skills: '.qoderwork/skills' },

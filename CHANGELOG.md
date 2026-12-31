@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.1 (2026-12-31)
+
+- It is on npm now: `npx html-notebook install`, and in DSH the plugin is called `html-notebook`. Both came from GitHub until now, which is slow in some places. The old way still works.
+- The welcome page asks your agent to bring in your projects, memories and habits, one folder per project, and to show you a list first.
+- WorkBuddy is no longer one of the agents it installs itself in.
+
 ## 0.6.0 (2026-12-31)
 
 - Contents has a box to search in, and the cursor is in it already. The names that match are there as you write, and below them the pages that say it, each with the line it is in. Enter opens the first one, a click any other, at these words. While the box is empty, the folders are there as ever.

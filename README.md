@@ -57,9 +57,9 @@ Show me a list first, write only after I agree, and leave the originals as they 
 To install it yourself (you need Node.js 20 or newer, and git):
 
 ```bash
-npx github:mindtravel/html-notebook install
+npx html-notebook install
 ```
 
 Installing adds a skill and hooks to these agents (their settings are backed up first) and runs a small background program that only your own computer can reach. Details, updating and removing are in the [guide](docs/guide.md).
 
-**DSH** (DeepSeek Harness) needs one more step: add `github:mindtravel/html-notebook` as a plugin in DSH.
+**DSH** (DeepSeek Harness) needs one more step: add `html-notebook` as a plugin in DSH.
