@@ -40,7 +40,8 @@ async function folder(t, pages = {}) {
     /** What the conversation [id] is told, which was here last [since] then. */
     told: (id, since = from, back = []) => news(root, id, since, back).split('\n').filter(Boolean),
   });
-  for (const [name, says] of Object.entries(pages)) it.put(name, says);
+  // They were written a while ago: git goes by the second when it looks whether a file is another one.
+  for (const [name, says] of Object.entries(pages)) { it.put(name, says); fs.utimesSync(it.file(name + '.html'), from / 1000 - 10, from / 1000 - 10); }
   check(root);
   assert.equal(await first(root), '');
   return it;
