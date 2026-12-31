@@ -17,7 +17,7 @@ function home(t, ...folders) {
   for (const it of folders) fs.mkdirSync(file(it), { recursive: true });
   // One of its own, so that a notebook on this computer is not disturbed.
   fs.mkdirSync(file('html-notebook/.program'), { recursive: true });
-  fs.writeFileSync(file('html-notebook/.program/server.json'), JSON.stringify({ port: 40000 + process.pid % 9000 + homes++, key: 'k' }));
+  fs.writeFileSync(file('html-notebook/.program/server.json'), JSON.stringify({ port: 28400 + process.pid % 4000 + homes++, key: 'k' }));
   t.after(async () => {
     spawnSync(process.execPath, [cli, 'uninstall'], { env });
     await fs.promises.rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });

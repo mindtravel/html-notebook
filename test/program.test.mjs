@@ -16,7 +16,8 @@ import { change } from '../src/pages.mjs';
 
 process.env.HTML_NOTEBOOK_LANG = 'en';
 const from = fileURLToPath(new URL('../src/', import.meta.url));
-let ports = 20000 + process.pid % 20000;
+// Not one a system hands out by itself, from 32768 on: any connection may have it. Nor one of the other two files that run at the same time.
+let ports = 20000 + process.pid % 4000;
 function library(t) {
   const root = path.join(fs.mkdtempSync(path.join(os.tmpdir(), '页面 ')), 'html-notebook');
   // Neither cpSync nor rmSync: on Windows, those of some versions of Node go astray in a folder of this name.

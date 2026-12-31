@@ -11,7 +11,7 @@ import { apply } from '../dsh/index.js';
 
 process.env.HTML_NOTEBOOK_LANG = 'en';
 const from = new URL('../src/', import.meta.url);
-let ports = 23000 + process.pid % 10000;
+let ports = 24200 + process.pid % 4000;
 
 function library(t) {
   const root = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'notebook dsh ')), 'html-notebook');
