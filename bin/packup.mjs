@@ -89,7 +89,8 @@ async function bringOver() {
     return retagged(led, tree(led).all.filter((it) => 'data-notebook' in it.attributes), (it) => attribute(it.tag, 'data-notebook', null));
   }));
   remove(main);
-  console.log(t('HTML Notebook is called Packup now, and its folder has the new name, too. Please reopen the pages and conversations that are open.', 'HTML Notebook 改名叫 Packup 了，文件夹也跟着改了名。开着的网页和对话，请重新打开。'));
+  console.log(t('HTML Notebook is called Packup now, and its folder has the new name, too. Please reopen the pages and conversations that are open.', 'HTML Notebook 改名叫 Packup 了，文件夹也跟着改了名。开着的网页和对话，请重新打开。')
+    + (existsSync(join(HOME, '.dsh')) ? t(' If DSH has the plugin html-notebook, remove it there, or it puts the old one back.', 'DSH 里装过旧插件 html-notebook 的，请删掉它，不然它会把旧的再装回来。') : ''));
   return had;
 }
 
@@ -100,6 +101,8 @@ async function install() {
   if (+process.versions.node.split('.')[0] < 20) throw Error(t(`Node 20 or newer is needed, this is ${process.version}`, `需要 Node 20 以上，现在是 ${process.version}`));
   try { execFileSync('git', ['--version'], { stdio: 'ignore', windowsHide: true }); } catch { throw Error(t('git is needed, for the history of your pages: https://git-scm.com', '需要 git，用来保留页面的历史版本：https://git-scm.com')); }
   const had = await bringOver(), empty = !existsSync(ROOT) || !readdirSync(ROOT).some((it) => !it.startsWith('.'));
+  // A plugin passes on what is said, and the person has to know no more than that.
+  if (ONLY) console.log = () => {};
   mkdirSync(PROGRAM, { recursive: true });
   // What an agent runs comes last: until then it is the old one, and from then on all is there that it needs.
   await cp(join(HERE, 'src'), PROGRAM, { recursive: true, filter: (it) => !it.endsWith('packup.mjs') });

@@ -162,6 +162,18 @@ test('added on its own, it puts Packup here for DSH alone, keeps it up to date, 
   assert.ok(!fs.existsSync(it.file('packup/.program')) && it.read('packup/读书/书单.html'));
 });
 
+test('what was HTML Notebook is brought over, and the person is told what is left to do in DSH', async (t) => {
+  const it = newHome(t);
+  it.put('html-notebook/.program/notebook.mjs', '');
+  it.put('html-notebook/.program/server.json', JSON.stringify({ port: ports++, key: 'k', language: 'en' }));
+  it.put('html-notebook/读书/书单.html', '<p>book list</p>\n');
+  const [said, folders, ...more] = await it.start();
+  assert.match(said, /^HTML Notebook is called Packup now, .* If DSH has the plugin html-notebook, remove it there, .*\nPlease tell the user\.$/);
+  assert.match(folders, /Their folders now:\n读书$/);
+  assert.deepEqual(more, []);
+  assert.deepEqual(await it.start(), [folders], 'once');
+});
+
 test('where something it needs is missing, each conversation is told, and it is tried again', async (t) => {
   const it = newHome(t), was = process.env.PATH, bin = it.file('bin');
   fs.mkdirSync(bin);

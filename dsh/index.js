@@ -20,7 +20,7 @@ const node = (words, input, seconds, env) => new Promise((done, fail) => {
   child.stdin.on('error', () => {}).end(input);
 });
 
-/** Puts Packup here, or brings it up to this version, for DSH alone, and says what stood in the way, if anything did. */
+/** Puts Packup here, or brings it up to this version, for DSH alone, and says what the person has to know of it, if anything: what stood in the way, say. */
 const install = safely(async (root) => {
   const program = join(root, '.program'), mine = JSON.parse(readFileSync(own('package.json'), 'utf8')).version;
   try {
@@ -28,8 +28,9 @@ const install = safely(async (root) => {
     if (existsSync(root) && !existsSync(program)) return '';
     // It is written last. Without it the program is older than that, or was not finished.
     const there = existsSync(join(program, 'version')) ? readFileSync(join(program, 'version'), 'utf8') : '0';
-    if (there.localeCompare(mine, 'en', { numeric: true }) < 0) await node([own('bin/packup.mjs'), 'install'], '', 60, { PACKUP_FOR: 'DSH' });
-    return '';
+    if (there.localeCompare(mine, 'en', { numeric: true }) >= 0) return '';
+    const said = await node([own('bin/packup.mjs'), 'install'], '', 60, { PACKUP_FOR: 'DSH' });
+    return said && said + 'Please tell the user.';
   } catch (problem) {
     const why = problem.code === 'ENOENT' ? 'Node.js 20 or newer is needed, https://nodejs.org' : problem.complained?.trim() || problem.message;
     return `Packup ${mine} could not be installed: ${why}\nPlease tell the user. It is tried again whenever DSH starts.`;
@@ -48,8 +49,8 @@ export function apply(ctx, { root: elsewhere } = {}) {
     return said ? message(JSON.parse(said).hookSpecificOutput.additionalContext, form) : null;
   });
   const begin = safely(async (agent, source, form = 'catalog') => {
-    const problem = await installed, said = await ask(agent, 'SessionStart', form, { source });
-    if (problem) agent.inject(message(problem, 'notice'));
+    const news = await installed, said = await ask(agent, 'SessionStart', form, { source });
+    if (news) agent.inject(message(news, 'notice'));
     if (said) agent.inject(said);
   });
   const once = (agent, source) => { if (begun.has(agent)) return; begun.add(agent); return begin(agent, source); };
