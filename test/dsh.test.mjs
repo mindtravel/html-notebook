@@ -60,6 +60,8 @@ function fakeAgent(ctx, id) {
   ctx.add(agent);
   return { agent, inbox };
 }
+/** As long as the plugin waits for the program. */
+const told = async (inbox) => { for (const end = Date.now() + 10_000; !inbox.length && Date.now() < end;) await new Promise((done) => setTimeout(done, 20)); };
 
 test('injects the folder list, feeds back page errors, and restores context after compaction', async (t) => {
   const it = library(t), ctx = fakeContext();
@@ -110,8 +112,7 @@ test('brings already-live sessions in when the plugin is enabled mid-session', a
   it.begin();
   const { agent, inbox } = fakeAgent(ctx, 'dsh-session-live');
   apply(ctx, { root: it.root });
-  // As long as the plugin waits for the program.
-  for (const end = Date.now() + 10_000; !inbox.length && Date.now() < end;) await new Promise((done) => setTimeout(done, 20));
+  await told(inbox);
   assert.equal(inbox.length, 1);
   assert.match(inbox[0].content[0].text, /Their folders now:\n读书/);
 });
@@ -121,9 +122,10 @@ test('a conversation may write in this one folder, by its real name, and only wh
   const lead = () => fs.symlinkSync(it.root, link, 'junction');
   /** What is allowed at the moment a tool begins. */
   const use = (agent) => ctx.emit('tools/pre-execute', { name: 'write', agent }, async () => [...policy.allowed]);
+  it.put('读书/书单', '<p>book list</p>\n');
   it.begin();
   lead();
-  const { agent: open } = fakeAgent(ctx, 'open before');
+  const { agent: open, inbox } = fakeAgent(ctx, 'open before');
   apply(ctx, { root: link });
   const { agent: resumed } = fakeAgent(ctx, 'resumed');
   await ctx.emit('agent/created', { agent: resumed, source: 'resume' });
@@ -131,6 +133,8 @@ test('a conversation may write in this one folder, by its real name, and only wh
   assert.deepEqual(policy.allowed, both);
   assert.deepEqual([await use(open), await use(resumed), await use()], [both, both, both]);
   assert.equal(policy.asked, 2, 'each only once');
+  // Nothing that still runs is to miss what is taken away now.
+  await told(inbox);
   // DSH refuses all that a conversation does which may write in a folder that is gone.
   fs.unlinkSync(link);
   assert.deepEqual(await use(resumed), [both[0]]);
@@ -145,7 +149,7 @@ test('works as ever in a DSH that cannot allow it, or fails to', async (t) => {
   const it = library(t), complaints = t.mock.method(console, 'warn', () => {}).mock;
   it.put('读书/书单', '<p>book list</p>\n');
   it.begin();
-  for (const [policy, times] of [[{}, 0], [{ registerWritableRoot() { throw new Error('not now'); } }, 2]]) {
+  for (const [policy, complained] of [[{}, []], [{ registerWritableRoot() { throw new Error('not now'); } }, ['[packup] not now', '[packup] not now']]]) {
     const ctx = fakeContext(policy);
     apply(ctx, { root: it.root });
     const { agent, inbox } = fakeAgent(ctx, 'dsh-session-older');
@@ -153,7 +157,7 @@ test('works as ever in a DSH that cannot allow it, or fails to', async (t) => {
     assert.match(inbox.map((it) => it.content[0].text).join(), /Their folders now:\n读书$/);
     // Nobody listens in the first one, and there nothing stands in the way.
     assert.equal(await ctx.emit('tools/pre-execute', { name: 'write', agent }, async () => 'goes on') ?? 'goes on', 'goes on');
-    assert.equal(complaints.callCount(), times);
+    assert.deepEqual(complaints.calls.flatMap((it) => it.arguments), complained);
   }
 });
 
