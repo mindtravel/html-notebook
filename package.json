@@ -1,7 +1,7 @@
 {
   "name": "html-notebook",
   "version": "0.6.0",
-  "description": "One bar on top turns plain HTML pages into a notebook you share with your agent. Find it, edit it in place, carry on in any agent. Your workflow stays as it is.",
+  "description": "Turns your projects, memory and habits into good-looking web pages that all your AI agents maintain together, with one-click editing and sharing.",
   "keywords": [
     "html",
     "notebook",

@@ -4,7 +4,7 @@
 
 <h1>HTML Notebook</h1>
 
-<p><b>One bar on top turns plain HTML pages into a notebook you share with your agent.</b><br>Find it, edit it in place, carry on in any agent. Your workflow stays as it is.</p>
+<p><b>Turns your projects, memory and habits into good-looking web pages</b><br>that all your AI agents maintain together, with one-click editing and sharing.</p>
 
 <p>
   <a href="#get-started">Get started</a> ·
