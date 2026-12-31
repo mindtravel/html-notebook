@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 (2026-12-31)
 
 - Contents has a box to search in, and the cursor is in it already. The names that match are there as you write, and below them the pages that say it, each with the line it is in. Enter opens the first one, a click any other, at these words. While the box is empty, the folders are there as ever.
 - An agent that writes a page from what it had read before you changed something there is told which of your changes are gone, and to put them back. Until now nobody noticed.
