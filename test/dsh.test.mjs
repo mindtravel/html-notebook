@@ -36,9 +36,17 @@ function library(t) {
   return it;
 }
 
-function fakeContext() {
+/** Where DSH allows a conversation to write besides its project, and how often it was asked to. */
+function fakePolicy() {
+  const allowed = [];
+  return { allowed, asked: 0, registerWritableRoot(session, folder) { const one = [session.id, folder]; this.asked++; allowed.push(one); return () => { if (allowed.includes(one)) allowed.splice(allowed.indexOf(one), 1); }; } };
+}
+
+function fakeContext(sandboxPolicy) {
   const handlers = new Map(), agents = [];
   return {
+    // What needs a part that this DSH does not have never begins.
+    inject(parts, begin) { assert.deepEqual(parts, ['sandboxPolicy']); if (sandboxPolicy) begin({ ...this, sandboxPolicy }); },
     agents: { list: () => agents, get: (id) => agents.find((one) => one.id === id) },
     add(agent) { agents.push(agent); return agent; },
     on(event, handler) { const list = handlers.get(event) ?? []; list.push(handler); handlers.set(event, list); return () => {}; },
@@ -108,12 +116,54 @@ test('brings already-live sessions in when the plugin is enabled mid-session', a
   assert.match(inbox[0].content[0].text, /Their folders now:\n读书/);
 });
 
+test('a conversation may write in this one folder, by its real name, and only while both are there', async (t) => {
+  const it = library(t), policy = fakePolicy(), ctx = fakeContext(policy), real = fs.realpathSync.native(it.root), link = path.join(path.dirname(it.root), 'link');
+  const lead = () => fs.symlinkSync(it.root, link, 'junction');
+  /** What is allowed at the moment a tool begins. */
+  const use = (agent) => ctx.emit('tools/pre-execute', { name: 'write', agent }, async () => [...policy.allowed]);
+  it.begin();
+  lead();
+  const { agent: open } = fakeAgent(ctx, 'open before');
+  apply(ctx, { root: link });
+  const { agent: resumed } = fakeAgent(ctx, 'resumed');
+  await ctx.emit('agent/created', { agent: resumed, source: 'resume' });
+  const both = [['open before', real], ['resumed', real]];
+  assert.deepEqual(policy.allowed, both);
+  assert.deepEqual([await use(open), await use(resumed), await use()], [both, both, both]);
+  assert.equal(policy.asked, 2, 'each only once');
+  // DSH refuses all that a conversation does which may write in a folder that is gone.
+  fs.unlinkSync(link);
+  assert.deepEqual(await use(resumed), [both[0]]);
+  assert.deepEqual(await use(open), []);
+  lead();
+  assert.deepEqual(await use(resumed), [both[1]]);
+  await ctx.emit('agent/disposed', { agent: resumed });
+  assert.deepEqual(policy.allowed, []);
+});
+
+test('works as ever in a DSH that cannot allow it, or fails to', async (t) => {
+  const it = library(t), complaints = t.mock.method(console, 'warn', () => {}).mock;
+  it.put('读书/书单', '<p>book list</p>\n');
+  it.begin();
+  for (const [policy, times] of [[{}, 0], [{ registerWritableRoot() { throw new Error('not now'); } }, 2]]) {
+    const ctx = fakeContext(policy);
+    apply(ctx, { root: it.root });
+    const { agent, inbox } = fakeAgent(ctx, 'dsh-session-older');
+    await ctx.emit('agent/created', { agent, source: 'startup' });
+    assert.match(inbox.map((it) => it.content[0].text).join(), /Their folders now:\n读书$/);
+    // Nobody listens in the first one, and there nothing stands in the way.
+    assert.equal(await ctx.emit('tools/pre-execute', { name: 'write', agent }, async () => 'goes on') ?? 'goes on', 'goes on');
+    assert.equal(complaints.callCount(), times);
+  }
+});
+
 test('says nothing, and breaks nothing, where it is not installed', async () => {
-  const ctx = fakeContext(), { agent, inbox } = fakeAgent(ctx, 'dsh-session-none'), original = { kind: 'accept' };
+  const policy = fakePolicy(), ctx = fakeContext(policy), { agent, inbox } = fakeAgent(ctx, 'dsh-session-none'), original = { kind: 'accept' };
   apply(ctx, { root: path.join(os.tmpdir(), 'nowhere', 'packup') });
   await ctx.emit('agent/created', { agent, source: 'startup' });
   assert.equal(await ctx.emit('tools/post-execute', { name: 'write', arguments: { path: 'packup/x.html' }, agent }, original, async () => original), original);
   assert.equal(inbox.length, 0);
+  assert.equal(policy.asked, 0);
 });
 
 /** A home of its own, in which DSH is and [others]; what the plugin asks for its home is told this one. */
@@ -128,14 +178,16 @@ function newHome(t, ...others) {
   });
   const read = (name) => fs.readFileSync(file(name), 'utf8'), put = (name, says) => { fs.mkdirSync(path.dirname(file(name)), { recursive: true }); fs.writeFileSync(file(name), says); };
   /** DSH is started, and a conversation in it; what that one is told. */
-  const start = async () => { const ctx = fakeContext(); apply(ctx); const { agent, inbox } = fakeAgent(ctx, 'dsh-session-new'); await ctx.emit('agent/created', { agent, source: 'startup' }); return inbox.map((it) => it.content[0].text); };
+  const start = async (policy) => { const ctx = fakeContext(policy); if (policy) fakeAgent(ctx, 'open before'); apply(ctx); const { agent, inbox } = fakeAgent(ctx, 'dsh-session-new'); await ctx.emit('agent/created', { agent, source: 'startup' }); return inbox.map((it) => it.content[0].text); };
   return { file, read, put, start };
 }
 
 test('added on its own, it puts Packup here for DSH alone, keeps it up to date, and does not bring it back', async (t) => {
   const it = newHome(t, '.claude'), skill = 'skills/packup/SKILL.md', version = 'packup/.program/version', bar = 'packup/.program/nav.js';
   it.put('.claude/settings.json', '{}');
-  assert.deepEqual(await it.start(), [], 'without pages there are no folders to name');
+  const policy = fakePolicy();
+  assert.deepEqual(await it.start(policy), [], 'without pages there are no folders to name');
+  assert.deepEqual(policy.allowed, ['open before', 'dsh-session-new'].map((name) => [name, fs.realpathSync.native(it.file('packup'))]), 'it is there only now');
   assert.match(it.read('.dsh/' + skill), /^---\r?\nname: packup/);
   assert.equal(it.read(version), JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version);
   assert.ok(fs.existsSync(it.file('packup/Welcome.html')));
@@ -189,8 +241,10 @@ test('it goes where the pages are to lie, and says so when that cannot be', asyn
   assert.ok(fs.existsSync(it.file(NAME + '/Welcome.html')) && !fs.existsSync(it.file('packup')));
   it.put('.packup', it.file('work'));
   it.put('work/mine.txt', '');
-  assert.match((await it.start()).join(), /^Packup [\d.]+ could not be installed: There are other things in .*work\. Name a folder [^\n]*\nPlease tell the user\./);
+  const policy = fakePolicy();
+  assert.match((await it.start(policy)).join(), /^Packup [\d.]+ could not be installed: There are other things in .*work\. Name a folder [^\n]*\nPlease tell the user\./);
   assert.deepEqual(fs.readdirSync(it.file('work')), ['mine.txt']);
+  assert.equal(policy.asked, 0, 'that folder is not one of pages');
 });
 
 test('where something it needs is missing, each conversation is told, and it is tried again', async (t) => {

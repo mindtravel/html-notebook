@@ -2,7 +2,7 @@
 // says. Whoever added only this plugin, from a market for instance, has no such program yet, so it sees to that first.
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { place } from '../src/place.mjs';
@@ -66,5 +66,23 @@ export function apply(ctx, { root: elsewhere } = {}) {
     const decision = await next();
     const said = exec.agent && await ask(exec.agent, 'PostToolUse', 'notice', { cwd: exec.host?.cwd ?? exec.agent.session?.header?.cwd, tool_name: exec.name, tool_input: exec.arguments });
     return said ? { ...decision, additionalContexts: [...decision.additionalContexts ?? [], said] } : decision;
+  });
+
+  // The pages are written without the person being asked each time: a conversation may write in this one folder, as long as it is there. In one that may write
+  // in a folder that is gone, DSH refuses everything else as well, so each tool looks again first. Before 0.2.2 DSH has no such thing, and goes on asking.
+  ctx.inject(['sandboxPolicy'], (scope) => {
+    const policy = scope.sandboxPolicy, allowed = new WeakMap();
+    if (!policy.registerWritableRoot) return;
+    const allow = safely((session, there = existsSync(program)) => {
+      const folder = there ? realpathSync.native(root) : undefined, had = allowed.get(session);
+      if (had?.folder === folder) return;
+      had?.end();
+      allowed.set(session, folder && { folder, end: policy.registerWritableRoot(session, folder) });
+    });
+    const first = async ({ agent }) => { await installed; return allow(agent.session); };
+    scope.on('agent/created', first);
+    for (const agent of ctx.agents.list()) first({ agent });
+    scope.on('tools/pre-execute', async ({ agent }, next) => { if (agent) await allow(agent.session); return next(); });
+    scope.on('agent/disposed', ({ agent }) => allow(agent.session, false));
   });
 }

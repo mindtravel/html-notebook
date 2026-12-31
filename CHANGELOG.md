@@ -4,6 +4,7 @@
 
 - HTML Notebook is called Packup now and has a new icon. `npx mindtravel-packup install` takes over what you have: your pages stay in the folder they are in. In DSH, add the plugin `mindtravel-packup` and remove `html-notebook`.
 - The pages can lie in any folder: `npx mindtravel-packup install ~/Documents/Pages`.
+- In DSH your agent writes a page without asking you each time: the plugin lets it write in this one folder and nowhere else. On Windows that is true of the file tools of DSH; a command that changes something there still asks. DSH 0.2.2 or newer is needed.
 - Fixed: with Node 20, installing it or starting its program could end midway without a word.
 
 ## 0.6.1 (2026-12-31)
