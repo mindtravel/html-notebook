@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { check } from '../src/notebook.mjs';
+import { check } from '../src/check.mjs';
 
 const cli = fileURLToPath(new URL('../bin/html-notebook.mjs', import.meta.url));
 function home(t, ...folders) {
@@ -75,12 +75,12 @@ test('all of it is in the language it was installed in, until another is asked f
   delete it.env.HTML_NOTEBOOK_LANG;
   assert.match(it.run('install', 'zh'), /你的笔记本：[^]*欢迎|你的笔记本：[^]*%E6%AC%A2/);
   assert.match(skill(), chinese);
-  assert.match(bar(), /'true' === 'true'/);
+  assert.match(bar(), /"zh":true/);
   assert.match(it.run('check'), /没有问题/);
   assert.match(it.run('install'), /你的笔记本/, 'an update keeps it');
   assert.doesNotMatch(it.run('install', 'en'), /笔记本/);
   assert.doesNotMatch(skill(), chinese);
-  assert.match(bar(), /'false' === 'true'/);
+  assert.match(bar(), /"zh":false/);
   assert.match(it.run('check'), /No problems/);
   assert.equal(it.json('html-notebook/.program/server.json').key, 'k');
   assert.throws(() => it.run('install', 'fr'));

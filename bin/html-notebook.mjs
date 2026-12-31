@@ -8,90 +8,28 @@ import { cp, rm } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { atHome, show } from '../src/notebook.mjs';
 
 const HERE = dirname(dirname(fileURLToPath(import.meta.url))), HOME = homedir();
 const ROOT = join(HOME, 'html-notebook'), PROGRAM = join(ROOT, '.program'), MAIN = join(PROGRAM, 'notebook.mjs'), NAME = 'html-notebook';
-const quietly = (work, otherwise) => { try { return work(); } catch { return otherwise; } };
 /** The one agent to install it for, when that agent's plugin does so. */
 const ONLY = process.env.HTML_NOTEBOOK_FOR;
-/** `install en` or `install zh`; otherwise as it was installed before, or as this computer speaks. */
-const before = quietly(() => JSON.parse(readFileSync(join(PROGRAM, 'server.json'), 'utf8')), {});
+/** How it was installed before. */
+let before = {};
+try { before = JSON.parse(readFileSync(join(PROGRAM, 'server.json'), 'utf8')); } catch { /* It was not. */ }
+/** `install en` or `install zh`; otherwise as before, or as this computer speaks. */
 const LANGUAGE = ['en', 'zh'].find((it) => (process.argv[3] ?? before.language ?? process.env.HTML_NOTEBOOK_LANG ?? Intl.DateTimeFormat().resolvedOptions().locale).startsWith(it)) ?? 'en';
-const t = (en, zh) => LANGUAGE === 'zh' ? zh : en;
-const WRITES = 'Bash|PowerShell|Write|Edit|MultiEdit';
+// So does the program itself, of which some parts are used here: it is asked in which language only once, when it is loaded.
+process.env.HTML_NOTEBOOK_LANG = LANGUAGE;
+const [{ atHome, quietly, t }, { AGENTS, isMap, ours }, { show }] = await Promise.all(['base', 'agents', 'browser'].map((it) => import(`../src/${it}.mjs`)));
+
 const quote = (path) => `"${path.replaceAll('\\', '/')}"`;
 // On Windows a command that begins with a quote is taken apart by cmd.exe, so there Node is found by its name. Elsewhere an app may not know
 // where Node is, so it is told: where it is now, and where it usually is, for when an update has taken that away.
 const NODE = process.platform === 'win32' ? 'node' : `PATH=${quote(dirname(process.execPath) + ':$PATH:/opt/homebrew/bin:/usr/local/bin')} node`;
-const hook = (agent) => ({ type: 'command', command: `${NODE} ${quote(MAIN)} hook ${agent}`, timeout: 10 });
-const ours = (it) => JSON.stringify(it ?? null).includes('html-notebook/.program/notebook.mjs');
+const hook = (id) => ({ type: 'command', command: `${NODE} ${quote(MAIN)} hook ${id}`, timeout: 10 });
 
 /** Where [path] in the person's home really is, links followed. */
 const real = (path) => quietly(() => realpathSync(join(HOME, path)), join(HOME, path));
-const isMap = (it) => !!it && typeof it === 'object' && !Array.isArray(it);
-/** Hooks in the form Claude Code began, which most have taken over: a list for each event, named [start] and [after]. Some take the
- * command without a group around it, [flat], and some want the [version] of the form, which has been 1 in all of them. */
-const events = (agent, { matcher, start = 'SessionStart', after = 'PostToolUse', timeout = 10, limit = 'timeout', flat = false, version } = {}) => ({
-  add: (all) => {
-    if (version) all.version ??= version;
-    all.hooks ??= {};
-    // A form that came later: what is not understood is not written to, for the person's own hooks are in there too.
-    if (version && all.version !== version || !isMap(all.hooks) || [start, after].some((it) => !Array.isArray(all.hooks[it] ?? []))) throw Error(t('Its hooks are in a form not known here, so they were left as they are', '它的钩子换了格式，没有动它'));
-    const { timeout: _, ...one } = hook(agent), entry = { ...one, [limit]: timeout };
-    (all.hooks[start] ??= []).push(flat ? entry : { hooks: [entry] });
-    (all.hooks[after] ??= []).push(flat ? entry : { ...matcher && { matcher }, hooks: [entry] });
-  },
-  remove: (all) => {
-    if (!isMap(all.hooks)) return;
-    for (const [event, groups] of Object.entries(all.hooks)) {
-      if (!Array.isArray(groups) || !ours(groups)) continue;
-      all.hooks[event] = groups.map((it) => !ours(it) ? it : Array.isArray(it.hooks) ? { ...it, hooks: it.hooks.filter((one) => !ours(one)) } : null).filter((it) => it && (!Array.isArray(it.hooks) || it.hooks.length));
-      if (!all.hooks[event].length) delete all.hooks[event];
-    }
-    if (!Object.keys(all.hooks).length) delete all.hooks;
-  },
-});
-/** The folder of skills that many agents read besides their own, or instead of it. */
-const SHARED = '.agents/skills', DEVIN = process.platform === 'win32' ? 'AppData/Roaming/devin' : '.config/devin';
-const TRAE = t('see that the two new hooks are on under Settings > Hooks', '在 设置 > Hooks 里确认新加的两个钩子是打开的');
-/** Who is here when one of the folders [home] is, where it reads skills, and its settings for hooks, written only when [within] is there.
- * Hooks are only for those that say in their documentation that both the start of a conversation and what follows a tool can tell the
- * agent something: one that got the folders but never the faults would believe its pages are checked. The others are told by the skill
- * to run the check themselves. All folders are those the documentation names, none holds a version. */
-const AGENTS = [
-  { name: 'Claude Code', home: ['.claude'], skills: '.claude/skills', settings: '.claude/settings.json', ...events('claude', { matcher: WRITES }) },
-  // Its own folder of skills still works, but is called deprecated in its source.
-  { name: 'Codex', home: ['.codex'], skills: SHARED, before: '.codex/skills', settings: '.codex/hooks.json', ...events('codex'), then: t('open Codex, run /hooks and trust the two new ones', '打开 Codex，运行 /hooks，信任新加的两个钩子') },
-  { name: 'Antigravity', home: ['.gemini/config'], skills: '.gemini/config/skills', settings: '.gemini/config/hooks.json',
-    add: (all) => { all[NAME] = { SessionStart: [hook('gemini')], PreInvocation: [hook('gemini')], PostToolUse: [{ matcher: '*', hooks: [hook('gemini')] }] }; }, remove: (all) => { delete all[NAME]; } },
-  // Its hooks are a plugin, dsh/index.js, which DSH puts in itself.
-  { name: 'DSH', home: ['.dsh'], skills: '.dsh/skills', then: t('add github:mindtravel/html-notebook as a plugin in DSH', '在 DSH 里把 github:mindtravel/html-notebook 加为插件') },
-  { name: 'Cursor', home: ['.cursor'], skills: SHARED, settings: '.cursor/hooks.json', ...events('cursor', { start: 'sessionStart', after: 'postToolUse', flat: true, version: 1 }) },
-  // A file of our own among its hooks. The names of the events with a capital have it send the same fields as Claude Code.
-  { name: 'VS Code, GitHub Copilot', home: ['.copilot', '.vscode'], skills: SHARED, settings: `.copilot/hooks/${NAME}.json`, within: '.copilot', ...events('copilot', { limit: 'timeoutSec', flat: true, version: 1 }) },
-  { name: 'Windsurf (Devin Desktop)', home: [DEVIN, '.codeium/windsurf'], skills: SHARED, settings: DEVIN + '/config.json', within: DEVIN, ...events('devin') },
-  // It counts in milliseconds.
-  { name: 'Gemini CLI', home: ['.gemini/settings.json'], skills: SHARED, settings: '.gemini/settings.json', ...events('gemini-cli', { after: 'AfterTool', timeout: 10_000 }) },
-  { name: 'Trae', home: ['.trae'], skills: '.trae/skills', settings: '.trae/hooks.json', ...events('trae'), then: TRAE },
-  { name: 'Trae CN', home: ['.trae-cn'], skills: '.trae-cn/skills', settings: '.trae-cn/hooks.json', ...events('trae'), then: TRAE },
-  { name: 'CodeBuddy', home: ['.codebuddy'], skills: '.codebuddy/skills', settings: '.codebuddy/settings.json', ...events('codebuddy'), then: t('open CodeBuddy, run /hooks and approve the two new ones', '打开 CodeBuddy，运行 /hooks，审核新加的两个钩子') },
-  { name: 'WorkBuddy', home: ['.workbuddy'], skills: '.workbuddy/skills' },
-  { name: 'Qoder', home: ['.qoder'], skills: '.qoder/skills' },
-  { name: 'Qoder CN', home: ['.qoder-cn'], skills: '.qoder-cn/skills' },
-  { name: 'QoderWork', home: ['.qoderwork'], skills: '.qoderwork/skills' },
-  { name: 'Kiro', home: ['.kiro'], skills: '.kiro/skills' },
-  { name: 'Cline', home: ['.cline'], skills: '.cline/skills' },
-  { name: 'OpenCode', home: ['.config/opencode'], skills: SHARED },
-  { name: 'Zed', home: ['.config/zed', 'AppData/Roaming/Zed'], skills: SHARED },
-  { name: 'JetBrains Junie', home: ['.junie'], skills: SHARED },
-  { name: 'Kimi', home: ['.kimi-code', '.kimi'], skills: SHARED },
-  { name: 'Roo Code', home: ['.roo'], skills: SHARED },
-  { name: 'Qwen Code', home: ['.qwen'], skills: SHARED },
-  { name: 'Kilo Code', home: ['.kilo', '.config/kilo'], skills: SHARED },
-  { name: 'Droid', home: ['.factory'], skills: SHARED },
-  { name: 'OpenClaw', home: ['.openclaw'], skills: SHARED },
-];
 
 /** What settings say. Letters that are not UTF-8 are not guessed at: they would be written back as something else. */
 const parse = (bytes) => JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes).trim() || '{}');
@@ -124,7 +62,9 @@ async function install() {
   try { execFileSync('git', ['--version'], { stdio: 'ignore', windowsHide: true }); } catch { throw Error(t('git is needed, for the history of your pages: https://git-scm.com', '需要 git，用来保留页面的历史版本：https://git-scm.com')); }
   const empty = !existsSync(ROOT) || !readdirSync(ROOT).some((it) => !it.startsWith('.'));
   mkdirSync(PROGRAM, { recursive: true });
-  await cp(join(HERE, 'src'), PROGRAM, { recursive: true });
+  // What an agent runs comes last: until then it is the old one, and from then on all is there that it needs.
+  await cp(join(HERE, 'src'), PROGRAM, { recursive: true, filter: (it) => !it.endsWith('notebook.mjs') });
+  copyFileSync(join(HERE, 'src', 'notebook.mjs'), MAIN);
   writeFileSync(join(PROGRAM, 'server.json'), JSON.stringify({ ...before, language: LANGUAGE }));
   // Both languages are in it: [[中文|English]].
   if (empty) writeFileSync(FIRST, readFileSync(join(HERE, 'locale', 'welcome.html'), 'utf8').replace(/\[\[(.*?)\|(.*?)\]\]/g, (_, zh, en) => t(en, zh)));
@@ -144,7 +84,7 @@ async function install() {
     if (ONLY) continue;
     try {
       if (!existsSync(join(HOME, agent.within ?? ''))) throw Error(t(`There is no ~/${agent.within} for its hooks`, `没有 ~/${agent.within}，钩子没处放`));
-      const fresh = !agent.settings || settings(agent, (all) => { agent.remove(all); agent.add(all); });
+      const fresh = !agent.settings || settings(agent, (all) => { agent.remove(all); agent.add(all, hook(agent.id)); });
       console.log(`  ${agent.name}: ` + t('ready', '好了') + (fresh && agent.then ? t(', once you ', '，还差一步：') + agent.then : ''));
     } catch (problem) { console.log(`  ${agent.name}: ` + t('skill only. ', '只装了 skill。') + problem.message); }
   }

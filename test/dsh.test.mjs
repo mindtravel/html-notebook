@@ -15,8 +15,7 @@ let ports = 23000 + process.pid % 10000;
 
 function library(t) {
   const root = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'notebook dsh ')), 'html-notebook');
-  fs.mkdirSync(path.join(root, '.program'), { recursive: true });
-  for (const name of ['notebook.mjs', 'nav.js', 'open.html', 'edit.js', 'katex']) fs.cpSync(new URL(name, from), path.join(root, '.program', name), { recursive: true });
+  fs.cpSync(from, path.join(root, '.program'), { recursive: true });
   const port = ports++;
   fs.writeFileSync(path.join(root, '.program/server.json'), JSON.stringify({ port, key: 'k', language: 'en' }));
   const file = (name) => path.join(root, name);
@@ -198,17 +197,20 @@ for (const [dsh, named] of [['0.3', (file) => file], ['0.4', (file) => file.path
     remote: { workspaceFiles: { readBytes: async (session, file, { baseFile }) => { try { return { ok: true, value: { data: fs.readFileSync(path.join(path.dirname(baseFile), named(file))) } }; } catch { return { ok: false }; } } } },
   });
   const address = (file) => 'dsh-resource://file/session/s1/' + file.replaceAll('\\', '/').split('/').map(encodeURIComponent).join('/');
-  const show = async (file) => {
-    const tab = { id: 't1', contentId: address(file) }, before = places.length + given.length;
-    Page({ useTabInfo: () => ({ tab }) });
-    for (let i = 0; i < 200 && places.length + given.length === before; i++) await new Promise((done) => setTimeout(done, 20));
-    return Page({ useTabInfo: () => ({ tab }) });
-  };
+  const show = (file) => Page({ useTabInfo: () => ({ tab: { id: 't1', contentId: address(file) } }) });
+  const until = async (test) => { for (let i = 0; i < 200 && !test(); i++) await new Promise((done) => setTimeout(done, 20)); };
   assert.equal(tabs[0].title(address(it.file('读书/书单.html'))), '书单');
-  const { src } = await show(it.file('读书/书单.html'));
-  assert.match(await fetch(src).then((reply) => reply.text()), /book list/);
+  show(it.file('读书/书单.html'));
+  await until(() => places.length);
+  const reply = await fetch(show(it.file('读书/书单.html')).src);
+  assert.match(await reply.text(), /book list/);
+  // A browser asks this before it lets DSH see that there is an answer.
+  assert.equal(reply.headers.get('access-control-allow-origin'), '*');
   assert.equal(given.length, 0);
-  // A folder that only has the name.
-  await show('/elsewhere/html-notebook/a.html');
-  assert.equal(JSON.stringify(given), JSON.stringify([['s1', address('/elsewhere/html-notebook/a.html'), { kind: 'text', replaceTab: 't1' }]]));
+  // A folder that only has the name, and one of which the program does not run while that of other pages listens there.
+  const others = ['/elsewhere/html-notebook/a.html', path.join(path.dirname(it.root), 'other/html-notebook/a.html')];
+  fs.mkdirSync(path.dirname(others[1]), { recursive: true });
+  fs.writeFileSync(path.join(path.dirname(others[1]), '.nav.js'), `})(${it.port}, 'other', '');\n`);
+  for (const file of others) { show(file); await until(() => given.some(([, at]) => at === address(file))); }
+  assert.equal(JSON.stringify(given), JSON.stringify(others.map((file) => ['s1', address(file), { kind: 'text', replaceTab: 't1' }])));
 });

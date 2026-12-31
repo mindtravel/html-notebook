@@ -1,6 +1,5 @@
 // The bar, writing in a page, copying it and following its file, in a real browser with the program running beside the pages.
 import assert from 'node:assert/strict';
-import {execFileSync, spawn} from 'node:child_process';
 import fs from 'node:fs/promises';
 import http from 'node:http';
 import os from 'node:os';
@@ -8,44 +7,16 @@ import path from 'node:path';
 import test, {after, before} from 'node:test';
 import {pathToFileURL} from 'node:url';
 import * as playwright from 'playwright';
+import {running} from './running.mjs';
 
 process.env.HTML_NOTEBOOK_LANG = 'en';
-const from = new URL('../src/', import.meta.url);
+const from = new URL('../src/', import.meta.url), {barOf} = await import('../src/pages.mjs');
 let browser;
 before(async () => { browser = await playwright[process.env.BROWSER ?? 'chromium'].launch({executablePath: process.env.CHROME, ignoreDefaultArgs: ['--hide-scrollbars']}); });
 after(() => browser.close());
 
 /** Waits until it is so. */
 const until = async so => { for (let i = 0; !await so(); i++) { assert.ok(i < 300, String(so)); await new Promise(done => setTimeout(done, 50)); } };
-
-/** A folder of pages with the program beside them running, as it does in the background. */
-async function running(pages, env = {}) {
-  const place = await fs.mkdtemp(path.join(os.tmpdir(), '页面 ')), root = path.join(place, 'html-notebook'), program = path.join(root, '.program');
-  const free = http.createServer();
-  await new Promise(done => free.listen(0, '127.0.0.1', done));
-  const {port} = free.address();
-  await new Promise(done => free.close(done));
-  await fs.mkdir(program, {recursive: true});
-  for (const name of ['notebook.mjs', 'nav.js', 'open.html', 'edit.js', 'katex']) await fs.cp(new URL(name, from), path.join(program, name), {recursive: true});
-  await fs.writeFile(path.join(program, 'server.json'), JSON.stringify({port, key: 'k1'}));
-  const file = name => path.join(root, name + '.html');
-  const put = async (name, text) => { await fs.mkdir(path.dirname(file(name)), {recursive: true}); await fs.writeFile(file(name), '\uFEFF' + text + '\n<script src=".nav.js"></script>\n'); };
-  for (const [name, text] of Object.entries(pages)) await put(name, text);
-  let server;
-  const serve = async () => {
-    server = spawn(process.execPath, [path.join(program, 'notebook.mjs'), 'serve'], {stdio: 'inherit', env: {...process.env, ...env}});
-    const listens = async () => fetch(`http://127.0.0.1:${JSON.parse(await fs.readFile(path.join(program, 'server.json'), 'utf8')).port}/edit.js`).then(async it => (await it.text()).includes('export'), () => false);
-    for (let i = 0; i < 200 && !await listens(); i++) await new Promise(done => setTimeout(done, 25));
-  };
-  await serve();
-  // Only now, or the check would start one itself.
-  const check = () => execFileSync(process.execPath, [path.join(program, 'notebook.mjs')]);
-  check();
-  return {
-    check, root, port, serve, file, put, address: name => pathToFileURL(file(name)).href, says: async name => (await fs.readFile(file(name), 'utf8')).replace('\uFEFF', '').replace('\n<script src=".nav.js"></script>\n', '').replace(/ data-notebook="\d+"/g, ''),
-    stop: () => new Promise(done => { if (server.exitCode ?? server.signalCode) done(); else { server.once('exit', done); server.kill(); } }), async close() { await this.stop(); await fs.rm(place, {recursive: true, force: true}); },
-  };
-}
 
 test('a page opened as a file shows the folders and leads to every page', async () => {
   const place = await fs.mkdtemp(path.join(os.tmpdir(), '页面 '));
@@ -57,13 +28,15 @@ test('a page opened as a file shows the folders and leads to every page', async 
       '工作/会议/周会': '<p>第三张</p>',
       '日记': '<p>第四张</p>',
     };
-    const folders = ['', ['工作', ['会议', '周会'], ['论文', '开题', '综述 100%#1']], '日记'];
-    const code = (await fs.readFile(new URL('nav.js', from), 'utf8')).replace('{name}', '\\html-notebook').replace('{others}', 'none').replace('{passing}', '[type=search]').replace('{verbatim}', 'pre').replace('{zh}', 'false').replace('{formula}', '/none/g').replaceAll('{port}', '9').replace('{pages}', Buffer.from(JSON.stringify(folders)).toString('base64'));
+    // Where nothing listens.
+    await fs.mkdir(path.join(root, '.program'), {recursive: true});
+    await fs.writeFile(path.join(root, '.program/server.json'), JSON.stringify({port: 9, key: 'k'}));
+    const code = barOf(root, Object.keys(texts).map(it => it + '.html').sort());
     for (const [name, text] of Object.entries(texts)) {
       const file = path.join(root, name + '.html');
       await fs.mkdir(path.dirname(file), {recursive: true});
       await fs.writeFile(file, '\uFEFF' + text + '\n<script src=".nav.js"></script>\n');
-      await fs.writeFile(path.join(path.dirname(file), '.nav.js'), '\uFEFF' + code);
+      await fs.writeFile(path.join(path.dirname(file), '.nav.js'), code);
     }
     const page = await browser.newPage({viewport: {width: 800, height: 600}});
     const failures = [];
@@ -593,14 +566,14 @@ test('a page opened as a file is written in on the same page', async () => {
     await page.keyboard.type('W');
     await says('yours was kept');
     assert.equal(await pages.says('工作/周报'), '<p>别处改的W</p>');
-    // The page is gone: nothing is written, and what was typed is not left.
-    await fs.rename(pages.file('工作/周报'), pages.file('工作/搬走'));
+    // The page is gone from the notebook: nothing is written, and what was typed is not left.
+    await fs.rename(pages.file('工作/周报'), pages.file('../搬走'));
     await page.keyboard.type('Z');
     await says('Not saved: This page is gone');
     await page.keyboard.press('Escape');
     await says('Not saved');
     assert.equal(await page.getByRole('button', {name: 'Done', exact: true}).count(), 1, 'what is not kept is not left');
-    await fs.rename(pages.file('工作/搬走'), pages.file('工作/周报'));
+    await fs.rename(pages.file('../搬走'), pages.file('工作/周报'));
     // With nothing more typed, leaving tries the same words again.
     await read();
     // Someone's work gave way: that is still said.

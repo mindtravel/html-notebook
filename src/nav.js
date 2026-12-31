@@ -1,17 +1,17 @@
 // The bar at the top of every page: the folders the page lies in, each opening what is in it, and the page to write in and to give away.
-// notebook.mjs puts this file, the same everywhere, into each folder with pages, and into each page the line that loads it.
+// The program (pages.mjs) puts this file, the same everywhere, into each folder with pages, and into each page the line that loads it.
 ((port, key, packed) => {
   // Loaded once more only to say where the program listens now, and which pages there are.
   const known = Symbol.for('html-notebook');
   if (window[known]) return window[known](port, key, packed);
-  let program = '';
-  (window[known] = (port, now, pages) => { program = 'http://127.0.0.1:' + port + '/'; key = now; if (pages !== packed) { packed = pages; fill(); } })(port, key, packed);
-  const t = (en, zh) => '{zh}' === 'true' ? zh : en;
-  const [, root, rest] = location.href.match(/^(.*\/{name}\/)([^?#]*)/);
-  const here = decodeURIComponent(rest).replace(/\.html$/, '');
-  const steps = here.split('/');
+  window[known] = (at, now, pages) => { port = at; key = now; if (pages !== packed) { packed = pages; fill(); } };
+  // What the program knows: where it is reached; the name of the notebook, and its language; what a formula looks like, in what there is none, and what else may draw them; what a person fills in only for the moment; which files are run.
+  const programAt = {programAt}, { notebook, zh, formula, verbatim, others, passing, scripts } = {given};
+  const t = (en, cn) => zh ? cn : en;
+  const [whole] = location.href.split(/[?#]/), own = `/${encodeURIComponent(notebook)}/`, root = whole.slice(0, whole.lastIndexOf(own) + own.length);
+  const here = decodeURIComponent(whole.slice(root.length)).replace(/\.html$/, ''), steps = here.split('/');
   const safe = (text) => text.replace(/[&<>"]/g, (it) => `&#${it.charCodeAt(0)};`);
-  const address = (page) => root + page.split('/').map(encodeURIComponent).join('/') + '.html';
+  const url = (path) => root + path.split('/').map(encodeURIComponent).join('/'), address = (page) => url(page) + '.html';
   const list = ([, ...inside], at) => inside.map((it) => typeof it === 'string'
     ? `<a href="${safe(address(at + it))}"${at + it === here ? ' autofocus' : ''}>${safe(it)}</a>`
     : `<details${here.startsWith(at + it[0] + '/') ? ' open' : ''}><summary>${safe(it[0])}</summary>${list(it, at + it[0] + '/')}</details>`).join('');
@@ -135,17 +135,17 @@
   let closed = t('HTML Notebook is not running. Start it: node ~/html-notebook/.program/notebook.mjs start', '后台程序没开，和 agent 说句话再试');
   // Or the page lets nothing in it connect to anything, and that holds for the bar, too.
   addEventListener('securitypolicyviolation', ({ blockedURI }) => {
-    if (blockedURI.startsWith(program.slice(0, -1))) closed = t('This page forbids all connections (Content-Security-Policy): searching the text, editing and copying do not work here', '这一页自己禁止了联网（Content-Security-Policy），搜正文、编辑和复制在这里用不了');
+    if (blockedURI.startsWith(programAt(port).slice(0, -1))) closed = t('This page forbids all connections (Content-Security-Policy): searching the text, editing and copying do not work here', '这一页自己禁止了联网（Content-Security-Policy），搜正文、编辑和复制在这里用不了');
   });
   // It may listen elsewhere since this page was opened: the bar's own file says where.
   const again = () => new Promise((done) => {
     const bar = document.createElement('script');
-    bar.src = root + here.split('/').slice(0, -1).map((it) => encodeURIComponent(it) + '/').join('') + '.nav.js?' + Date.now();
+    bar.src = url([...steps.slice(0, -1), '.nav.js'].join('/')) + '?' + Date.now();
     bar.onload = bar.onerror = () => { bar.remove(); done(); };
     document.head.append(bar);
   });
   const reach = (what) => what().catch(() => again().then(what));
-  const question = (what) => `${program}page?${new URLSearchParams({ key, do: what, page: here })}`;
+  const question = (what) => programAt(port, 'page', { key, do: what, page: here });
   // Without `fetch`: a page that shows itself without its server has put one of its own there.
   const post = (what, body) => new Promise((done, fail) => {
     const it = Object.assign(new XMLHttpRequest(), { responseType: 'json', onload: () => it.response ? done(it.response) : fail(), onerror: fail });
@@ -155,7 +155,7 @@
   const ask = (what, body) => reach(() => post(what, body)).catch(() => ({ says: closed }));
   // A formula is LaTeX in the file, where an agent and the person can change it. The program draws it.
   const formulas = [], words = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-  if (!document.querySelector('{others}')) while (words.nextNode()) if (!words.currentNode.parentElement.closest('script,style,{verbatim}')) formulas.push(...[...words.currentNode.data.matchAll({formula})].map((it) => [words.currentNode, it]));
+  if (!document.querySelector(others)) while (words.nextNode()) if (!words.currentNode.parentElement.closest('script,style,' + verbatim)) formulas.push(...[...words.currentNode.data.matchAll(RegExp(...formula))].map((it) => [words.currentNode, it]));
   // From the last one on, so that the places of those before it stay.
   const parts = formulas.reverse().map(([text, it]) => { const part = text.splitText(it.index); part.splitText(it[0].length); return part; });
   const undrawn = t('The formulas are not drawn yet. ', '公式还没排版：');
@@ -170,7 +170,7 @@
   draw();
   // What the person picks, ticks and fills in goes into the file, as the words do; not what is only looked for, nor what nobody is to read. Each has a number there, by which it is found again wherever a script puts it.
   const controls = {
-    all: [], kinds: 'select,textarea,input:not({passing})',
+    all: [], kinds: `select,textarea,input:not(${passing})`,
     holds: (el) => /^(checkbox|radio)$/.test(el.type) ? el.checked : el.options ? [...el.options].map((it) => it.selected).join() : el.value,
   };
   /** [els] with their numbers. Where a script has made copies of one, none of them is it. */
@@ -189,7 +189,7 @@
     const { source, again, says: why } = await ask('open');
     if (source === undefined) { late = true; throw why; }
     if (again || late && controls.all.some((it) => !it.number)) { done = did; location.reload(); return new Promise(() => {}); }
-    return (await import(program + 'edit.js')).keep({ source, says, ask, controls, t });
+    return (await import(programAt(port, 'edit.js'))).keep({ source, says, ask, controls, t });
   };
   const prepare = async () => { if (controls.all.length) keeper ??= await ready(); };
   // As the page's own scripts have made it. The person may have been faster.
@@ -223,7 +223,7 @@
   addEventListener('beforeunload', (event) => { if (waits()) { keep(); event.preventDefault(); } });
   copy.onclick = async () => { says.value = '…'; await keep(); says.value = (await ask('copy')).says; };
   // One press at a time: the page is made ready for writing only once.
-  button.onclick = () => { button.disabled = true; keep().then(() => reach(() => import(program + 'edit.js'))).then((it) => it.edit({ button, says, ask, controls, t }), () => { says.value = closed; }).finally(() => { button.disabled = false; }); };
+  button.onclick = () => { button.disabled = true; keep().then(() => reach(() => import(programAt(port, 'edit.js')))).then((it) => it.edit({ button, says, ask, controls, t }), () => { says.value = closed; }).finally(() => { button.disabled = false; }); };
   // What a link leads to may have been moved since this page was opened. The program knows where it is now: the browser waits for that, and then does with the link what it always does.
   // It would wait for ever for a program that hangs: one that has not answered since a second is not asked, nor one that was not there just now.
   let asked = 0, until = 0;
@@ -280,7 +280,7 @@
   // click on it would, and runs a script that lies among the pages, unless only its path stands in the words. While the mouse is on the link the bar says what it does.
   const linked = (event) => {
     const link = event.composedPath()[0].closest?.('a[href]:not([download])'), to = `${link?.href ?? ''}`.split('#')[0].replace(/^[a-z]:[\\/]/i, 'file:///$&'), inside = to.startsWith(root);
-    return { to: inside ? !/\.html?(\?|$)/i.test(to) && to.slice(root.length) : to.startsWith('file:') && to, runs: inside && !mentions.has(link) && /\.({runs})$/i.test(to) };
+    return { to: inside ? !/\.html?(\?|$)/i.test(to) && to.slice(root.length) : to.startsWith('file:') && to, runs: inside && !mentions.has(link) && RegExp(`\\.(${scripts})$`, 'i').test(to) };
   };
   let said = '';
   for (const kind of ['mouseover', 'mouseout']) document.addEventListener(kind, (event) => {

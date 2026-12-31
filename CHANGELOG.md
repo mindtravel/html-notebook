@@ -3,8 +3,15 @@
 ## Unreleased
 
 - Contents has a box to search in, and the cursor is in it already. The names that match are there as you write, and below them the pages that say it, each with the line it is in. Enter opens the first one, a click any other, at these words. While the box is empty, the folders are there as ever.
+- An agent that writes a page from what it had read before you changed something there is told which of your changes are gone, and to put them back. Until now nobody noticed.
+- When you and an agent write in a page at the same time, much more of what the agent wrote stays. Only where both have changed the very same words are yours kept and its given up, and lines that each has added in the same place are both there.
+- What the program cannot do, keep a snapshot, say, is told to your agent, once, so that you hear of it.
 - In Orca a link to a certain place in another page leads to that place, also when it is the first one you follow in a tab. The page had opened at its top.
 - A snapshot leaves out files of more than 10 MB. Each new version of a video was kept as a whole, and that could take longer than an agent waits.
+- Fixed: what you had just changed could be lost when a check wrote into the page at the very same moment.
+- Fixed: where you and an agent wrote at the same time, what it had changed could end up in the line beside its own.
+- Fixed: a link that follows what was moved was changed in the wrong place when its tag had `href=` in its title, say.
+- Fixed: when HTML Notebook was removed while its program was starting, a part of it could come back.
 - Fixed: while a page was written in, Contents stayed open when you clicked into the words, and Escape in it ended the writing, too.
 - Fixed: on a page that puts a function of its own in the place of `fetch`, to show itself without its server, say, nothing in the bar worked but Contents.
 - Fixed: on a page with a Content-Security-Policy the bar could be without its looks, and it said that the program was not running when it was the page that let nothing connect.

@@ -63,7 +63,8 @@
   },
   "scripts": {
     "test": "node --test test/program.test.mjs test/install.test.mjs test/dsh.test.mjs",
-    "test:browser": "node --test test/browser.test.mjs"
+    "test:browser": "node --test test/browser.test.mjs test/editor.test.mjs",
+    "test:random": "node test/random/all.mjs"
   },
   "devDependencies": {
     "playwright": "^1.50.0"

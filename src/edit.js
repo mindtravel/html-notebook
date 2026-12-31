@@ -1,29 +1,24 @@
 // Writing in a page. The file is drawn once more above the page, each of its elements numbered before any script runs. Every line of it becomes
 // a field that takes words, plain, bold or italic, and nothing else: whatever more there is to a page is an agent's to change. What is typed is
 // taken over into a tree of the file's own pieces, which, put together again, are the file: so nothing else in it changes, and nothing a script
-// drew gets into it. The bar (nav.js) loads this when Edit is pressed; notebook.mjs writes the file.
+// drew gets into it. The bar (nav.js) loads this when Edit is pressed; the program writes the file.
+import { attribute, BLOCKS, decode as signs, INSIDE, TAGS } from './html.mjs';
+
 /** Its first words in the bar's language. */
 let t = (en) => en;
 
 const FIELD = '[contenteditable=true]', PART = 'notebook-line';
 const UNSEEN = 'script,style,template,noscript,link,meta,title,[data-unseen]', THINGS = 'img,svg,picture,audio,video,canvas,iframe,object,math', CONTROLS = 'button,select,input,textarea';
-/** What is a line by itself, or holds some, also while nobody sees it. */
-const BLOCK = /^(address|article|aside|blockquote|d[dlt]|details|dialog|div|fieldset|fig(ure|caption)|footer|form|h[1-6r]|header|li|main|nav|[ou]l|p|pre|section|summary|table)$/;
 /** Bold and italic: the tags for them, the style they stand for, and whether that is seen. */
 const LOOKS = {
   b: { tags: 'b,strong', style: 'font-weight', value: 'bold', seen: ({ fontWeight }) => fontWeight >= 600 },
   i: { tags: 'i,em', style: 'font-style', value: 'italic', seen: ({ fontStyle }) => fontStyle !== 'normal' },
 };
-/** What stands in a tag, up to its end: a quote begins something that may hold a `>` only after a `=`. */
-const INSIDE = /(?:[^>=]|=\s*(?:"[^"]*"|'[^']*'|(?![\s"'])))*/.source;
-/** A comment; what a script, style or the like holds, with its tags; or one tag. */
-const TAGS = RegExp(`<!--.*?-->|<(script|style|textarea|title|iframe|xmp|noembed|noframes)\\b${INSIDE}>.*?</\\1\\s*>|<(/?)(?=([a-z][^\\s/>]*))\\3${INSIDE}>`, 'gis');
 /** What nobody sees and nobody reads: on either side of the cursor it keeps it in the element it is in. */
 const HOLD = '\uFEFF', nothing = (part) => !part.textContent.replaceAll(HOLD, '');
 /** Stands for `&` in the tree, so that words stay as they were written, and begins a comment that stands for an end tag. */
 const MARK = '\uE000';
-const plain = document.createElement('textarea');
-const decode = (raw) => { if (!raw.includes(MARK)) return raw; plain.innerHTML = '.' + raw.replaceAll(MARK, '&'); return plain.value.slice(1); };
+const decode = (raw) => signs(raw.replaceAll(MARK, '&'));
 const escape = (words) => words.replaceAll('&', MARK + 'amp;').replaceAll('<', MARK + 'lt;').replaceAll('>', MARK + 'gt;');
 /**
  * In a line the mouse and the keys are the person's: this hears them before any script of the page can, which is why it is a script of the page's
@@ -87,19 +82,7 @@ function read(source) {
 }
 const words = (tree) => decode(tree.textContent).replace(/\s+/g, '');
 
-/** [tag] with its attribute [name] as [value] says: none at all for `null`, only its name for `true`. All else stays as it is written. */
-function attribute(tag, name, value) {
-  const now = value === null ? '' : name + (value === true ? '' : `="${value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')}"`);
-  let there = false;
-  const made = tag.replace(/(\s*)([^\s"'<>\/=]+)(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+))?/g, (all, space, its, at) => {
-    if (its.toLowerCase() !== name) return all;
-    const first = !there;
-    there = true;
-    // Without a space a slash would belong to the value before it.
-    return first && now ? space + now : tag[at + all.length] === '/' ? ' ' : '';
-  });
-  return there || !now ? made : made.replace(/\s*\/?>$/, (end) => ` ${now}${end}`);
-}
+const TEXTAREA = RegExp(`^(<textarea\\b${INSIDE}>\\n?)[^]*(?=</textarea\\s*>$)`, 'i');
 const ticked = (el) => /^(checkbox|radio)$/.test(el.type);
 /** Takes over into [file], where [node] stands for it, what the control [el] on the screen holds. `false` where a script has given it something else to choose from. */
 function hold(file, node, el) {
@@ -109,7 +92,7 @@ function hold(file, node, el) {
     for (const it of node.options) file.put(it, (tag) => attribute(tag, 'selected', it.selected || null));
   } else if (el.localName === 'textarea') {
     // The browser drops a line break that comes first.
-    file.put(node, (all) => all.replace(/^(<textarea\b(?:"[^"]*"|'[^']*'|[^'">])*>\n?)[^]*(?=<\/textarea\s*>$)/i, (_, tag) => tag + (el.value[0] === '\n' && !tag.endsWith('\n') ? '\n' : '') + el.value.replaceAll('&', '&amp;').replaceAll('<', '&lt;')));
+    file.put(node, (all) => all.replace(TEXTAREA, (_, tag) => tag + (el.value[0] === '\n' && !tag.endsWith('\n') ? '\n' : '') + el.value.replaceAll('&', '&amp;').replaceAll('<', '&lt;')));
     node.textContent = el.value;
   } else if (ticked(el)) {
     node.checked = el.checked;
@@ -145,7 +128,7 @@ function fields(doc, file, controls) {
   const inline = (node) => {
     if (node.nodeType !== 1) return true;
     const { display } = style(node);
-    return (display === 'none' ? !BLOCK.test(node.localName) : /^(inline|contents|ruby|math)/.test(display)) && (node.matches(`${THINGS},${CONTROLS}`) || [...node.childNodes].every(inline));
+    return (display === 'none' ? !BLOCKS.has(node.localName) : /^(inline|contents|ruby|math)/.test(display)) && (node.matches(`${THINGS},${CONTROLS}`) || [...node.childNodes].every(inline));
   };
   /** Whether there are words of the file in [node]. */
   const words = (node) => node.nodeType === 3 ? Boolean(node.data.trim()) : twin.has(node) && !foreign.has(node) && !node.matches(`${UNSEEN},${THINGS},${CONTROLS}`) && [...node.childNodes].some(words);

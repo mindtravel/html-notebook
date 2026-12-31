@@ -4,7 +4,7 @@ window.__ModuleLoader__.load({ id: 'html-notebook', factory(require) {
 
   /** The chat [address] was opened in, and the path of the file. */
   const parts = (address) => address.replace(/^.*?\/\/file\/session\/|[?#].*$/g, '').split('/').map(decodeURIComponent);
-  /** Where the program shows the page, or null where none is running: the bar's file beside the page says where it listens. */
+  /** Where the program shows the page, or null where it does not: the bar's file beside the page says where that listens. */
   async function find(ctx, [session, ...path], signal) {
     const read = (file) => ctx.remote.workspaceFiles.readBytes(session, file, { baseFile: path.join('/') }, signal);
     // DSH 0.4 wants the file as an object and 0.3 as its path, and each refuses the other.
@@ -12,9 +12,8 @@ window.__ModuleLoader__.load({ id: 'html-notebook', factory(require) {
     if (!bar.ok) bar = await read('.nav.js');
     const [, port, key] = (bar.ok && new TextDecoder().decode(bar.value.data).match(/\((\d+), '(\w+)', '[^']*'\);\s*$/)) || [];
     if (!port) return null;
-    const program = `http://127.0.0.1:${port}/`;
-    await fetch(`${program}page?key=${key}&do=who`, { method: 'POST', signal });
-    return `${program}${key}/html-notebook/${path.slice(path.lastIndexOf('html-notebook') + 1).map(encodeURIComponent).join('/')}`;
+    const page = `http://127.0.0.1:${port}/${key}/html-notebook/${path.slice(path.lastIndexOf('html-notebook') + 1).map(encodeURIComponent).join('/')}`;
+    return (await fetch(page, { signal })).ok ? page : null;
   }
 
   return {

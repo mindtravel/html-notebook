@@ -9,7 +9,10 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
-import { check } from '../src/notebook.mjs';
+import { merge } from '../src/changes.mjs';
+import { check } from '../src/check.mjs';
+import { parse } from '../src/html.mjs';
+import { change } from '../src/pages.mjs';
 
 process.env.HTML_NOTEBOOK_LANG = 'en';
 const from = fileURLToPath(new URL('../src/', import.meta.url));
@@ -134,6 +137,38 @@ test('a snapshot leaves out what is big, and one that was ended midway does not 
   assert.equal(many(), 3);
   assert.match(it.git('show', 'HEAD:一页.html'), /二/);
   assert.deepEqual(kept(), ['.gitignore', '一页.files/小的.png', '一页.html']);
+});
+
+test('conversations that begin at the same moment make one snapshot between them', async (t) => {
+  const it = library(t), begin = (id) => { const one = promisify(execFile)(process.execPath, [it.file('.program/notebook.mjs'), 'hook', 'claude']); one.child.stdin.end(JSON.stringify({ hook_event_name: 'SessionStart', session_id: id })); return one; };
+  it.put('一', '<p>一</p>');
+  it.begun = true;
+  for (const { stdout } of await Promise.all(['a', 'b', 'c', 'd'].map(begin))) assert.doesNotMatch(stdout, /could not/);
+  assert.equal(it.git('rev-list', '--count', 'HEAD').trim(), '1');
+});
+
+test('what the program itself cannot do is said once, and all else is done', (t) => {
+  const it = library(t), started = () => context(it.hook('claude', 'SessionStart')).split('\n')[0];
+  it.put('家/一', '<p>一</p>');
+  fs.writeFileSync(it.file('.git'), 'x');
+  assert.match(started(), /^HTML Notebook could not keep a snapshot of the pages: \S.*\. Please tell the user\.$/);
+  assert.match(started(), /^The user's notebook is in /);
+  fs.unlinkSync(it.file('.git'));
+  assert.match(started(), /^The user's notebook is in /);
+  assert.equal(it.git('rev-list', '--count', 'HEAD').trim(), '1');
+  // Nobody can be kept from reading on Windows by this, nor can root.
+  if (process.platform === 'win32' || !process.getuid()) return;
+  it.put('二', '<a href="家/一.html">一</a><div>');
+  fs.chmodSync(it.file('家'), 0);
+  try {
+    assert.match(it.run([]), /^HTML Notebook could not read a folder: EACCES[^\n]*家'\. Please tell the user\.\n二\.html:1  <div> is never closed\nJust fix this file\.$/);
+    it.put('二', '<a href="家/一.html">一</a>');
+    assert.equal(it.run([]), FINE);
+  } finally { fs.chmodSync(it.file('家'), 0o755); }
+  assert.equal(it.run([]), FINE);
+  it.move('家/一', '家/丙');
+  assert.equal(it.run([]), FINE);
+  assert.deepEqual(links(it, '二'), ['家/丙.html'], 'what could not be read was not taken for gone');
 });
 
 test('a link leads to a file or a folder that is there, or to a page still to come', (t) => {
@@ -269,6 +304,16 @@ test('links follow a page however it was moved, and a copy is a page of its own'
   for (const name of ['三', '四']) { it.move(`甲/${name}`, `归档/${name}`); it.put(`甲/${name}`, `<p>${words('另写的' + name)}</p>`); }
   assert.equal(it.run([]), FINE);
   assert.deepEqual(all('总览', '归档/三', '归档/四'), [['戊/己/一.html', '丁/丙/二.html', '甲/三.html'], ['四.html'], ['三.html']]);
+});
+
+test('of a link that follows only the address changes, whatever else its tag says', (t) => {
+  const it = library(t), says = (to) => `<a title="it was href=x" href="${to}">一</a>\n<a data-href="甲/一.html" class='b>' href="${to}"hidden>一</a>\n<!-- <a href="甲/一.html"> -->\n`;
+  it.put('甲/一', `<p>${words('一')}</p>`);
+  it.put('总览', says('甲/一.html') + '<A HREF=甲/一.html title=一>一</A>\n');
+  it.run([]);
+  it.move('甲/一', '乙/一');
+  it.run([]);
+  assert.equal(it.says('总览'), says('乙/一.html') + '<A href="乙/一.html" title=一>一</A>\n');
 });
 
 test('what was thrown away is still led to, and what was deleted is once more when it is written again', (t) => {
@@ -531,12 +576,99 @@ test('with a template called Default, a page that says nothing of its looks has 
   }
 });
 
+test('a page is taken apart as a browser does it', () => {
+  const tree = ({ name, inside }) => `${name}(${inside.map((it) => typeof it === 'string' ? it : tree(it)).join(' ')})`;
+  for (const [source, made] of [
+    ['<ul><li>a<li>b<ul><li>c</ul><li>d</ul>', '(ul(li(a) li(b ul(li(c))) li(d)))'],
+    ['<p>a<b>b<div>c</div>', '(p(a b(b)) div(c))'],
+    ['<table><td>a<td>b<tr><th>c</table>', '(table(tbody(tr(td(a) td(b)) tr(th(c)))))'],
+    ['<select><option>a<optgroup><option>b<optgroup><option>c</select>', '(select(option(a) optgroup(option(b)) optgroup(option(c))))'],
+    ['<p>a<template><p>b</template>c', '(p(a template(p(b)) c))'],
+    ['<template><td>a<td>b</template>', '(template(td(a) td(b)))'],
+    ['<a title=x="y>z</a>', '(a(z))'],
+    ['<a title="x>y"href=b>z</a>', '(a(z))'],
+    ['<textarea><b>a</textarea><!-- <b> -->b', '(textarea(<b>a) b)'],
+  ]) assert.equal(tree(parse(source).root), made, source);
+});
+
+test('two who write a page at the same time both find in it what they wrote', (t) => {
+  const list = (...all) => `<ul>\n${all.map((it) => `<li><label><input type="checkbox"${it.startsWith('x ') ? ' checked' : ''}> ${it.replace('x ', '')}</label></li>\n`).join('')}</ul>\n`;
+  const both = (...three) => { const { text, lost } = merge(...three.map((it) => list(...it))); return [text, lost]; };
+  assert.deepEqual(both(['a', 'b'], ['a', 'mine', 'b'], ['a', 'theirs', 'b']), [list('a', 'mine', 'theirs', 'b'), false], 'one more line each, at the same place');
+  assert.deepEqual(both(['a', 'x b'], ['a', 'x mine', 'x b'], ['x a', 'b']), [list('x a', 'x mine', 'b'), false], 'the tick is taken from its own line, not from the new one beside it');
+  assert.deepEqual(both(['a', 'b', 'c'], ['a', 'c'], ['x a', 'b', 'c']), [list('x a', 'c'), false]);
+  assert.deepEqual(both(['a', 'b'], ['a', 'mine'], ['x a', 'theirs']), [list('x a', 'mine'), true], 'of what both have changed the words of the person stay');
+
+  const it = library(t), file = it.file('一.html'), other = (how) => it.put('一', how(it.says('一')));
+  it.put('一', '<p>a</p>\n<p>b</p>\n');
+  let tries = 0;
+  const { source } = change(file, (now) => { if (!tries++) other((says) => says.replace('b', 'theirs')); return now.replace('a', 'mine'); });
+  assert.deepEqual([tries, source, it.says('一')], [2, '<p>mine</p>\n<p>theirs</p>\n', source], 'somebody else has written it since it was read');
+  assert.throws(() => change(file, (now) => { other((says) => says + '<p>more</p>\n'); return now.replace('mine', 'yours'); }), /being written all the time|一直有人在写/);
+  assert.doesNotMatch(it.says('一'), /yours/);
+  assert.deepEqual(fs.readdirSync(it.root).sort(), ['.program', '一.html'], 'nothing is left behind');
+});
+
+test('an agent that writes back an older page is told what the person had changed, once', async (t) => {
+  const it = library(t), name = '家/预算', told = () => { const said = it.hook('claude', 'PostToolUse'); return said && context(said); };
+  const person = async (from, to) => {
+    const { source } = await it.page('open', name);
+    assert.ok(source.includes(from), from);
+    assert.equal((await it.page('save', name, JSON.stringify({ before: source, text: source.replace(from, to) }))).says, undefined);
+  };
+  const back = (line, says) => `${name}.html:${line}  ${says}\nPut this back, unless the user has asked for it to be so.`;
+  it.put(name, '<h1>Kitchen</h1>\n<p>It may cost 300.</p>\n<label><input type="checkbox"> Paint</label>\n<p>He comes on Monday.</p>\n');
+  it.run(['start']);
+  assert.ok(await until(() => it.page('who').catch(() => null)));
+  await person('300', '500');
+  assert.equal(told(), '', 'what the person has changed is there');
+  const early = it.says(name);
+  await person('type="checkbox"', 'type="checkbox" checked');
+  const late = it.says(name);
+
+  // It had read the page after the first change and before the second.
+  const box = back(3, 'the user has made this “<label><input type="checkbox" checked> Paint</label>”, and it is “<label><input type="checkbox"> Paint</label>” again');
+  it.put(name, early.replace('Kitchen', 'New kitchen'));
+  assert.equal(told(), box);
+  assert.equal(told(), '', 'it may be meant to be so');
+  it.put(name, late);
+  assert.equal(told(), '');
+  await person('He comes on Monday.</p>', 'He comes on Monday.</p>\n<p>Ask for the key.</p>');
+  await person('<h1>Kitchen</h1>\n', '');
+  it.put(name, late);
+  assert.equal(told(), `${name}.html:1  “<h1>Kitchen</h1>”, which the user has taken out, is back\n` + back(5, '“<p>Ask for the key.</p>”, which the user has added, is gone'));
+  // What the agent makes of what it has read since is no mistake.
+  await person('He comes', 'She comes');
+  it.put(name, it.says(name).replace('She comes on Monday.', 'She does not come.'));
+  assert.equal(told(), '');
+  await person('<p>She does not come.</p>\n', '');
+  it.put(name, it.says(name) + '<p>He does not come.</p>\n');
+  assert.equal(told(), '', 'a line like one that was taken out is another one');
+  // All this goes along with a page that is moved, also while the person writes in it, and the next one in its place has none of it.
+  const plain = it.says(name), moved = '家/旧预算';
+  await person('Paint', 'White paint');
+  const { source } = await it.page('open', name);
+  it.move(name, moved);
+  assert.equal((await it.page('save', name, JSON.stringify({ before: source, text: source.replace('White', 'Grey') }))).lost, false);
+  assert.equal(it.says(moved), source.replace('White', 'Grey'));
+  // Where the system has no number for a file, one cannot be told from the other.
+  if (fs.statSync(it.root).birthtimeMs) it.put(name, plain);
+  assert.equal(told(), '');
+  it.put(moved, plain);
+  assert.equal(told(), back(3, 'the user has made this “<label><input type="checkbox" checked> Grey paint</label>”, and it is “<label><input type="checkbox" checked> Paint</label>” again').replace(name, moved));
+  // Nor has one that says something else altogether.
+  it.put(moved, `<h1>Garden</h1>\n<p>${words('new')}</p>\n`);
+  assert.equal(told(), '');
+  it.put(moved, `<h1>Garden</h1>\n<p>${words('new')}</p>\n<label><input type="checkbox" checked> Paint</label>\n`);
+  assert.equal(told(), '');
+});
+
 test('the program finds the pages that say all the words, and the line that says them', async (t) => {
   const it = library(t);
   it.put('家/待办', '<h1>这周要做的</h1>\n<ul><li>买菜</li><li><label><input type="checkbox"> 明天，交<b>房</b>租！别忘了</label></li></ul>');
   it.put('论文/实验', '<p>The cache of <i>K</i>V pairs</p>');
   it.put('论文/综述', '<p>Why a KV\n  cache helps: R&amp;D says so</p><table><tr><td>甲</td><td>乙</td></tr></table>');
-  it.put('日记', '<style>.kv{}</style><script>"KV cache"</script><textarea>鱼 &lt;b&gt;</textarea><input value="虾"><input type="hidden" value="蟹"><!-- 贝 --><p title="螺">海边</p>');
+  it.put('日记', '<style>.kv{}</style><script>"KV cache"</script><textarea>鱼 &lt;b&gt;</textarea><input value="虾"><input type="hidden" value="蟹"><!-- 贝 --><p title="螺">海边 &rarr; 山，票&nbsp;&le; 300 &#8364;</p>');
   it.put('Trash/旧的', '<p>交房租</p>');
   it.run([]);
   for (const [at, name] of ['日记', '论文/综述', '论文/实验', '家/待办'].entries()) fs.utimesSync(it.file(name + '.html'), 1_000 + at, 1_000 + at);
@@ -549,6 +681,7 @@ test('the program finds the pages that say all the words, and the line that says
   assert.deepEqual((await find('r&d')).map(([page]) => page), ['论文/综述']);
   assert.deepEqual([await find('甲乙'), (await find('甲 乙')).length], [[], 1], 'two cells are not one word');
   assert.deepEqual([(await find('<b>')).length, (await find('虾')).length], [1, 1], 'what is in a field');
+  assert.deepEqual(await find('海边 → 山'), [['日记', '', '海边 → 山', '，票 ≤ 300 €']], 'signs that are written by their names');
   for (const unseen of ['蟹', '贝', '螺', '.kv', 'nbsp', '没有的', '(*[\\', '', '  ']) assert.deepEqual(await find(unseen), [], unseen);
   // It keeps what it has read, and sees what changed since.
   it.put('日记', '<p>交房租</p>');
@@ -646,6 +779,14 @@ test('a script that lies among the pages is run for whoever has the key, and say
   assert.deepEqual(await Promise.all([run('工作/慢.mjs'), run('工作/慢.mjs')]), ['慢的好了', '慢的好了']);
   assert.equal(fs.readFileSync(kept, 'utf8'), 'x', 'two clicks run it once');
   assert.match(await run('工作/没有.mjs'), /没有\.mjs is not there$/);
+  // What it makes of the page is what the person wants, who has clicked: nobody is to put anything back.
+  put('工作/重来.mjs', `import fs from 'node:fs'; const page = '周报.html'; fs.writeFileSync(page, fs.readFileSync(page, 'utf8').replace(' checked', ''));`);
+  it.put('工作/周报', '<label><input type="checkbox"> 甲</label>\n');
+  const { source } = await it.page('open', '工作/周报');
+  assert.equal((await it.page('save', '工作/周报', JSON.stringify({ before: source, text: source.replace('type="checkbox"', 'type="checkbox" checked') }))).lost, false);
+  assert.equal(await run('工作/重来.mjs'), '重来.mjs is done');
+  assert.doesNotMatch(it.says('工作/周报'), /checked/);
+  assert.equal(it.run([]), FINE);
   assert.match((await it.page('run', '工作/周报', '工作/慢.mjs', 'x')).says, /out of date/);
 });
 
@@ -706,6 +847,20 @@ test('whoever has checked finds the program running, only once, and nothing is l
   assert.ok(await until(runs));
   await it.page('quit');
   assert.ok(await until(gone));
+});
+
+test('where it is taken off while it starts, nothing of it comes back', async (t) => {
+  const it = library(t), program = it.file('.program');
+  it.put('一', '<p>一</p>');
+  // Somebody else listens at its port, so it looks for another one, and has it written down.
+  const other = http.createServer(async (request, reply) => { await fs.promises.rm(program, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); reply.writeHead(403).end('{}'); });
+  await new Promise((done) => other.listen(0, '127.0.0.1', done));
+  t.after(() => other.close());
+  fs.writeFileSync(it.file('.program/server.json'), JSON.stringify({ port: other.address().port, key: 'k', language: 'en' }));
+  const started = spawn(process.execPath, [it.file('.program/notebook.mjs'), 'serve'], { stdio: 'ignore' });
+  t.after(() => started.kill());
+  assert.ok(await until(() => started.exitCode !== null));
+  assert.deepEqual(fs.readdirSync(it.root), ['一.html']);
 });
 
 test('in the sandbox of an agent it checks, starts nothing and changes nothing', async (t) => {
