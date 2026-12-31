@@ -27,6 +27,7 @@ test('a page opened as a file shows the folders and leads to every page', async 
       '工作/论文/综述 100%#1': '<!doctype html><html><head><style>body{display:flex;margin:0}div,p{color:red;font-size:40px}</style></head><body><p>第二张</p></body></html>',
       '工作/会议/周会': '<p>第三张</p>',
       '日记': '<p>第四张</p>',
+      'packup/说明': '<p>第五张</p>',
     };
     // Where nothing listens.
     await fs.mkdir(path.join(root, '.program'), {recursive: true});
@@ -70,6 +71,14 @@ test('a page opened as a file shows the folders and leads to every page', async 
     await page.getByText('第二张').waitFor();
     assert.equal(await page.locator('b').textContent(), '综述 100%#1');
     assert.equal(await step('论文').evaluate(it => getComputedStyle(it).fontSize), '14px', 'a page with styles of its own leaves the bar alone');
+    await step('Contents').click();
+    await link('日记').click();
+    await page.getByText('第四张').waitFor();
+    // A project may be called as the folder of all pages is.
+    await step('Contents').click();
+    await folder('packup').click();
+    await link('说明').click();
+    await page.getByText('第五张').waitFor();
     await step('Contents').click();
     await link('日记').click();
     await page.getByText('第四张').waitFor();

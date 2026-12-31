@@ -12,7 +12,7 @@ window.__ModuleLoader__.load({ id: 'mindtravel-packup', factory(require) {
     if (!bar.ok) bar = await read('.nav.js');
     const [, port, key] = (bar.ok && new TextDecoder().decode(bar.value.data).match(/\((\d+), '(\w+)', '[^']*'\);\s*$/)) || [];
     if (!port) return null;
-    const page = `http://127.0.0.1:${port}/${key}/packup/${path.slice(path.lastIndexOf('packup') + 1).map(encodeURIComponent).join('/')}`;
+    const page = `http://127.0.0.1:${port}/${key}/packup/${path.slice(path.indexOf('packup') + 1).map(encodeURIComponent).join('/')}`;
     return (await fetch(page, { signal })).ok ? page : null;
   }
 

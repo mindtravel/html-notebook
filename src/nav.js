@@ -8,7 +8,7 @@
   // What the program knows: where it is reached; what the folder is called, and its language; what a formula looks like, in what there is none, and what else may draw them; what a person fills in only for the moment; which files are run.
   const programAt = {programAt}, { called, zh, formula, verbatim, others, passing, scripts } = {given};
   const t = (en, cn) => zh ? cn : en;
-  const [whole] = location.href.split(/[?#]/), own = `/${encodeURIComponent(called)}/`, root = whole.slice(0, whole.lastIndexOf(own) + own.length);
+  const [whole] = location.href.split(/[?#]/), own = `/${encodeURIComponent(called)}/`, root = whole.slice(0, whole.indexOf(own) + own.length);
   const here = decodeURIComponent(whole.slice(root.length)).replace(/\.html$/, ''), steps = here.split('/');
   const safe = (text) => text.replace(/[&<>"]/g, (it) => `&#${it.charCodeAt(0)};`);
   const url = (path) => root + path.split('/').map(encodeURIComponent).join('/'), address = (page) => url(page) + '.html';

@@ -186,7 +186,8 @@ test('is taken by every DSH from the oldest it works in, later ones too', () => 
 
 for (const [dsh, named] of [['0.3', (file) => file], ['0.4', (file) => file.path]]) test(`its own pages are shown from the program, and by DSH ${dsh} itself where there is none`, async (t) => {
   const it = library(t), places = [], given = [], tabs = [];
-  it.put('读书/书单', '<p>book list</p>\n');
+  // In a project called as the folder of all pages is.
+  it.put('packup/书单', '<p>book list</p>\n');
   execFileSync(process.execPath, [it.file('.program/packup.mjs'), 'start']);
   for (let i = 0; i < 100 && !await fetch(`http://127.0.0.1:${it.port}/edit.js`).catch(() => null); i++) await new Promise((done) => setTimeout(done, 30));
 
@@ -202,10 +203,10 @@ for (const [dsh, named] of [['0.3', (file) => file], ['0.4', (file) => file.path
   const address = (file) => 'dsh-resource://file/session/s1/' + file.replaceAll('\\', '/').split('/').map(encodeURIComponent).join('/');
   const show = (file) => Page({ useTabInfo: () => ({ tab: { id: 't1', contentId: address(file) } }) });
   const until = async (test) => { for (let i = 0; i < 200 && !test(); i++) await new Promise((done) => setTimeout(done, 20)); };
-  assert.equal(tabs[0].title(address(it.file('读书/书单.html'))), '书单');
-  show(it.file('读书/书单.html'));
+  assert.equal(tabs[0].title(address(it.file('packup/书单.html'))), '书单');
+  show(it.file('packup/书单.html'));
   await until(() => places.length);
-  const reply = await fetch(show(it.file('读书/书单.html')).src);
+  const reply = await fetch(show(it.file('packup/书单.html')).src);
   assert.match(await reply.text(), /book list/);
   // A browser asks this before it lets DSH see that there is an answer.
   assert.equal(reply.headers.get('access-control-allow-origin'), '*');
