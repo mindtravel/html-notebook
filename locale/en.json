@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "HTML Notebook",
-    "description": "One bar on top turns plain HTML pages into a notebook you share with your agent. The pages are in ~/html-notebook: each conversation is told which folders there are, and what is written is checked at once. Needs Node.js 20 or newer and git."
+    "description": "Keeps projects, memory and habits as web pages that you and your agents maintain together. A bar on top lists the pages, edits text in place, and packs a page into a single file to share."
   }
 }

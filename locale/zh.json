@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "HTML Notebook",
-    "description": "给普通网页加上一条顶栏，秒变你和 agent 共用的笔记本。页面都在 ~/html-notebook：每个对话一开始就知道有哪些文件夹，写完的页面当场检查。需要 Node.js 20 以上和 git。"
+    "description": "把项目、记忆和习惯整理成网页，你和各家 AI 共同维护。网页顶部自带目录，能直接改字，能一键打包分享。"
   }
 }
