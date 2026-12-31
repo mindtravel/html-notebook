@@ -105,7 +105,7 @@ async function install() {
   // Those that have the skill already get the one that goes with this program, whoever installs it.
   const skills = oldSkills(), had = AGENTS.filter(endHooks);
   const here = AGENTS.filter((it) => had.includes(it) || (ONLY ? it.name === ONLY || skills.some((one) => one === it.skills || one === it.before) || existsSync(join(HOME, it.skills, NAME)) : it.home.some((folder) => existsSync(join(HOME, folder)))));
-  const short = shortPath(ROOT), skill = readFileSync(join(HERE, 'skill', t('SKILL.md', 'SKILL.zh-CN.md')), 'utf8').replaceAll('~/packup/.program/packup.mjs', () => short.startsWith('~') ? short + '/.program/packup.mjs' : quote(MAIN)).replaceAll('~/packup', () => short);
+  const skill = readFileSync(join(HERE, 'skill', t('SKILL.md', 'SKILL.zh-CN.md')), 'utf8').replaceAll('~/packup', () => shortPath(ROOT));
   for (const agent of here) {
     // One that cannot be written to does not stand in the way of the others.
     try {

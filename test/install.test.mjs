@@ -75,15 +75,17 @@ test('settings that cannot be read are left alone, and an agent that is not here
 });
 
 test('all of it is in the language it was installed in, until another is asked for', (t) => {
-  const it = home(t, '.claude'), chinese = /[\u4e00-\u9fff]/, skill = () => fs.readFileSync(it.file('.claude/skills/packup/SKILL.md'), 'utf8'), bar = () => fs.readFileSync(it.file('packup/.nav.js'), 'utf8');
+  const it = home(t, '.claude'), chinese = /[\u4e00-\u9fff]/, skill = () => fs.readFileSync(it.file('.claude/skills/packup/SKILL.md'), 'utf8'), head = /^---\r?\nname: packup\r?\ndescription: (?!.*: ).*~\/packup\/.*\r?\n---\r?\n/, bar = () => fs.readFileSync(it.file('packup/.nav.js'), 'utf8');
   delete it.env.PACKUP_LANG;
   assert.match(it.run('install', 'zh'), /你的网页：[^]*欢迎|你的网页：[^]*%E6%AC%A2/);
   assert.match(skill(), chinese);
+  assert.match(skill(), head);
   assert.match(bar(), /"zh":true/);
   assert.match(it.run('check'), /没有问题/);
   assert.match(it.run('install'), /你的网页/, 'an update keeps it');
   assert.doesNotMatch(it.run('install', 'en'), /网页/);
   assert.doesNotMatch(skill(), chinese);
+  assert.match(skill(), head, 'a colon and a space in there would end it');
   assert.match(bar(), /"zh":false/);
   assert.match(it.run('check'), /No problems/);
   assert.equal(it.json('packup/.program/server.json').key, 'k');
@@ -286,10 +288,9 @@ test('the pages lie where whoever installs it wants them, and that is remembered
   assert.deepEqual(files(it), once, 'an update knows where they are');
   assert.ok(!fs.existsSync(it.file('packup')));
 
-  // What an agent is given to run and to read says it, too.
-  const whole = it.file(place).replaceAll('\\', '/'), skill = once['.claude/skills' + SKILL], [, command] = /`(node [^`]*)`/.exec(skill), says = (event, input) => shell(it, it.json('.claude/settings.json').hooks[event][0].hooks[0].command, input);
-  assert.ok(skill.includes(`The user's pages in ${whole}/, every one`) && !skill.includes('~/'));
-  assert.equal(shell(it, command), 'No problems.');
+  // What an agent is given to read says it, too.
+  const whole = it.file(place).replaceAll('\\', '/'), skill = once['.claude/skills' + SKILL], says = (event, input) => shell(it, it.json('.claude/settings.json').hooks[event][0].hooks[0].command, input);
+  assert.ok(skill.includes(`in nested folders in ${whole}/. `) && !skill.includes('~/'));
   fs.mkdirSync(it.file(place + '/旅行'));
   assert.ok(it.run('check'));
   fs.writeFileSync(it.file(place + '/旅行/Bad.html'), '<div>');

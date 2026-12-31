@@ -1,26 +1,24 @@
 ---
 name: packup
-description: The user's pages in ~/packup/, every one an .html file that the user and every AI read and write. Use it when the user mentions something done, decided or said before; when work on a project goes on; when the background is unclear; when a conclusion will be of use later; when the user says "note this down", or asks for a report, a plan or a dashboard to keep. Not for small one-off questions.
+description: The user's memory, which is yours to maintain, kept as HTML in nested folders in ~/packup/. Other models and the user may change it, too. When the user is working, taking notes, mentioning something related, reporting, visualizing and so on, you can look up, add or maintain pages. Ask when it is not clear what the user wants, and after a change give the link to the file.
 ---
 
 # The user's pages
 
-When a conversation begins you are given their folders. If you were not, the automatic check is not connected here, so do two things yourself: list two levels of folders first, and after writing run `node ~/packup/.program/packup.mjs` and fix the page until it says there are no problems.
-
 ## Look up
-- Look at the file names first, then search the text; skip `Trash/`. Read only the few that match, and stop once you have the answer.
-- When pages disagree, go by the newer one, and tell the user which is out of date.
+- Look at the file names first, then search the text. Read only the few that match, and stop once you have the answer.
+- When pages disagree, go by the newer one in most cases, and tell the user of the conflict at a good moment.
 
 ## Write
-- Search for a page about the same thing first. If there is one, change it; make a new one only if there is none. One page, one subject. Name pages and folders in the user's language, so that the name alone says what is inside.
-- Say how things are now, not what they were changed from, and bring what is out of date in line.
-- Read a page again before changing it, and do not rewrite it as a whole: the user may have just edited it.
-- Give the source of figures and conclusions: a file, a link, an experiment. Mark guesses as guesses.
-- What is in here is private. Do not put it into projects or send it anywhere unless the user asks.
+- Give folders and files short, intuitive names. Keep what is about the same thing together, and split what is unrelated.
+- Say only how things are now, not what they were changed from, and bring what is out of date in line.
+- The history is kept in git by the program, so you need not commit; to see who has changed something, or to get back what was there, use `git log`.
+- Give the source of figures and conclusions: which file, link or experiment. Mark guesses as guesses.
+- What is in here is private. Take out what is sensitive where something may be sent to others.
 
 ## Pages
-- A page is HTML, a whole document or only `<h2>Title</h2><p>Words</p>`. Any layout, charts and interaction will do; what its controls hold is saved into the file by itself.
-- Formulas are written in LaTeX: `\(E=mc^2\)`, or `$$…$$` on a line of its own.
+- A page is a single HTML file.
+- Formulas are written in LaTeX, like `\(E=mc^2\)`, or `$$…$$` on a line of its own.
 - Pictures, sound and video lie beside the page and are named by relative paths: `<img src="result.png">`. Another page is linked the same way: `<a href="../Reading/Books.html">Books</a>`.
-- Move pages with ordinary commands; the links follow. Moving one into `Trash/` deletes it, moving it out brings it back.
+- Move pages with ordinary commands; the links follow.
 - Leave the last line, which loads `.nav.js`, as it is.

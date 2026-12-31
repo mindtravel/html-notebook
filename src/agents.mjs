@@ -34,8 +34,8 @@ const SHARED = '.agents/skills', DEVIN = process.platform === 'win32' ? 'AppData
 const TRAE = t('see that the two new hooks are on under Settings > Hooks', '在 设置 > Hooks 里确认新加的两个钩子是打开的');
 /** Who is here when one of the folders [home] is, where it reads skills, and its settings for hooks, written only when [within] is there.
  * Hooks are only for those that say in their documentation that both the start of a conversation and what follows a tool can tell the
- * agent something: one that got the folders but never the faults would believe its pages are checked. The others are told by the skill
- * to run the check themselves. All folders are those the documentation names, none holds a version.
+ * agent something: one that got the folders but never the faults would believe its pages are checked. The others have only the
+ * skill. All folders are those the documentation names, none holds a version.
  * Its hooks call the program with its [id]. One that takes what it is told in another form than most has its own [answer]. */
 export const AGENTS = [
   { name: 'Claude Code', id: 'claude', home: ['.claude'], skills: '.claude/skills', settings: '.claude/settings.json', ...events({ matcher: WRITES }) },
