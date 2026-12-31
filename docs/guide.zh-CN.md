@@ -12,6 +12,7 @@
 
 - 对话开始时：两层文件夹的名字，不包括页面内容。
 - 写完一页后：哪里写错了，像编译器报错那样告诉它。
+- 你或别的 agent 改过页面后：它下次用到这个文件夹时，告诉它谁改了哪一页、哪句改成了哪句。只说一次。
 
 ```
 旅行/里斯本.html:12  <div> 没有闭合
@@ -77,7 +78,15 @@ node ~/packup/.program/packup.mjs copy 页面名
 
 页面就是普通文件夹里的普通 `.html` 文件，没有数据库，不用注册。随便移动、改名、删除；哪天不用 Packup 了，任何浏览器照样能打开。
 
-文件夹里有一个 git 仓库，对话开始时存一次快照，最多半小时一次，改坏了能找回以前的版本。超过 10 MB 的文件不存。
+## 谁改过什么
+
+有人写完、停下 10 秒，程序就自己把改动存进文件夹里的 git 仓库：作者写「用户」或那个 agent 的名字，说明里写着改了哪几页。同一个人半小时内接着写，会并进上一条。
+
+用 `git log` 就能看，也可以直接问 agent：这一页谁改过，原来怎么写的。删掉的页面也在里面，能找回来。
+
+你在页面上改的、会自动检查的 agent 改的，都认得出是谁；只有 skill 的 agent、脚本、你用别的软件改的，作者写「其他」。超过 10 MB 的文件不存。
+
+想在 GitHub 上留一份备份，让 agent 把这个文件夹推到你的私有仓库；要更新，再说一声。
 
 ## 支持情况
 
@@ -88,17 +97,17 @@ node ~/packup/.program/packup.mjs copy 页面名
 | macOS | 按和 Linux 一样来做的，这一版没有在上面测试 |
 | Claude Code、Codex、Antigravity | 有 skill，也会自动检查 |
 | Cursor、VS Code + GitHub Copilot、Windsurf（现名 Devin Desktop）、Gemini CLI、Trae、Trae CN、CodeBuddy | 有 skill，也会自动检查；按官方文档做的，还没在真软件里试过。VS Code 要有 `~/.copilot`，Windsurf 要有 Devin 自己的文件夹（`~/.config/devin`，Windows 上是 `%APPDATA%\devin`），才会自动检查，没有就只有 skill。Trae 要在 设置 > Hooks 里确认钩子是打开的，CodeBuddy 要运行 `/hooks` 审核 |
-| Qoder、QoderWork、Kiro、Cline、Roo Code、OpenCode、Zed、JetBrains Junie、Kimi、Qwen Code、Kilo Code、Droid、OpenClaw | 有 skill，由它自己运行检查；还没在真软件里试过 |
+| Qoder、QoderWork、Kiro、Cline、Roo Code、OpenCode、Zed、JetBrains Junie、Kimi、Qwen Code、Kilo Code、Droid、OpenClaw | 只有 skill：写错了、别人改过页面，都没人告诉它；还没在真软件里试过 |
 | 豆包电脑版 | 手动加：在它的技能页选「上传技能」，上传一个装有 `SKILL.md` 的文件夹（用 [`SKILL.zh-CN.md`](../skill/SKILL.zh-CN.md)，改名为 `SKILL.md`）。它要能读写本机文件、运行命令才用得上 |
-| DSH 0.3 及以后 | 在 DSH 里加上插件 `mindtravel-packup` 就行。电脑上还没有 Packup 时，它会自己装好（只装给 DSH），以后更新插件，Packup 也跟着更新。有 skill，也会自动检查；DSH 自带的预览里也有顶栏，能直接改字 |
-| 其他能运行命令的 agent | 很多会读 `~/.agents/skills`，上面这些里读它的，skill 就装在那里。不读的，把 [`skill/SKILL.zh-CN.md`](../skill/SKILL.zh-CN.md) 给它，由它自己运行检查 |
+| DSH 0.3 及以后 | 在 DSH 里加上插件 `mindtravel-packup` 就行。电脑上还没有 Packup 时，它会自己装好（只装给 DSH），以后更新插件，Packup 也跟着更新。有 skill，也会自动检查。装上插件，DSH 就能直接写这个文件夹，不用每次问你；只限这一个文件夹（Windows 上用命令去改，还是会问）。DSH 自带的预览里也有顶栏，能直接改字 |
+| 其他能运行命令的 agent | 很多会读 `~/.agents/skills`，上面这些里读它的，skill 就装在那里。不读的，把 [`skill/SKILL.zh-CN.md`](../skill/SKILL.zh-CN.md) 给它。同样只有 skill，写错了没人告诉它 |
 
 ## 隐私和安全
 
-- Packup 不往外发任何东西。**但 agent 读了哪一页，那一页就会发给它的模型服务商**，和读其他文件一样。
+- Packup 自己不往外发任何东西，要不要备份到 GitHub 由你定。**但 agent 读了哪一页，那一页就会发给它的模型服务商**，和读其他文件一样。
 - 后台有一个小程序，只在本机 `127.0.0.1` 上监听。只有拿着 `~/packup` 里那把密钥，才能通过它看、改、复制页面。
 - 页面就是网页，里面的脚本会运行，也能用这个密钥改别的页面、运行 `~/packup` 里现成的脚本。信不过的网页和脚本不要放进来。
-- 安装程序会给找到的 agent 加上 skill 和钩子，改设置之前先备份（`*.before-packup`）。在 Windows 上，后台小程序会随登录启动。DSH 插件做的是同样的事，但不会动其他 agent 的设置。
+- 安装程序会给找到的 agent 加上 skill 和钩子，改设置之前先备份（`*.before-packup`）。在 Windows 上，后台小程序会随登录启动。DSH 插件做的是同样的事，另外让 DSH 能直接写这一个文件夹，但不会动其他 agent 的设置。
 
 ## 更新和卸载
 
