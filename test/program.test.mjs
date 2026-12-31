@@ -14,47 +14,18 @@ import { merge } from '../src/changes.mjs';
 import { check } from '../src/check.mjs';
 import { parse } from '../src/html.mjs';
 import { change } from '../src/pages.mjs';
+import { context, libraries, until, wait, words } from './library.mjs';
 import { NAME } from './running.mjs';
 
 process.env.PACKUP_LANG = 'en';
-const from = fileURLToPath(new URL('../src/', import.meta.url));
-// Not one a system hands out by itself, from 32768 on: any connection may have it. Nor one of the other two files that run at the same time.
-let ports = 20000 + process.pid % 4000;
-function library(t) {
-  const root = path.join(fs.mkdtempSync(path.join(os.tmpdir(), '页面 ')), NAME);
-  // Neither cpSync nor rmSync: on Windows, those of some versions of Node go astray in a folder of this name.
-  for (const name of fs.readdirSync(from, { recursive: true })) if (path.extname(name)) { fs.mkdirSync(path.dirname(path.join(root, '.program', name)), { recursive: true }); fs.copyFileSync(path.join(from, name), path.join(root, '.program', name)); }
-  const file = (name) => path.join(root, name), port = ports++;
-  fs.writeFileSync(file('.program/server.json'), JSON.stringify({ port, key: 'k', language: 'en' }));
-  const page = (what, name = '', body = '', key = 'k') => fetch(`http://127.0.0.1:${port}/page?${new URLSearchParams({ key, do: what, page: name })}`, { method: 'POST', body }).then((it) => it.json());
-  // Whatever was run here had the program run in the background.
-  t.after(async () => { for (let i = 0; i < 40 && it.begun; i++) if (await page('quit').catch(() => null)) return; else await wait(50); });
-  const run = (args, input = '') => { it.begun = true; return execFileSync(process.execPath, [file('.program/packup.mjs'), ...args], { input, encoding: 'utf8' }); };
-  const it = {
-    root, file, run, port, page,
-    put(name, says) { fs.mkdirSync(path.dirname(file(name)), { recursive: true }); fs.writeFileSync(file(name + '.html'), says); },
-    move(name, to) { fs.mkdirSync(path.dirname(file(to)), { recursive: true }); fs.renameSync(file(name + '.html'), file(to + '.html')); },
-    says: (name) => fs.readFileSync(file(name + '.html'), 'utf8').replace('\uFEFF', '').replace('<script src=".nav.js"></script>\n', ''),
-    hook(agent, event, id = 'a', input = `cat > ~/${NAME}/x.html`) { const said = run(['hook', agent], JSON.stringify({ hook_event_name: event, conversationId: id, tool_input: input })); return said && JSON.parse(said); },
-    git: (...words) => execFileSync('git', ['-C', root, '-c', 'core.autocrlf=false', '-c', 'user.name=a', '-c', 'user.email=a@localhost', ...words], { encoding: 'utf8' }),
-    keep() { this.git('add', '-A'); this.git('commit', '-qm', '快照'); },
-  };
-  t.after(() => fs.promises.rm(path.dirname(root), { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
-  return it;
-}
-const wait = (ms) => new Promise((done) => setTimeout(done, ms));
-/** Until [what] is true, or gives something; what it gave last. */
-async function until(what) { let now; for (let i = 0; i < 100 && !(now = await what()); i++) await wait(50); return now; }
+const from = fileURLToPath(new URL('../src/', import.meta.url)), library = libraries(20000);
 /** How many programs run in the background for [it]. */
 function programs(it) {
   const mark = path.basename(path.dirname(it.root)).slice(-6);
   const all = process.platform === 'win32' ? execFileSync('powershell.exe', ['-NoProfile', '-Command', `(Get-CimInstance Win32_Process -Filter "Name='node.exe'").CommandLine`]) : execFileSync('ps', ['-A', '-o', 'args=']);
   return all.toString().split('\n').filter((line) => line.includes(mark) && line.trim().endsWith(' serve')).length;
 }
-const context = (said) => said.hookSpecificOutput.additionalContext;
 const FINE = 'No problems.';
-/** So many words that a page is known by them. */
-const words = (what, many = 40) => Array.from({ length: many }, (_, at) => what + at).join(' ');
 /** The links in the page [name], as they are written there. */
 const links = (it, name) => [...it.says(name).matchAll(/href="([^"]*)"/g)].map((one) => one[1]);
 /** A check that is ended when it has written so [many] files. */
@@ -117,48 +88,21 @@ test('says what is wrong with what was written, to each AI in its own form', (t)
   assert.equal(it.run([]), FINE);
 });
 
-test('a snapshot leaves out what is big, and one that was ended midway does not stand in the way of the next', (t) => {
-  const it = library(t), video = it.file('一页.files/录像 [1].mp4'), lock = it.file('.git/index.lock');
-  const kept = () => it.git('-c', 'core.quotePath=false', 'ls-files').trim().split('\n'), many = () => +it.git('rev-list', '--count', 'HEAD');
-  // At most one is made every half hour.
-  const later = () => execFileSync('git', ['-C', it.root, '-c', 'user.name=a', '-c', 'user.email=a@localhost', 'commit', '-q', '--amend', '--no-edit'], { env: { ...process.env, GIT_COMMITTER_DATE: '2026-01-01T00:00:00Z' } });
-  it.put('一页', '<p>一</p>');
-  fs.mkdirSync(path.dirname(video));
-  fs.writeFileSync(video, Buffer.alloc(11 * 1024 * 1024));
-  fs.writeFileSync(it.file('一页.files/小的.png'), 'x');
-  it.hook('claude', 'SessionStart');
-  assert.deepEqual(kept(), ['.gitignore', '一页.files/小的.png', '一页.html']);
-  // The next one has the bar's line, which the page got only then.
-  later();
-  it.hook('claude', 'SessionStart');
-  later();
-  fs.appendFileSync(video, 'x');
-  it.hook('claude', 'SessionStart');
-  assert.equal(many(), 2, 'nothing else has changed');
-  it.put('一页', '<p>二</p>');
-  fs.writeFileSync(lock, '');
-  it.hook('claude', 'SessionStart');
-  assert.equal(many(), 2, 'somebody may be at it');
-  fs.utimesSync(lock, Date.now() / 1000 - 3600, Date.now() / 1000 - 3600);
-  it.hook('claude', 'SessionStart');
-  assert.equal(many(), 3);
-  assert.match(it.git('show', 'HEAD:一页.html'), /二/);
-  assert.deepEqual(kept(), ['.gitignore', '一页.files/小的.png', '一页.html']);
-});
-
-test('conversations that begin at the same moment make one snapshot between them', async (t) => {
+test('conversations that begin at the same moment begin the history once between them, and later ones add nothing to it', async (t) => {
   const it = library(t), begin = (id) => { const one = promisify(execFile)(process.execPath, [it.file('.program/packup.mjs'), 'hook', 'claude']); one.child.stdin.end(JSON.stringify({ hook_event_name: 'SessionStart', session_id: id })); return one; };
   it.put('一', '<p>一</p>');
   it.begun = true;
   for (const { stdout } of await Promise.all(['a', 'b', 'c', 'd'].map(begin))) assert.doesNotMatch(stdout, /could not/);
-  assert.equal(it.git('rev-list', '--count', 'HEAD').trim(), '1');
+  it.put('二', '<p>二</p>');
+  await begin('e');
+  assert.deepEqual([it.git('log', '--format=%an: %s'), it.git('ls-files')], ['Packup: snapshot\n', '.gitignore\n一.html\n']);
 });
 
 test('what the program itself cannot do is said once, and all else is done', (t) => {
   const it = library(t), started = () => context(it.hook('claude', 'SessionStart')).split('\n')[0];
   it.put('家/一', '<p>一</p>');
   fs.writeFileSync(it.file('.git'), 'x');
-  assert.match(started(), /^Packup could not keep a snapshot of the pages: \S.*\. Please tell the user\.$/);
+  assert.match(started(), /^Packup could not keep the history of the pages: \S.*\. Please tell the user\.$/);
   assert.match(started(), /^The user's pages are in /);
   fs.unlinkSync(it.file('.git'));
   assert.match(started(), /^The user's pages are in /);

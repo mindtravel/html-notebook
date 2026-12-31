@@ -8,6 +8,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { check } from '../src/check.mjs';
+import { first, keep } from '../src/keeper.mjs';
 import { NAME, shown } from './running.mjs';
 
 const cli = fileURLToPath(new URL('../bin/packup.mjs', import.meta.url));
@@ -372,6 +373,7 @@ for (const [how, { midway, ...env }] of Object.entries({ 'for whoever installs i
   fs.mkdirSync(it.file(WAS + '/A b'));
   fs.writeFileSync(it.file(WAS + '/A b/two.html'), '<p id="x">x</p>');
   fs.writeFileSync(it.file(WAS + '/one.html'), page('<input type="checkbox" data-notebook="1" checked>'));
+  await first(it.file(WAS));
   Object.assign(it.env, env);
   delete it.env.PACKUP_LANG;
   assert.match(it.run('install'), /^HTML Notebook 改名叫 Packup 了/);
@@ -389,6 +391,12 @@ for (const [how, { midway, ...env }] of Object.entries({ 'for whoever installs i
   assert.doesNotMatch(it.run('install'), /HTML Notebook/, 'once');
   await new Promise((done) => setTimeout(done, 500));
   assert.equal(await runsFor(it, WAS), version, 'and it need not begin again');
+  // Nobody has changed a page, so that later there is nothing to tell of.
+  const { now: clock } = Date;
+  Date.now = () => clock() + 120_000;
+  try { await keep(it.file(WAS)); } finally { Date.now = clock; }
+  assert.match(execFileSync('git', ['-C', it.file(WAS), 'log', '--format=%an: %s'], { encoding: 'utf8' }), /^Packup: \S+\n$/);
+  assert.ok(!fs.existsSync(it.file(WAS + '/.program/news.json')));
   it.run('uninstall');
   assert.deepEqual(Object.keys(theirs(it)), ['.claude/settings.json']);
   assert.deepEqual(it.json('.claude/settings.json'), mine);

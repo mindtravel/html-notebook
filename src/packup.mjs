@@ -24,7 +24,7 @@ else if (what === 'copy') {
   if (page) console.log(copyOf(page)); else { console.error(t(`There is no page ${name}`, `没有这个页面：${name}`)); process.exitCode = 1; }
 } else if (what === 'hook') {
   // One that fails would stand in the way of the agent's own work.
-  process.stdout.write(quietly(() => hookReply(root, agent, readFileSync(0, 'utf8')), ''));
+  process.stdout.write(await hookReply(root, agent, quietly(() => readFileSync(0, 'utf8'), '')).catch(() => ''));
 } else {
   let says;
   try { says = check(root, { every: what === 'all', told: true }) || t('No problems.', '没有问题。'); } catch (problem) { says = t('Could not check: ', '没能检查：') + problem.message; }

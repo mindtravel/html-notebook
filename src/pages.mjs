@@ -24,6 +24,8 @@ export function stateOf(file) {
   const it = statSync(file, { bigint: true });
   return { id: process.platform === 'win32' ? `${it.dev} ${it.ino}` : it.birthtimeNs ? `${it.ino} ${it.birthtimeNs}` : '', at: `${it.mtimeNs}`, size: `${it.size}` };
 }
+/** When somebody last wrote [file] or put it there or, where it is gone, had to do with what is in its folder. */
+export function touchedAt(file) { for (;; file = dirname(file)) { const it = quietly(() => statSync(file)); if (it) return Math.max(it.mtimeMs, it.ctimeMs); } }
 /** Whether it is still in the state in which it was [seen]. */
 export const unchanged = (seen, state) => !!seen && !!state && seen.at === state.at && seen.size === state.size && (seen.id === state.id || !state.id);
 /**
@@ -46,6 +48,8 @@ export function opened(file) {
   return { source, again: source !== before };
 }
 
+/** Whether what lies at [path] is a page: not one that belongs to another, or that begins with a dot. */
+export const isPage = (path) => path.endsWith('.html') && !path.includes(FILES + '/') && !/(^|\/)\./.test(path);
 /** The pages by their paths; the folders that have a bar, the looks that lie there, what else there is, and why some folder could not be read. */
 export function findPages(root) {
   const pages = new Map(), bars = new Set(), looks = [], others = [], unread = [];

@@ -13,6 +13,7 @@ import { drawn, faults, formulaLooks, typeset } from './faults.mjs';
 import { BAR, change, decodeBytes, ENTRY, findPages, LINE, LOOK, MADE, normal, opened, read, stateOf, unchanged } from './pages.mjs';
 import { forgetChanges, keepChange, merge } from './changes.mjs';
 import { check, whereIs } from './check.mjs';
+import { wrote } from './keeper.mjs';
 
 const BODY = 32 * 1024 * 1024;
 
@@ -175,7 +176,11 @@ function save(root, place, file, { before, text }) {
   if (wrong) return { says: wrong.says };
   let lost;
   const { before: was, source, ...state } = change(file, (now) => { const both = merge(before, mine, now); lost = both.lost; return both.text; }, true);
-  if (source !== was) quietly(() => keepChange(root, place, was, source, state.is.id));
+  if (source !== was) {
+    quietly(() => keepChange(root, place, was, source, state.is.id));
+    // An agent that has written in it meanwhile may still say so.
+    wrote(root, [[place, was === before ? state.is.at / 1e6 + 1 : undefined]]);
+  }
   return { source, lost, was: written(state.was), at: written(state.is) };
 }
 
@@ -192,6 +197,7 @@ export async function handle(root, what, page, sent) {
     const says = await showLinked(root, sent, true);
     // What a script makes of the page is as the person wants it, who has run it.
     forgetChanges(root, page + '.html');
+    wrote(root, [[page + '.html', Date.now() + 1]]);
     return { says };
   }
   if (what === 'find') return { found: findPaths(JSON.parse(sent)) };

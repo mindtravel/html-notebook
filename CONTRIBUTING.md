@@ -6,8 +6,9 @@ Bug reports and pull requests are welcome, in English or Chinese. For something 
 src/packup.mjs     the command
 src/check.mjs      a check of all pages: faults.mjs says what is wrong with one, links.mjs has links
                    follow what was moved, changes.mjs keeps what the person has changed
-src/hooks.mjs      what an agent is told and when; agents.mjs has all that differs between agents,
-                   history.mjs the snapshots
+src/keeper.mjs     who has changed what: what is kept, under whose name, and what the others are told
+                   of it; history.mjs is the git beneath
+src/hooks.mjs      what an agent is told and when; agents.mjs has all that differs between agents
 src/server.mjs     runs in the background; browser.mjs does there what a page asks for
 src/pages.mjs      the files: whatever writes a page does it by `change` in here; place.mjs says
                    where they lie

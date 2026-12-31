@@ -1,8 +1,8 @@
-// Two who write the same page: what both have made of it, where they do so at the same time; and what the person has changed that is gone since an agent has written, who had read the page before that.
+// Two who write the same page: what both have made of it, where they do so at the same time; what has become of it since; and what the person has changed that is gone since an agent has written, who had read the page before that.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { hash, lineOf, PROGRAM, quietly, remove, t, writeNote } from './base.mjs';
-import { unnumbered } from './html.mjs';
+import { BLOCKS, EMPTY, ENDS, unnumbered } from './html.mjs';
 import { faults } from './faults.mjs';
 import { phrases, share } from './links.mjs';
 
@@ -82,6 +82,30 @@ export function merge(before, mine, theirs) {
   const text = joined(...[mine, before, theirs].map(lines), (...three) => joined(...three.map((row) => sentences(row.join(''))), (mine) => { lost = true; return mine; })).join('');
   // Two changes that do not fit together as HTML: the person's is the one on the screen.
   return faults(text, mine).length ? { text: mine, lost: true } : { text, lost };
+}
+
+/** The words and controls of [text] one after the other, each with what comes before it: a space where it stands in another line than the last one. */
+function readable(text) {
+  let space = '';
+  return sentences(text).flatMap((it) => {
+    const name = /^<\/?([a-z]+\d?)/i.exec(it)?.[1].toLowerCase(), before = space;
+    if (!silent(it)) { space = ''; return [[it, before]]; }
+    if (!name || [BLOCKS, ENDS, EMPTY].some((some) => some.has(name))) space = ' ';
+    return [];
+  });
+}
+/** [text] without the numbers of its controls, also those from when this was HTML Notebook. */
+export const plain = (text) => unnumbered(text).replace(/ data-notebook="\d+"/g, '');
+/** What has become of a page that said [was] and says [is]: of each place what was there, and what is there now, as words and controls, or with the tags where only these are others. Where links lead to and the numbers of controls do not count: the program sees to these. */
+export function changed(was, is) {
+  const [one, other] = [was, is].map((it) => lines(plain(it))), flat = (text) => text.replace(/\s+/g, ' ').trim();
+  return differences(one, other).map(([from, to, start, end]) => [one.slice(from, to), other.slice(start, end)].map((row) => row.join('')))
+    .filter((pair) => new Set(pair.map((it) => flat(it.replace(/\b(href|src)\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')))).size > 1).map((pair) => {
+      const rows = pair.map(readable), [less, more] = rows.toSorted((a, b) => a.length - b.length), many = more.length - less.length;
+      // Where something was only put in, or taken out, that is all there is to say.
+      const at = many ? [0, many].find((at) => less.every(([it], n) => it === more[at + n][0])) : undefined, left = rows.map((row) => at === undefined ? row : row === more ? more.toSpliced(at, less.length) : []);
+      return new Set(left.map((row) => row.map(([it]) => it).join(''))).size > 1 ? left.map((row) => flat(row.map(([it, space]) => space + it).join(''))) : pair.map(flat);
+    });
 }
 
 // ---- what the person has changed ----

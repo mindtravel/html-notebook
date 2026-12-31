@@ -9,8 +9,8 @@ import { DAY, group, hash, KEPT, PROGRAM, quietly, replace } from './base.mjs';
 import { numbered, parse, TAGS } from './html.mjs';
 import { addressOf, DRIVE, isLocal, named, outside, references, relativePath, rewrite } from './addresses.mjs';
 import { flaws } from './faults.mjs';
-import { change, decodeBytes, FILES, LINE, read, stateOf, templatesOf, unchanged, withLooks, withoutBar } from './pages.mjs';
-import { git } from './history.mjs';
+import { change, decodeBytes, isPage, LINE, read, stateOf, templatesOf, unchanged, withLooks, withoutBar } from './pages.mjs';
+import { contents, git } from './history.mjs';
 
 // ---- what is remembered ----
 
@@ -32,23 +32,17 @@ function gist(directory, source) {
 
 const MEMORY = 'places.json';
 /** What the last check knew, by its place, the path from the root. Of a page: its state, its gist, and `since` when it is known. Without `at` it has to be written, or read again. One that is not right has in `known` what
- * it was before that. One that was moved has in `from` where it was, the last place first, and in `old` the links it had at the earliest of these, until its links are put right. Of all else that links lead to: its state.
+ * it was before that. `wrote` is when it was last written, put there or taken away. One that was moved has in `from` where it was, the last place first, and in `old` the links it had at the earliest of these, until its links are put right. Of all else that links lead to: its state.
  * What is `gone` is kept for a week, and as long as anything links to it; `to` is where it is now.
- * The first check goes by the last snapshot; null when there is none. */
+ * The first check goes by the last entry in the history; null when there is none. */
 export function recall(root) {
   const kept = quietly(() => JSON.parse(readFileSync(join(root, PROGRAM, MEMORY), 'utf8')));
   if (kept) return new Map(Object.entries(kept));
   if (!existsSync(join(root, '.git'))) return null;
   return quietly(() => {
-    const rows = git(root, ['ls-tree', '-r', '-z', 'HEAD']).toString().split('\0').map((it) => /^\d+ blob (\w+)\t(.*\.html)$/s.exec(it)).filter((it) => it && !it[2].includes(FILES + '/') && !/(^|\/)\./.test(it[2]));
-    const all = git(root, ['cat-file', '--batch'], rows.map((it) => it[1] + '\n').join('')), was = new Map();
-    let at = 0;
-    for (const [, , place] of rows) {
-      const from = all.indexOf(10, at) + 1, size = +all.toString('latin1', at, from).split(' ')[2];
-      was.set(place, { ...gist(dirname(join(root, place)), withoutBar(all.subarray(from, from + size))), since: 0 });
-      at = from + size + 1;
-    }
-    return was;
+    const rows = git(root, ['ls-tree', '-r', '-z', 'HEAD']).toString().split('\0').map((it) => /^\d+ blob (\w+)\t(.*)$/s.exec(it)).filter((it) => it && isPage(it[2]));
+    const all = contents(git(root, ['cat-file', '--batch'], rows.map((it) => it[1] + '\n').join('')));
+    return new Map(rows.map(([, , place], at) => [place, { ...gist(dirname(join(root, place)), withoutBar(all[at])), since: 0 }]));
   }, null);
 }
 /** Has the next check know what is known [now]. */

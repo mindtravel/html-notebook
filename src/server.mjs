@@ -10,6 +10,7 @@ import { atHome } from './place.mjs';
 import { fileIn, typeOf } from './addresses.mjs';
 import { BAR, findPages, LOOK, writeBars } from './pages.mjs';
 import { check } from './check.mjs';
+import { watch, wrote } from './keeper.mjs';
 import { begin, body, handle, STALE } from './browser.mjs';
 
 const LOGIN = ['HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', '/v', 'Packup'];
@@ -30,16 +31,16 @@ function login(root) {
 /** Which program this is: another one takes its place. */
 const version = () => createHash('sha256').update([...readdirSync(HERE).filter((it) => /\.(m?js|html)$/.test(it)).sort(), 'katex/katex.cjs'].map((it) => readFileSync(join(HERE, it), 'utf8')).join('\0') + zh).digest('hex');
 
-/** What the program in the background, or whoever else listens there, answers to [what]. */
-async function ask(root, what) {
+/** What the program in the background, or whoever else listens there, answers to [what] when it is told [more]. */
+async function ask(root, what, more) {
   // Unlike one of `AbortSignal`, this timer keeps the command going until there is an answer: in Node 20 nothing else does where the other one hangs up at once.
   const { port, key } = config(root), late = new AbortController(), timer = setTimeout(() => late.abort(), 2000);
-  try { return await (await fetch(programAt(port, 'page', { key, do: what }), { method: 'POST', signal: late.signal })).json(); } finally { clearTimeout(timer); }
+  try { return await (await fetch(programAt(port, 'page', { key, do: what }), { method: 'POST', body: more && JSON.stringify(more), signal: late.signal })).json(); } finally { clearTimeout(timer); }
 }
 
-/** Has the program run in the background, unless it does. */
-export async function wake(root) {
-  const there = await ask(root, 'who').catch((problem) => problem);
+/** Has the program run in the background, unless it does. One that does is told which pages an agent has [written]. */
+export async function wake(root, written) {
+  const there = await ask(root, 'who', written).catch((problem) => problem);
   // Not in the sandbox of an agent, where not even asking is possible: one that runs in there is of no use to the pages.
   if (there?.version === quietly(version) || ['EPERM', 'EACCES', 'ENETUNREACH'].includes(there?.cause?.code)) return;
   const how = { stdio: 'ignore', windowsHide: true, cwd: tmpdir() };
@@ -77,7 +78,11 @@ async function respond(root, server, request, reply) {
     // What a page sends is read as plain text, for which a browser does not ask first.
     if (url.searchParams.get('key') !== key) return say(403, JSON.stringify({ says: STALE }));
     const what = url.searchParams.get('do');
-    if (what === 'who') return say(200, JSON.stringify({ version: server.version }));
+    if (what === 'who') {
+      const { id, who, pages } = JSON.parse(await body(request) || '{}');
+      if (pages) wrote(root, pages, id, who);
+      return say(200, JSON.stringify({ version: server.version }));
+    }
     if (what === 'quit') { say(200, '{}'); server.close(); server.closeAllConnections(); return; }
     let answer;
     try { answer = await handle(root, what, url.searchParams.get('page') ?? '', await body(request)); } catch (problem) { answer = { says: problem.message }; }
@@ -117,6 +122,7 @@ export async function serve(root) {
   // Not where it may not listen at all.
   if (!at) return;
   if (at !== port) { setPort(root, at); writeBars(root, findPages(root)); }
+  watch(root);
   setInterval(() => {
     const gone = !existsSync(join(HERE, 'packup.mjs'));
     if (!gone && (config(root).port ?? at) === at) return;

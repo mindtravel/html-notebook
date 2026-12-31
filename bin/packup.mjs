@@ -82,7 +82,7 @@ async function install() {
   const known = place(), empty = !existsSync(ROOT) || !readdirSync(ROOT).some((it) => !it.startsWith('.'));
   // The agents would go on in the one, and the pages would lie in the other.
   if (!same(known, ROOT) && existsSync(join(known, '.program'))) throw Error(t(`Your pages are in ${known}. Move that folder to ${ROOT} yourself, then install again.`, `你的网页在 ${known}。先自己把这个文件夹搬到 ${ROOT}，再装一次。`));
-  // Every page in there would get a bar, and all of it would be kept in snapshots.
+  // Every page in there would get a bar, and all of it would be kept in the history.
   if (!empty && !hasPages(ROOT)) throw Error(t(`There are other things in ${ROOT}. Name a folder that is empty or not there yet: npx mindtravel-packup install <folder>`, `${ROOT} 里已经有别的东西。换一个空的或还没有的文件夹：npx mindtravel-packup install <文件夹>`));
   if (existsSync(OLD)) {
     endOld();
