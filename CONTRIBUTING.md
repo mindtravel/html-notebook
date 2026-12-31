@@ -18,6 +18,7 @@ src/open.html      leads to a page from the root folder
 bin/               installer
 dsh/               plugin for DeepSeek Harness
 skill/             what the agent reads
+icon.svg           the icon; docs/icon.png is drawn from it, for markets that take no SVG
 ```
 
 There is nothing to build, and the program uses no packages: only Node and git.

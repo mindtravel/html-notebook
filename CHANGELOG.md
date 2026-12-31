@@ -2,7 +2,7 @@
 
 ## 0.7.0 (unreleased)
 
-- HTML Notebook is called Packup now, and is installed with `npx mindtravel-packup install`. It takes over what you have: your pages stay in the folder they are in. In DSH, add the plugin `mindtravel-packup` and remove `html-notebook`.
+- HTML Notebook is called Packup now and has a new icon. `npx mindtravel-packup install` takes over what you have: your pages stay in the folder they are in. In DSH, add the plugin `mindtravel-packup` and remove `html-notebook`.
 - The pages can lie in any folder: `npx mindtravel-packup install ~/Documents/Pages`.
 - Fixed: with Node 20, installing it or starting its program could end midway without a word.
 
