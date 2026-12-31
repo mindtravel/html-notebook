@@ -5,6 +5,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { promisify } from 'node:util';
 import { quietly, RUNS, t, writeNote } from './base.mjs';
 import { attributes, BLOCKS, decode, EMPTY, ENDS, keeps, TAGS, unnumbered } from './html.mjs';
 import { encoded, fileIn, isLocal, named, onThisComputer, outside, packed, relativePath, rewrite, typeOf, withPictures } from './addresses.mjs';
@@ -106,7 +107,7 @@ function showLinked(root, address, runs) {
 async function moveTab(root, { to, hash = '', mark }) {
   if (typeof to !== 'string' || !/^#page-\w+$/.test(mark) || to.split('/').some((it) => it.startsWith('.')) || !fileIn(root, to)) return t('This page is gone', '这个页面不在了');
   const own = join(process.env.LOCALAPPDATA ?? '', 'Programs', 'orca', 'resources', 'bin', 'orca.exe');
-  const orca = (...words) => new Promise((done, fail) => execFile(existsSync(own) ? own : 'orca', [...words, '--json'], { cwd: homedir(), windowsHide: true, timeout: 15_000, maxBuffer: BODY }, (problem, said) => problem ? fail(problem) : done(JSON.parse(said).result)));
+  const orca = async (...words) => JSON.parse((await promisify(execFile)(existsSync(own) ? own : 'orca', [...words, '--json'], { cwd: homedir(), windowsHide: true, timeout: 15_000, maxBuffer: BODY })).stdout).result;
   try {
     const { tabs } = await orca('tab', 'list', '--worktree', 'all');
     await orca('goto', '--page', tabs.find((it) => it.url?.endsWith(mark)).browserPageId, '--url', `${pathToFileURL(join(root, ENTRY)).href}#${encoded(to)}${hash.replace(':~', '%3A~')}`);

@@ -133,11 +133,14 @@ test('on a page that forbids all connections the bar looks as ever, and says why
 
 test('a page Orca holds back is led on by the program', {skip: process.platform === 'win32' || Boolean(process.env.BROWSER)}, async () => {
   const bin = await fs.mkdtemp(path.join(os.tmpdir(), 'orca-'));
+  let list = () => '';
+  const tabs = http.createServer(async (_, reply) => reply.end(await list()));
+  await new Promise(done => tabs.listen(0, '127.0.0.1', done));
   // It lists the tabs there are, and keeps what it was asked.
   await fs.writeFile(path.join(bin, 'orca'), `#!${process.execPath}
-const fs = require('node:fs'), said = process.argv.slice(2);
-fs.appendFileSync(${JSON.stringify(path.join(bin, 'said'))}, JSON.stringify(said) + '\\n');
-console.log(said[0] === 'tab' ? fs.readFileSync(${JSON.stringify(path.join(bin, 'tabs'))}, 'utf8') : '{"result":{}}');`, {mode: 0o755});
+const said = process.argv.slice(2);
+require('node:fs').appendFileSync(${JSON.stringify(path.join(bin, 'said'))}, JSON.stringify(said) + '\\n');
+said[0] === 'tab' ? fetch('http://127.0.0.1:${tabs.address().port}').then(it => it.text()).then(it => console.log(it)) : console.log('{"result":{}}');`, {mode: 0o755});
   const pages = await running({'工作/甲/一': '<p>一</p><p><a href="../乙/二 1%23.html">去二</a> <a href="#x">这里</a></p>', '工作/乙/二 1#': '<p>二</p>'.repeat(80) + '<p>最后</p>'}, {PATH: bin + path.delimiter + process.env.PATH, LOCALAPPDATA: bin});
   try {
     const page = await browser.newPage({userAgent: 'Chrome/156 Electron/45'});
@@ -146,21 +149,22 @@ console.log(said[0] === 'tab' ? fs.readFileSync(${JSON.stringify(path.join(bin, 
     const client = await page.context().newCDPSession(page);
     await client.send('Fetch.enable', {patterns: [{urlPattern: 'file://*', resourceType: 'Document'}]});
     client.on('Fetch.requestPaused', ({requestId}) => client.send('Fetch.failRequest', {requestId, errorReason: 'Aborted'}));
-    const tabs = () => fs.writeFile(path.join(bin, 'tabs'), JSON.stringify({result: {tabs: [{browserPageId: 'other', url: pages.address('工作/甲/一')}, {browserPageId: 'this', url: page.url()}]}}));
-    await page.exposeFunction('listed', tabs);
-    await page.evaluate(() => { const was = history.replaceState.bind(history); history.replaceState = (...given) => { was(...given); listed(); }; });
     const said = async () => (await fs.readFile(path.join(bin, 'said'), 'utf8').catch(() => '')).trim().split('\n').filter(Boolean).map(it => JSON.parse(it));
     const led = async at => { for (let i = 0; i < 100 && (await said()).length < at; i++) await page.waitForTimeout(50); return (await said())[at - 1]; };
     const to = `${pathToFileURL(path.join(pages.root, '.open.html')).href}#${['工作', '乙', '二 1#.html'].map(encodeURIComponent).join('/')}`;
     await page.getByText('这里').click();
     await page.waitForTimeout(500);
     assert.equal((await said()).length, 0, 'a place in the page itself');
+    // Orca answers nothing at all.
     await page.getByText('去二').click();
-    assert.deepEqual(await led(2), ['goto', '--page', 'this', '--url', to, '--json']);
+    await page.locator('output', {hasText: 'Orca keeps this tab in its folder'}).waitFor();
+    list = async () => JSON.stringify({result: {tabs: [{browserPageId: 'other', url: pages.address('工作/甲/一')}, {browserPageId: 'this', url: await page.evaluate(() => location.href)}]}});
+    await page.getByText('去二').click();
+    assert.deepEqual(await led(3), ['goto', '--page', 'this', '--url', to, '--json']);
     await page.getByRole('button', {name: 'Contents'}).click();
     await page.keyboard.type('最后');
     await page.locator('#p0 section small').last().click();
-    const at = (await led(4))[4];
+    const at = (await led(5))[4];
     assert.equal(at, to + '#%3A~:text=' + encodeURIComponent('最后'));
     const other = await browser.newPage();
     await other.goto(at);
@@ -168,8 +172,8 @@ console.log(said[0] === 'tab' ? fs.readFileSync(${JSON.stringify(path.join(bin, 
     assert.equal(other.url().split('#')[0], pages.address('工作/乙/二 1#'));
     await fs.rename(pages.file('工作/乙/二 1#'), pages.file('工作/三'));
     await page.getByText('去二').click();
-    assert.equal((await led(6))[4], to.replace(/#.*/, '#' + ['工作', '三.html'].map(encodeURIComponent).join('/')), 'where it is now');
-  } finally { await pages.close(); await fs.rm(bin, {recursive: true, force: true}); }
+    assert.equal((await led(7))[4], to.replace(/#.*/, '#' + ['工作', '三.html'].map(encodeURIComponent).join('/')), 'where it is now');
+  } finally { await pages.close(); tabs.close(); await fs.rm(bin, {recursive: true, force: true}); }
 });
 
 /** what is on the screen is the file, also when it is written elsewhere or moved. */

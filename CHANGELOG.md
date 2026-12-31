@@ -17,6 +17,7 @@
 - Fixed: on a page with a Content-Security-Policy the bar could be without its looks, and it said that the program was not running when it was the page that let nothing connect.
 - Fixed: a page with a `<template>` in it could not be written in, nor was what you ticked or filled in there saved.
 - Fixed: a snapshot that was ended midway kept every later one from being made, and nothing said so.
+- Fixed: when Orca answered nothing to the question which tabs it has, the program in the background ended, and nothing you changed on a page was saved until your agent used the notebook again.
 
 ## 0.5.0 (2026-12-30)
 
