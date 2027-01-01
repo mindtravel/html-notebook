@@ -16,7 +16,7 @@
 
 ## 0.6.1 (2026-12-31)
 
-- It is on npm now: `npx html-notebook install`, and in DSH the plugin is called `html-notebook`. Both came from GitHub until now, which is slow in some places. The old way still works.
+- It is on npm now: `npx mindtravel-packup install`, and in DSH the plugin is called `mindtravel-packup`. Both came from GitHub until now, which is slow in some places. The old way still works.
 - The welcome page asks your agent to bring in your projects, memories and habits, one folder per project, and to show you a list first.
 - WorkBuddy is no longer one of the agents it installs itself in.
 
